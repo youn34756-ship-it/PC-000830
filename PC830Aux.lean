@@ -6470,7 +6470,7 @@ theorem gaussianPopulation_signed_resource_gap
     (populationResourceGradient_ae r n σ he)
   have hi : ⟪w,x-r⟫_ℝ =
       ⟪n,x⟫_ℝ-⟪n,r⟫_ℝ+
-      ⟪e,n⟫_ℝ*(⟪e,x⟫_ℝ-⟪e,r⟫_ℝ)+
+      ⟪e,n⟫_ℝ *(⟪e,x⟫_ℝ-⟪e,r⟫_ℝ)+
       a*(⟪r,x⟫_ℝ-‖r‖^2)+σ*‖n‖*(⟪h,x⟫_ℝ-⟪h,r⟫_ℝ) := by
     change ⟪n+⟪e,n⟫_ℝ • e+a • r+(σ*‖n‖) • h,x-r⟫_ℝ=_
     simp only [inner_add_left,real_inner_smul_left,inner_sub_right,real_inner_self_eq_norm_sq]
@@ -6481,9 +6481,9 @@ theorem gaussianPopulation_signed_resource_gap
     a*(‖r‖*‖x‖-⟪r,x⟫_ℝ)+⟪n,s⟫_ℝ ≤
       populationRealPayoff populationGaussianLaw e g h m σ x n+⟪n,s⟫_ℝ
   unfold populationRealPayoff
-  have hqa1 : a*(‖r‖*‖x‖)=σ*⟪g,n⟫_ℝ*‖x‖ := by
+  have hqa1 : a*(‖r‖*‖x‖)=σ*⟪g,n⟫_ℝ *‖x‖ := by
     rw [← mul_assoc,hqa]
-  have hqa2 : a*‖r‖^2=σ*⟪g,n⟫_ℝ*‖r‖ := by
+  have hqa2 : a*‖r‖^2=σ*⟪g,n⟫_ℝ *‖r‖ := by
     rw [pow_two,← mul_assoc,hqa]
   nlinarith only [htan,hqa1,hqa2]
 
