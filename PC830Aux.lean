@@ -10895,6 +10895,177 @@ theorem empiricalPrimalSet_nonempty (M : ℕ) (hM : 0<M) (KR KS : ℝ)
   (empiricalResourceSet_nonempty M hM KR hKR).prod (empiricalSlackSet_nonempty M KS hKS)
 
 
+
+/-- Continuous extension of the resource cost on the finite feasible
+domain. The floor is strictly positive even at M=0. -/
+noncomputable def flooredResourceEnergy {M : ℕ} (r : Fin M → ℝ) : ℝ :=
+  empiricalResourceEnergy (fun i => max (Real.exp (-(M:ℝ)^2)) (r i))
+
+theorem flooredResourceEnergy_continuous (M : ℕ) :
+    Continuous (flooredResourceEnergy : (Fin M → ℝ) → ℝ) := by
+  unfold flooredResourceEnergy empiricalResourceEnergy
+  apply Continuous.div_const
+  apply continuous_finset_sum
+  intro i _
+  unfold resourceCost
+  have hc : Continuous (fun r : Fin M → ℝ => max (Real.exp (-(M:ℝ)^2)) (r i)) :=
+    continuous_const.max (continuous_apply i)
+  exact hc.sub (hc.log (fun r => (lt_of_lt_of_le (Real.exp_pos _) (le_max_left _ _)).ne'))
+
+theorem flooredResourceEnergy_eq {M : ℕ} (KR : ℝ) (r : Fin M → ℝ)
+    (hr : r ∈ empiricalResourceSet M KR) :
+    flooredResourceEnergy r = empiricalResourceEnergy r := by
+  unfold flooredResourceEnergy
+  congr 1
+  funext i
+  exact max_eq_right (hr.2 i)
+
+/-- Continuous normalized primary Lagrangian, equal to the original
+on the compact domains, with no positivity imposed on its multiplier. -/
+noncomputable def finitePrimaryPayoff {M : ℕ} (C : Fin M → Fin M → ℝ)
+    (r s n : Fin M → ℝ) (m : ℝ) : ℝ :=
+  flooredResourceEnergy r+(∑ i,n i*((∑ j,C i j*r j)+s i-m))/(M:ℝ)
+
+theorem finitePrimaryPayoff_continuous (M : ℕ) (m : ℝ) :
+    Continuous (fun x : (Fin M → Fin M → ℝ) ×
+      (((Fin M → ℝ) × (Fin M → ℝ)) × (Fin M → ℝ)) =>
+        finitePrimaryPayoff x.1 x.2.1.1 x.2.1.2 x.2.2 m) := by
+  unfold finitePrimaryPayoff
+  fun_prop
+
+theorem finitePrimaryPayoff_eq {M : ℕ} (KR : ℝ)
+    (C : Fin M → Fin M → ℝ) (r s n : Fin M → ℝ) (m : ℝ)
+    (hr : r ∈ empiricalResourceSet M KR) :
+    finitePrimaryPayoff C r s n m = slackLagrangian C m r s n/(M:ℝ) := by
+  rw [finitePrimaryPayoff,flooredResourceEnergy_eq KR r hr]
+  unfold empiricalResourceEnergy slackLagrangian resourceObjective
+  ring
+
+theorem resourceCost_convex_positive (x y a b : ℝ)
+    (hx : 0<x) (hy : 0<y) (ha : 0≤a) (hb : 0≤b) (hab : a+b=1) :
+    resourceCost (a*x+b*y) ≤ a*resourceCost x+b*resourceCost y := by
+  have hlog := strictConcaveOn_log_Ioi.concaveOn.2
+    (show x ∈ Set.Ioi (0:ℝ) from hx) (show y ∈ Set.Ioi (0:ℝ) from hy) ha hb hab
+  simp only [smul_eq_mul] at hlog
+  unfold resourceCost
+  linarith only [hlog]
+
+theorem finitePrimaryPayoff_convex (M : ℕ) (hM : 0<M) (KR KS : ℝ)
+    (hKR : 0≤KR) (hKS : 0≤KS) (C : Fin M → Fin M → ℝ)
+    (n : Fin M → ℝ) (m : ℝ) :
+    ConvexOn ℝ (empiricalPrimalSet M KR KS)
+      (fun x => finitePrimaryPayoff C x.1 x.2 n m) := by
+  have hv := empiricalPrimalSet_convex M hM KR KS hKR hKS
+  refine ⟨hv,?_⟩
+  intro x hx y hy a b ha hb hab
+  have hab' := hv hx hy ha hb hab
+  have hMr : (0:ℝ)<M := by exact_mod_cast hM
+  rw [finitePrimaryPayoff_eq KR _ _ _ _ _ hab'.1,
+    finitePrimaryPayoff_eq KR _ _ _ _ _ hx.1,finitePrimaryPayoff_eq KR _ _ _ _ _ hy.1]
+  simp only [Prod.add_fst,Prod.add_snd,Prod.smul_fst,Prod.smul_snd,smul_eq_mul]
+  have hp (i : Fin M) : 0<x.1 i := (Real.exp_pos _).trans_le (hx.1.2 i)
+  have hq (i : Fin M) : 0<y.1 i := (Real.exp_pos _).trans_le (hy.1.2 i)
+  have hres : resourceObjective (a • x.1+b • y.1)≤
+      a*resourceObjective x.1+b*resourceObjective y.1 := by
+    unfold resourceObjective
+    simp only [Pi.add_apply,Pi.smul_apply,smul_eq_mul,Finset.mul_sum,← Finset.sum_add_distrib]
+    exact Finset.sum_le_sum (fun i _ => resourceCost_convex_positive _ _ a b (hp i) (hq i) ha hb hab)
+  have hlin : (∑ i,n i*((∑ j,C i j*(a*x.1 j+b*y.1 j))+(a*x.2 i+b*y.2 i)-m)) =
+      a*(∑ i,n i*((∑ j,C i j*x.1 j)+x.2 i-m))+
+      b*(∑ i,n i*((∑ j,C i j*y.1 j)+y.2 i-m)) := by
+    simp only [Finset.mul_sum,← Finset.sum_add_distrib]
+    apply Finset.sum_congr rfl
+    intro i _
+    have he : (∑ j,C i j*(a*x.1 j+b*y.1 j)) =
+        a*(∑ j,C i j*x.1 j)+b*(∑ j,C i j*y.1 j) := by
+      simp only [Finset.mul_sum,← Finset.sum_add_distrib]
+      apply Finset.sum_congr rfl
+      intro j _
+      ring
+    rw [he]
+    have hh := congrArg (fun t : ℝ => t*n i*m) hab
+    nlinarith only [hh]
+  unfold slackLagrangian
+  simp only [Pi.add_apply,Pi.smul_apply,smul_eq_mul]
+  rw [hlin]
+  have hle := div_le_div_of_nonneg_right hres hMr.le
+  linarith only [hle]
+
+theorem finitePrimaryPayoff_concave (M : ℕ) (hM : 0<M) (KN : ℝ)
+    (hKN : 0≤KN) (C : Fin M → Fin M → ℝ) (r s : Fin M → ℝ) (m : ℝ) :
+    ConcaveOn ℝ (empiricalBall M KN)
+      (fun n => finitePrimaryPayoff C r s n m) := by
+  refine ⟨empiricalBall_convex M hM KN hKN,?_⟩
+  intro x hx y hy a b ha hb hab
+  have he : (∑ i,(a*x i+b*y i)*((∑ j,C i j*r j)+s i-m)) =
+      a*(∑ i,x i*((∑ j,C i j*r j)+s i-m))+
+      b*(∑ i,y i*((∑ j,C i j*r j)+s i-m)) := by
+    simp only [Finset.mul_sum,← Finset.sum_add_distrib]
+    apply Finset.sum_congr rfl
+    intro i _
+    ring
+  unfold finitePrimaryPayoff
+  simp only [Pi.add_apply,Pi.smul_apply,smul_eq_mul]
+  rw [he]
+  have h := congrArg (fun t : ℝ => t*flooredResourceEnergy r) hab
+  linarith only [h]
+
+/-- The primary finite compact saddle exists for every real preference
+matrix. Sion is applied to the original convex-concave objective, not
+to the generally nonconvex auxiliary Gaussian objective. -/
+theorem finitePrimary_saddle_exists (M : ℕ) (hM : 0<M)
+    (KR KS KN : ℝ) (hKR : 1≤KR) (hKS : 0≤KS) (hKN : 0≤KN)
+    (C : Fin M → Fin M → ℝ) (m : ℝ) :
+    ∃ x ∈ empiricalPrimalSet M KR KS, ∃ n ∈ empiricalBall M KN,
+      (∀ y ∈ empiricalBall M KN,
+        finitePrimaryPayoff C x.1 x.2 y m ≤ finitePrimaryPayoff C x.1 x.2 n m) ∧
+      (∀ y ∈ empiricalPrimalSet M KR KS,
+        finitePrimaryPayoff C x.1 x.2 n m ≤ finitePrimaryPayoff C y.1 y.2 n m) := by
+  let X := empiricalPrimalSet M KR KS
+  let Y := empiricalBall M KN
+  let F := fun x : (Fin M → ℝ) × (Fin M → ℝ) => fun n : Fin M → ℝ =>
+    finitePrimaryPayoff C x.1 x.2 n m
+  let f := fun x n => (F x n : EReal)
+  have hKR0 : 0≤KR := (by norm_num : (0:ℝ)≤1).trans hKR
+  have hX := empiricalPrimalSet_convex M hM KR KS hKR0 hKS
+  have hY := empiricalBall_convex M hM KN hKN
+  have hc : Continuous (fun xy : ((Fin M → ℝ) × (Fin M → ℝ)) × (Fin M → ℝ) => F xy.1 xy.2) :=
+    (finitePrimaryPayoff_continuous M m).comp (continuous_const.prodMk continuous_id)
+  have hl : ∀ n ∈ Y, LowerSemicontinuousOn (fun x => f x n) X := by
+    intro n hn
+    exact (continuous_coe_real_ereal.comp (hc.comp (continuous_id.prodMk continuous_const))).lowerSemicontinuous.lowerSemicontinuousOn
+  have hu : ∀ x ∈ X, UpperSemicontinuousOn (fun n => f x n) Y := by
+    intro x hx
+    exact (continuous_coe_real_ereal.comp (hc.comp (continuous_const.prodMk continuous_id))).upperSemicontinuous.upperSemicontinuousOn
+  have hv : ∀ n ∈ Y, QuasiconvexOn ℝ X (fun x => f x n) := by
+    intro n hn
+    have hh := (finitePrimaryPayoff_convex M hM KR KS hKR0 hKS C n m).quasiconvexOn
+    refine quasiconvexOn_iff_le_max.mpr ⟨hX,?_⟩
+    intro x hx y hy a b ha hb hab
+    have h := (quasiconvexOn_iff_le_max.mp hh).2 hx hy ha hb hab
+    change ((F (a • x+b • y) n:ℝ):EReal)≤max (F x n:EReal) (F y n:EReal)
+    rw [← EReal.coe_max]
+    exact EReal.coe_le_coe_iff.mpr h
+  have hw : ∀ x ∈ X, QuasiconcaveOn ℝ Y (fun n => f x n) := by
+    intro x hx
+    have hh := (finitePrimaryPayoff_concave M hM KN hKN C x.1 x.2 m).quasiconcaveOn
+    refine quasiconcaveOn_iff_min_le.mpr ⟨hY,?_⟩
+    intro y hy z hz a b ha hb hab
+    have h := (quasiconcaveOn_iff_min_le.mp hh).2 hy hz ha hb hab
+    change min (F x y:EReal) (F x z:EReal)≤((F x (a • y+b • z):ℝ):EReal)
+    rw [← EReal.coe_min]
+    exact EReal.coe_le_coe_iff.mpr h
+  obtain ⟨x,hx,n,hn,hs⟩ := Sion.exists_saddlePointOn'
+    (f := f) (empiricalPrimalSet_nonempty M hM KR KS hKR hKS) hX
+    (empiricalPrimalSet_compact M hM KR KS hKR0 hKS) hl hv hY
+    (empiricalBall_nonempty M KN hKN) (empiricalBall_compact M hM KN hKN) hu hw
+  refine ⟨x,hx,n,hn,?_,?_⟩
+  · intro y hy
+    exact EReal.coe_le_coe_iff.mp (hs x hx y hy)
+  · intro y hy
+    exact EReal.coe_le_coe_iff.mp (hs y hy n hn)
+
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -11409,5 +11580,14 @@ theorem empiricalPrimalSet_nonempty (M : ℕ) (hM : 0<M) (KR KS : ℝ)
 #print axioms empiricalPrimalSet_compact
 #print axioms empiricalPrimalSet_convex
 #print axioms empiricalPrimalSet_nonempty
+
+#print axioms flooredResourceEnergy_continuous
+#print axioms flooredResourceEnergy_eq
+#print axioms finitePrimaryPayoff_continuous
+#print axioms finitePrimaryPayoff_eq
+#print axioms resourceCost_convex_positive
+#print axioms finitePrimaryPayoff_convex
+#print axioms finitePrimaryPayoff_concave
+#print axioms finitePrimary_saddle_exists
 
 end PC830Aux
