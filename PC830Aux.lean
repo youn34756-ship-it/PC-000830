@@ -4462,6 +4462,166 @@ theorem populationReference_feasible (m : ℝ) (hm : 0 < m) (KR : ℝ)
   · rw [inner_neg_left]
     exact neg_nonneg.mpr (populationReference_H_neg m hm).le
 
+
+/-- Real L2 inner products are exactly expectations of products. -/
+theorem population_inner_integral_mul {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (x y : Lp ℝ 2 μ) :
+    ⟪x,y⟫_ℝ = ∫ ω, x ω*y ω ∂μ := by
+  rw [L2.inner_def]
+  simp only [RCLike.inner_apply',RCLike.conj_to_real]
+
+theorem population_inner_mul_integrable {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (x y : Lp ℝ 2 μ) :
+    Integrable (fun ω => x ω*y ω) μ := by
+  simpa only [RCLike.inner_apply',RCLike.conj_to_real] using L2.integrable_inner x y
+
+theorem population_inner_nonneg {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (x y : Lp ℝ 2 μ)
+    (hx : x ∈ populationPositiveCone μ) (hy : y ∈ populationPositiveCone μ) :
+    0 ≤ ⟪x,y⟫_ℝ := by
+  rw [population_inner_integral_mul]
+  apply integral_nonneg_of_ae
+  filter_upwards [hx,hy] with ω h1 h2
+  exact mul_nonneg h1 h2
+
+theorem populationResourceEnergy_ge_one {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) [IsProbabilityMeasure μ] (r : Lp ℝ 2 μ) :
+    1 ≤ populationResourceEnergy μ r := by
+  unfold populationResourceEnergy
+  calc
+    1 = ∫⁻ _ : Ω, (1 : ℝ≥0∞) ∂μ := by simp
+    _ ≤ _ := by
+      apply lintegral_mono
+      intro x
+      by_cases hx : 0 < r x
+      · rw [extendedResourceCost,if_pos hx,← ENNReal.ofReal_one]
+        exact ENNReal.ofReal_le_ofReal (resourceCost_ge_one _ hx)
+      · simp [extendedResourceCost,hx]
+
+theorem populationResourceEnergy_real_ge_one {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) [IsProbabilityMeasure μ] (r : Lp ℝ 2 μ)
+    (hr : populationResourceEnergy μ r ≠ ⊤) :
+    1 ≤ (populationResourceEnergy μ r).toReal := by
+  simpa using ENNReal.toReal_mono hr (populationResourceEnergy_ge_one μ r)
+
+theorem populationPayoff_real_eq {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (e g h : Lp ℝ 2 μ) (m σ : ℝ) (r n : Lp ℝ 2 μ)
+    (hr : populationResourceEnergy μ r ≠ ⊤) :
+    populationPayoff μ e g h m σ r n =
+      (((populationResourceEnergy μ r).toReal + ⟪n,r⟫_ℝ +
+        (⟪e,r⟫_ℝ-m)*⟪e,n⟫_ℝ + σ*‖r‖*⟪g,n⟫_ℝ +
+        σ*‖n‖*⟪h,r⟫_ℝ : ℝ) : EReal) := by
+  unfold populationPayoff
+  rw [← EReal.coe_ennreal_toReal hr,← EReal.coe_add]
+  congr 1
+  ring
+
+/-- The nonnegative Gaussian tail (g-T)_+ is square-integrable. -/
+theorem populationGaussianTail_memLp (T : ℝ) (hT : 0 ≤ T) :
+    MemLp (fun z : ℝ × ℝ => max 0 (z.1-T)) 2 populationGaussianLaw := by
+  apply populationGaussian_fst_memLp.of_le (by fun_prop : AEStronglyMeasurable
+    (fun z : ℝ × ℝ => max 0 (z.1-T)) populationGaussianLaw)
+  apply ae_of_all
+  intro z
+  rw [Real.norm_of_nonneg (le_max_left _ _),Real.norm_eq_abs]
+  exact max_le (abs_nonneg _) (by linarith only [le_abs_self z.1,hT])
+
+noncomputable def populationGaussianTail (T : ℝ) (hT : 0 ≤ T) :
+    Lp ℝ 2 populationGaussianLaw :=
+  (populationGaussianTail_memLp T hT).toLp (fun z => max 0 (z.1-T))
+
+theorem populationGaussianTail_ae (T : ℝ) (hT : 0 ≤ T) :
+    populationGaussianTail T hT =ᵐ[populationGaussianLaw] (fun z => max 0 (z.1-T)) :=
+  MemLp.coeFn_toLp (populationGaussianTail_memLp T hT)
+
+theorem populationGaussianTail_positive (T : ℝ) (hT : 0 ≤ T) :
+    populationGaussianTail T hT ∈ populationPositiveCone populationGaussianLaw := by
+  change ∀ᵐ z ∂populationGaussianLaw, 0 ≤ populationGaussianTail T hT z
+  filter_upwards [populationGaussianTail_ae T hT] with z hz
+  rw [hz]
+  exact le_max_left _ _
+
+theorem populationGaussianTail_norm_sq (T : ℝ) (hT : 0 ≤ T) :
+    ‖populationGaussianTail T hT‖^2 =
+      ∫ z : ℝ × ℝ, (max 0 (z.1-T))^2 ∂populationGaussianLaw := by
+  rw [← real_inner_self_eq_norm_sq,population_inner_integral_mul]
+  apply integral_congr_ae
+  filter_upwards [populationGaussianTail_ae T hT] with z hz
+  rw [hz,pow_two]
+
+theorem populationGaussianTail_antitone (T U : ℝ) (hT : 0 ≤ T) (hU : 0 ≤ U) (h : T ≤ U) :
+    ‖populationGaussianTail U hU‖ ≤ ‖populationGaussianTail T hT‖ := by
+  have he := integral_mono (populationGaussianTail_memLp U hU).integrable_sq
+    (populationGaussianTail_memLp T hT).integrable_sq (fun z => by
+      apply pow_le_pow_left₀ (le_max_left _ _)
+      exact max_le_max le_rfl (sub_le_sub_left h _))
+  rw [← populationGaussianTail_norm_sq U hU,← populationGaussianTail_norm_sq T hT] at he
+  nlinarith only [he,norm_nonneg (populationGaussianTail U hU),norm_nonneg (populationGaussianTail T hT)]
+
+/-- Vanishing L2 tail from actual dominated convergence, not a
+postulated Gaussian tail asymptotic. -/
+theorem populationGaussianTail_nat_norm_sq_limit :
+    Tendsto (fun N : ℕ => ‖populationGaussianTail (N : ℝ) (Nat.cast_nonneg N)‖^2)
+      atTop (𝓝 0) := by
+  simp_rw [populationGaussianTail_norm_sq]
+  have h := tendsto_integral_of_dominated_convergence (μ := populationGaussianLaw)
+    (F := fun N : ℕ => fun z : ℝ × ℝ => (max 0 (z.1-(N : ℝ)))^2)
+    (f := fun _ : ℝ × ℝ => (0 : ℝ)) (fun z : ℝ × ℝ => z.1^2)
+    (fun N => ((populationGaussianTail_memLp (N : ℝ) (Nat.cast_nonneg N)).integrable_sq).aestronglyMeasurable)
+    populationGaussian_fst_memLp.integrable_sq
+    (fun N => ae_of_all _ (fun z => by
+      rw [Real.norm_of_nonneg (sq_nonneg _)]
+      have hN : 0 ≤ (N : ℝ) := Nat.cast_nonneg _
+      have hb : max 0 (z.1-(N : ℝ)) ≤ |z.1| :=
+        max_le (abs_nonneg _) (by linarith only [hN,le_abs_self z.1])
+      calc
+        _ ≤ |z.1|^2 := pow_le_pow_left₀ (le_max_left _ _) hb 2
+        _ = _ := sq_abs _))
+    (ae_of_all _ (fun z => by
+      obtain ⟨N,hN⟩ := exists_nat_gt z.1
+      apply tendsto_nhds_of_eventually_eq
+      filter_upwards [eventually_ge_atTop N] with k hk
+      have hc : (N : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk
+      have hs : z.1-(k : ℝ) ≤ 0 := by linarith only [hN,hc]
+      simp [max_eq_left hs]))
+  simpa using h
+
+theorem populationGaussianTail_small (ε : ℝ) (hε : 0 < ε) :
+    ∃ T : ℝ, 0 ≤ T ∧ ∀ U : ℝ, T ≤ U → ∀ hU : 0 ≤ U,
+      ‖populationGaussianTail U hU‖ < ε := by
+  have hsq : 0 < ε^2 := by positivity
+  have he := populationGaussianTail_nat_norm_sq_limit.eventually (eventually_lt_nhds hsq)
+  obtain ⟨N,hN⟩ := he.exists
+  have hN' : ‖populationGaussianTail (N : ℝ) (Nat.cast_nonneg N)‖ < ε := by
+    nlinarith only [hN,norm_nonneg (populationGaussianTail (N : ℝ) (Nat.cast_nonneg N)),hε]
+  refine ⟨N,Nat.cast_nonneg _,fun U hU hu => ?_⟩
+  exact (populationGaussianTail_antitone (N : ℝ) U (Nat.cast_nonneg N) hu hU).trans_lt hN'
+
+/-- Cauchy-Schwarz tail decomposition underlying estimate (11). -/
+theorem populationGaussian_tail_split (n : Lp ℝ 2 populationGaussianLaw)
+    (hn : n ∈ populationPositiveCone populationGaussianLaw) (T : ℝ) (hT : 0 ≤ T) :
+    ⟪populationGaussianG,n⟫_ℝ ≤
+      T*⟪populationGaussianOne,n⟫_ℝ+‖populationGaussianTail T hT‖*‖n‖ := by
+  let u := populationGaussianTail T hT
+  have hsplit : ⟪populationGaussianG,n⟫_ℝ ≤ ⟪T • populationGaussianOne+u,n⟫_ℝ := by
+    rw [population_inner_integral_mul,population_inner_integral_mul]
+    apply integral_mono_ae (population_inner_mul_integrable _ _ _) (population_inner_mul_integrable _ _ _)
+    filter_upwards [populationGaussianG_ae,populationGaussianOne_ae,populationGaussianTail_ae T hT,
+      Lp.coeFn_add (T • populationGaussianOne) u,Lp.coeFn_smul T populationGaussianOne,hn]
+      with z hg he hu hsum hsm hz
+    rw [hg,hsum]
+    change z.1*n z ≤ ((T • populationGaussianOne : Lp ℝ 2 populationGaussianLaw) z+u z)*n z
+    rw [hsm,he]
+    change z.1*n z ≤ (T+u z)*n z
+    change u z = max 0 (z.1-T) at hu
+    rw [hu]
+    apply mul_le_mul_of_nonneg_right _ hz
+    have hh := le_max_right (0 : ℝ) (z.1-T)
+    linarith only [hh]
+  rw [inner_add_left,real_inner_smul_left] at hsplit
+  have hc := real_inner_le_norm u n
+  linarith only [hsplit,hc]
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -4672,5 +4832,20 @@ theorem populationReference_feasible (m : ℝ) (hm : 0 < m) (KR : ℝ)
 #print axioms populationReference_H
 #print axioms populationReference_H_neg
 #print axioms populationReference_feasible
+
+#print axioms population_inner_integral_mul
+#print axioms population_inner_mul_integrable
+#print axioms population_inner_nonneg
+#print axioms populationResourceEnergy_ge_one
+#print axioms populationResourceEnergy_real_ge_one
+#print axioms populationPayoff_real_eq
+#print axioms populationGaussianTail_memLp
+#print axioms populationGaussianTail_ae
+#print axioms populationGaussianTail_positive
+#print axioms populationGaussianTail_norm_sq
+#print axioms populationGaussianTail_antitone
+#print axioms populationGaussianTail_nat_norm_sq_limit
+#print axioms populationGaussianTail_small
+#print axioms populationGaussian_tail_split
 
 end PC830Aux
