@@ -11225,6 +11225,151 @@ theorem GaussianPopulationSampleApprox.reverse_uniform_lower
   linarith only [(abs_lt.mp hh).2,hmax]
 
 
+
+/-- The exact finite auxiliary law obtained from the common infinite
+sequence of Gaussian pairs. The two coordinate arrays are independent
+and have the same product law used by Gordon's comparison. -/
+noncomputable def gaussianPairPrefix (M : ℕ) (z : ℕ → ℝ × ℝ) :
+    (Fin M ⊕ Fin M) → ℝ :=
+  Sum.elim (fun i : Fin M => (z i.val).1) (fun i : Fin M => (z i.val).2)
+
+theorem gaussianPairPrefix_law (M : ℕ) :
+    MeasurePreserving (gaussianPairPrefix M) gaussianSampleLaw
+      (gaussianProduct (Fin M ⊕ Fin M)) := by
+  let γ := gaussianReal 0 1
+  let e := MeasurableEquiv.arrowProdEquivProdArrow ℝ ℝ (Fin M)
+  let E := MeasurableEquiv.sumPiEquivProdPi (fun _ : Fin M ⊕ Fin M => ℝ)
+  have h1 : MeasurePreserving (fun z : ℕ → ℝ × ℝ => fun i : Fin M => z i.val)
+      gaussianSampleLaw (Measure.pi (fun _ : Fin M => populationGaussianLaw)) := by
+    refine ⟨?_,gaussianSample_prefix_law M⟩
+    exact measurable_pi_lambda _ (fun i => (gaussianSample_eval_law i.val).measurable)
+  have h2 : MeasurePreserving e (Measure.pi (fun _ : Fin M => populationGaussianLaw))
+      ((gaussianProduct (Fin M)).prod (gaussianProduct (Fin M))) :=
+    measurePreserving_arrowProdEquivProdArrow ℝ ℝ (Fin M)
+      (fun _ => γ) (fun _ => γ)
+  have h3 : MeasurePreserving E.symm
+      ((gaussianProduct (Fin M)).prod (gaussianProduct (Fin M)))
+      (gaussianProduct (Fin M ⊕ Fin M)) :=
+    (measurePreserving_sumPiEquivProdPi (fun _ : Fin M ⊕ Fin M => γ)).symm
+  have h := h3.comp (h2.comp h1)
+  convert h using 1
+
+/-- Normalized Euclidean norm, with the exact factor sqrt(M). -/
+theorem euclideanNorm_empiricalNorm {M : ℕ} (hM : 0 < M) (x : Fin M → ℝ) :
+    ‖(WithLp.toLp 2 x : EuclideanSpace ℝ (Fin M))‖ =
+      Real.sqrt M*empiricalNorm x := by
+  have hMr : (0:ℝ)<M := by exact_mod_cast hM
+  have hsum : 0 ≤ ∑ i : Fin M, x i*x i := Finset.sum_nonneg (fun i _ => mul_self_nonneg _)
+  rw [EuclideanSpace.norm_eq,empiricalNorm,empiricalInner]
+  simp only [Real.norm_eq_abs,sq_abs,pow_two]
+  rw [Real.sqrt_div hsum, mul_div_cancel₀]
+  exact (Real.sqrt_pos.2 hMr).ne'
+
+/-- Gordon's comparison in the exact normalized ecological scaling,
+valid on any deterministic compact index sets. In particular either
+outer domain can later be restricted to bad statistics. -/
+theorem normalizedGordonLowerTail {X Y : Type*}
+    [MetricSpace X] [MetricSpace Y] [CompactSpace X] [CompactSpace Y]
+    [Nonempty X] [Nonempty Y] {M : ℕ} (hM : 0 < M)
+    (σ : ℝ) (hσ : 0 ≤ σ)
+    (r : X → Fin M → ℝ) (n : Y → Fin M → ℝ)
+    (hr : Continuous r) (hn : Continuous n)
+    (shift : X → Y → ℝ) (hs : Continuous (fun xy : X × Y => shift xy.1 xy.2))
+    (c : ℝ) :
+    gaussianProduct (Fin M × Fin M)
+      {Z | compactMinmaxValue (fun x y =>
+        (σ/((M:ℝ)*Real.sqrt M))*(∑ i,∑ j,n y i*Z (i,j)*r x j)+shift x y)<c} ≤
+    2*gaussianProduct (Fin M ⊕ Fin M)
+      {z | compactMinmaxValue (fun x y =>
+        σ*empiricalNorm (r x)*empiricalInner (fun i => z (.inl i)) (n y)+
+        σ*empiricalNorm (n y)*empiricalInner (fun i => z (.inr i)) (r x)+shift x y)≤c} := by
+  let a := σ/((M:ℝ)*Real.sqrt M)
+  have hMr : (0:ℝ)<M := by exact_mod_cast hM
+  have hS : 0 < Real.sqrt (M:ℝ) := Real.sqrt_pos.2 hMr
+  have ha : 0≤a := div_nonneg hσ (mul_nonneg hMr.le hS.le)
+  let R : X → EuclideanSpace ℝ (Fin M) := fun x => a • WithLp.toLp 2 (r x)
+  let N : Y → EuclideanSpace ℝ (Fin M) := fun y => WithLp.toLp 2 (n y)
+  have hR : Continuous R := continuous_const.smul (PiLp.continuous_toLp.comp hr)
+  have hN : Continuous N := PiLp.continuous_toLp.comp hn
+  have hrval (x : X) (j : Fin M) : R x j = a*r x j := rfl
+  have hnval (y : Y) (i : Fin M) : N y i = n y i := rfl
+  have hRn (x : X) : ‖R x‖ = a*(Real.sqrt M*empiricalNorm (r x)) := by
+    unfold R
+    rw [norm_smul,Real.norm_of_nonneg ha,euclideanNorm_empiricalNorm hM]
+  have hNn (y : Y) : ‖N y‖ = Real.sqrt M*empiricalNorm (n y) :=
+    euclideanNorm_empiricalNorm hM _
+  have hP (Z : Fin M × Fin M → ℝ) (x : X) (y : Y) :
+      (∑ i,∑ j,N y i*Z (i,j)*R x j)+shift x y =
+      a*(∑ i,∑ j,n y i*Z (i,j)*r x j)+shift x y := by
+    simp only [hrval,hnval,Finset.mul_sum]
+    congr 1
+    apply Finset.sum_congr rfl
+    intro i _
+    apply Finset.sum_congr rfl
+    intro j _
+    ring
+  have hQ (z : Fin M ⊕ Fin M → ℝ) (x : X) (y : Y) :
+      ‖R x‖*(∑ i,z (.inl i)*N y i)+‖N y‖*(∑ j,z (.inr j)*R x j)+shift x y =
+      σ*empiricalNorm (r x)*empiricalInner (fun i => z (.inl i)) (n y)+
+      σ*empiricalNorm (n y)*empiricalInner (fun i => z (.inr i)) (r x)+shift x y := by
+    rw [hRn,hNn]
+    simp only [hrval,hnval,empiricalInner]
+    have he : (∑ j,z (.inr j)*(a*r x j))=a*(∑ j,z (.inr j)*r x j) := by
+      rw [Finset.mul_sum]
+      apply Finset.sum_congr rfl
+      intro j _
+      ring
+    rw [he]
+    unfold a
+    field_simp [hMr.ne',hS.ne']
+    <;> ring
+  have h := gordonMatrixLowerTailComparison R N hR hN shift hs c
+  simp_rw [hP,hQ] at h
+  exact h
+
+/-- Deterministic identity-specialist mean matrix and the exact
+independent Gaussian perturbation of the original task. -/
+noncomputable def finiteMeanPreference (M : ℕ) : Matrix (Fin M) (Fin M) ℝ :=
+  fun i j => (if i=j then 1 else 0)+1/(M:ℝ)
+
+noncomputable def finitePreference {M : ℕ} (σ : ℝ)
+    (Z : Fin M × Fin M → ℝ) : Matrix (Fin M) (Fin M) ℝ :=
+  fun i j => finiteMeanPreference M i j+σ/Real.sqrt M*Z (i,j)
+
+theorem finitePreference_full_rank {M : ℕ} (hM : 0 < M) (σ : ℝ) (hσ : 0 < σ) :
+    ∀ᵐ Z ∂gaussianProduct (Fin M × Fin M), (finitePreference σ Z).det ≠ 0 := by
+  have hMr : (0:ℝ)<M := by exact_mod_cast hM
+  exact affine_gaussian_matrix_det_ne_zero M (finiteMeanPreference M)
+    (σ/Real.sqrt M) (div_ne_zero hσ.ne' (Real.sqrt_pos.2 hMr).ne')
+
+theorem finitePrimaryPayoff_affine {M : ℕ} (A : Matrix (Fin M) (Fin M) ℝ)
+    (a : ℝ) (Z : Fin M × Fin M → ℝ) (r s n : Fin M → ℝ) (m : ℝ) :
+    finitePrimaryPayoff (fun i j => A i j+a*Z (i,j)) r s n m =
+      (a/(M:ℝ))*(∑ i,∑ j,n i*Z (i,j)*r j)+finitePrimaryPayoff A r s n m := by
+  have he (i : Fin M) :
+      (∑ j,(A i j+a*Z (i,j))*r j) = (∑ j,A i j*r j)+a*(∑ j,Z (i,j)*r j) := by
+    simp only [Finset.mul_sum,← Finset.sum_add_distrib]
+    apply Finset.sum_congr rfl
+    intro j _
+    ring
+  have hh : (∑ i,n i*((∑ j,(A i j+a*Z (i,j))*r j)+s i-m)) =
+      a*(∑ i,∑ j,n i*Z (i,j)*r j)+(∑ i,n i*((∑ j,A i j*r j)+s i-m)) := by
+    simp only [he,Finset.mul_sum,← Finset.sum_add_distrib]
+    apply Finset.sum_congr rfl
+    intro i _
+    have h1 : (∑ j,a*(n i*Z (i,j)*r j)) =
+        a*n i*(∑ j,Z (i,j)*r j) := by
+      rw [Finset.mul_sum]
+      apply Finset.sum_congr rfl
+      intro j _
+      ring
+    rw [h1]
+    ring
+  unfold finitePrimaryPayoff
+  rw [hh]
+  ring
+
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -11753,5 +11898,11 @@ theorem GaussianPopulationSampleApprox.reverse_uniform_lower
 #print axioms GaussianPopulationSampleApprox.forward_gap
 #print axioms GaussianPopulationSampleApprox.reverse_scaled_test_uniform
 #print axioms GaussianPopulationSampleApprox.reverse_uniform_lower
+
+#print axioms gaussianPairPrefix_law
+#print axioms euclideanNorm_empiricalNorm
+#print axioms normalizedGordonLowerTail
+#print axioms finitePreference_full_rank
+#print axioms finitePrimaryPayoff_affine
 
 end PC830Aux
