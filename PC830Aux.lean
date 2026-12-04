@@ -10149,6 +10149,150 @@ theorem GaussianPopulationSolution.forward_value_min {m σ : ℝ}
     · exact hball.1 p.n hn
 
 
+
+/-- On any fixed common sample approximation, the combined Gaussian
+field discrepancy converges to zero. -/
+theorem GaussianPopulationSampleApprox.field_error_tendsto
+    {m σ : ℝ} {p : GaussianPopulationSolution m σ} {z : ℕ → ℝ × ℝ}
+    (w : GaussianPopulationSampleApprox p z) :
+    Tendsto (fun j =>
+      ‖(w.partition j).step (fun i => (z i.val).1)-populationGaussianG‖+
+      ‖(w.partition j).step (fun i => (z i.val).2)-populationGaussianH‖)
+      atTop (𝓝 0) := by
+  have h := (w.g_limit.sub tendsto_const_nhds).norm.add
+    (w.h_limit.sub tendsto_const_nhds).norm
+  simpa only [sub_self,norm_zero,add_zero] using h
+
+/-- Uniform approximation of the exact forward row by the population
+row, for arbitrary sequences of bounded resources and any slacks. -/
+theorem GaussianPopulationSampleApprox.forward_value_close
+    {m σ : ℝ} {p : GaussianPopulationSolution m σ} {z : ℕ → ℝ × ℝ}
+    (w : GaussianPopulationSampleApprox p z)
+    (KR KN : ℝ) (hKR : 0≤KR) (hKN : 0≤KN) (hσ : 0≤σ)
+    (r s : (j : ℕ) → Fin (j+1) → ℝ)
+    (hr : ∀ j i, 0<r j i)
+    (hB : ∀ᶠ j in atTop, empiricalNorm (r j)≤KR) :
+    Tendsto (fun j => empiricalForwardValue (r j) (s j)
+        (fun i => (z i.val).1) (fun i => (z i.val).2) m σ KN-
+      populationForwardValue ((w.partition j).step (r j))
+        ((w.partition j).step (s j)) m σ KN) atTop (𝓝 0) := by
+  let D := fun j => empiricalForwardValue (r j) (s j)
+        (fun i => (z i.val).1) (fun i => (z i.val).2) m σ KN-
+      populationForwardValue ((w.partition j).step (r j))
+        ((w.partition j).step (s j)) m σ KN
+  let E := fun j =>
+      ‖(w.partition j).step (fun i => (z i.val).1)-populationGaussianG‖+
+      ‖(w.partition j).step (fun i => (z i.val).2)-populationGaussianH‖
+  have hE : Tendsto E atTop (𝓝 0) := w.field_error_tendsto
+  have hU : Tendsto (fun j => σ*KR*KN*E j) atTop (𝓝 0) := by
+    simpa only [mul_zero] using
+      (tendsto_const_nhds : Tendsto (fun _ : ℕ => σ*KR*KN) atTop (𝓝 (σ*KR*KN))).mul hE
+  have hbound : ∀ᶠ j in atTop, |D j|≤σ*KR*KN*E j := by
+    filter_upwards [hB] with j hj
+    have h := (w.partition j).forward_value_error (r j) (s j)
+      (fun i => (z i.val).1) (fun i => (z i.val).2) m σ KN hσ hKN (hr j)
+    change |D j|≤σ*empiricalNorm (r j)*KN*E j at h
+    have h0 : 0≤E j := add_nonneg (norm_nonneg _) (norm_nonneg _)
+    exact h.trans (mul_le_mul_of_nonneg_right
+      (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hj hσ) hKN) h0)
+  apply Metric.tendsto_nhds.mpr
+  intro ε hε
+  filter_upwards [hbound,hU.eventually (eventually_lt_nhds hε)] with j hj hj'
+  rw [Real.dist_eq,sub_zero]
+  exact hj.trans_lt hj'
+
+/-- Population forward row continuity along a strongly convergent
+resource/slack test when its energy is known to converge separately. -/
+theorem populationForwardValue_tendsto
+    (r s : ℕ → Lp ℝ 2 populationGaussianLaw)
+    (R S : Lp ℝ 2 populationGaussianLaw) (m σ KN : ℝ)
+    (hr : Tendsto r atTop (𝓝 R)) (hs : Tendsto s atTop (𝓝 S))
+    (hF : Tendsto (fun j => (populationResourceEnergy populationGaussianLaw (r j)).toReal)
+      atTop (𝓝 (populationResourceEnergy populationGaussianLaw R).toReal)) :
+    Tendsto (fun j => populationForwardValue (r j) (s j) m σ KN)
+      atTop (𝓝 (populationForwardValue R S m σ KN)) := by
+  let Q : Lp ℝ 2 populationGaussianLaw × Lp ℝ 2 populationGaussianLaw → ℝ :=
+    fun v => KN*max 0 (‖populationSlackCoeff v.1 m σ+v.2‖+
+      σ*⟪populationGaussianH,v.1⟫_ℝ)
+  have hQ : Continuous Q := by unfold Q populationSlackCoeff; fun_prop
+  have h := hF.add (hQ.continuousAt.tendsto.comp (hr.prodMk_nhds hs))
+  exact h
+
+/-- Testing the empirical forward row on the sampled population
+optimizer yields its actual limiting saddle value. -/
+theorem GaussianPopulationSampleApprox.forward_test_limit
+    {m σ : ℝ} {p : GaussianPopulationSolution m σ} {z : ℕ → ℝ × ℝ}
+    (w : GaussianPopulationSampleApprox p z) (KR KN : ℝ)
+    (hKR : ‖p.r‖<KR) (hKN : ‖p.n‖≤KN) (hσ : 0≤σ) :
+    Tendsto (fun j => empiricalForwardValue
+      (fun i : Fin (j+1) => p.r (z i.val)) (fun i => p.s (z i.val))
+      (fun i => (z i.val).1) (fun i => (z i.val).2) m σ KN)
+      atTop (𝓝 (populationSignedSlackPayoff p.r p.s p.n m σ)) := by
+  let r := fun (j : ℕ) (i : Fin (j+1)) => p.r (z i.val)
+  let s := fun (j : ℕ) (i : Fin (j+1)) => p.s (z i.val)
+  have hKR0 : 0≤KR := (norm_nonneg _).trans hKR.le
+  have hKN0 : 0≤KN := (norm_nonneg _).trans hKN
+  have hpos (j : ℕ) (i : Fin (j+1)) : 0<r j i := w.resource_pos i.val
+  have hnorm : Tendsto (fun j => empiricalNorm (r j)) atTop (𝓝 ‖p.r‖) := by
+    simpa only [GaussianEqualMassPartition.norm_step] using w.resource_limit.norm
+  have hB : ∀ᶠ j in atTop, empiricalNorm (r j)≤KR :=
+    (hnorm.eventually (eventually_lt_nhds hKR)).mono (fun _ h => h.le)
+  have hclose := w.forward_value_close KR KN hKR0 hKN0 hσ r s hpos hB
+  have hF : Tendsto (fun j =>
+      (populationResourceEnergy populationGaussianLaw ((w.partition j).step (r j))).toReal)
+      atTop (𝓝 (populationResourceEnergy populationGaussianLaw p.r).toReal) := by
+    have he (j : ℕ) := ((w.partition j).energy_step (r j) (hpos j)).2
+    simpa only [he] using (show Tendsto (fun j => empiricalResourceEnergy (r j))
+      atTop (𝓝 (populationResourceEnergy populationGaussianLaw p.r).toReal) from w.energy_limit)
+  have hpop := populationForwardValue_tendsto _ _ p.r p.s m σ KN
+    w.resource_limit w.slack_limit hF
+  rw [(p.forward_value_min KN hKN0 hKN).2] at hpop
+  have hsum := hclose.add hpop
+  simpa only [zero_add,sub_add_cancel] using hsum
+
+/-- Every feasible near-minimizing forward row is strongly localized.
+This is the deterministic statement needed before transferring its
+norms and bounded-Lipschitz empirical statistics by Gordon comparison. -/
+theorem GaussianPopulationSampleApprox.forward_localization
+    {m σ : ℝ} {p : GaussianPopulationSolution m σ} {z : ℕ → ℝ × ℝ}
+    (w : GaussianPopulationSampleApprox p z)
+    (KR KN : ℝ) (hσ : 0<σ) (hKN : 0<KN) (hnK : ‖p.n‖≤KN)
+    (r s : (j : ℕ) → Fin (j+1) → ℝ)
+    (hr : ∀ j i, 0<r j i) (hs : ∀ j i, 0≤s j i)
+    (hB : ∀ j, empiricalNorm (r j)≤KR)
+    (hValue : Tendsto (fun j => empiricalForwardValue (r j) (s j)
+      (fun i => (z i.val).1) (fun i => (z i.val).2) m σ KN)
+      atTop (𝓝 (populationSignedSlackPayoff p.r p.s p.n m σ))) :
+    Tendsto (fun j => (w.partition j).step (r j)) atTop (𝓝 p.r) ∧
+      Tendsto (fun j => (w.partition j).step (s j)) atTop (𝓝 p.s) := by
+  let R := fun j => (w.partition j).step (r j)
+  let S := fun j => (w.partition j).step (s j)
+  let V := populationSignedSlackPayoff p.r p.s p.n m σ
+  have hKR : 0≤KR := (Real.sqrt_nonneg _).trans (hB 0)
+  have hc := w.forward_value_close KR KN hKR hKN.le hσ.le r s hr
+    (Filter.Eventually.of_forall hB)
+  have hP : Tendsto (fun j => populationForwardValue (R j) (S j) m σ KN-V)
+      atTop (𝓝 0) := by
+    have h := (hValue.sub hc).sub (tendsto_const_nhds :
+      Tendsto (fun _ : ℕ => V) atTop (𝓝 V))
+    have he (j : ℕ) : empiricalForwardValue (r j) (s j)
+      (fun i => (z i.val).1) (fun i => (z i.val).2) m σ KN -
+      (empiricalForwardValue (r j) (s j)
+      (fun i => (z i.val).1) (fun i => (z i.val).2) m σ KN -
+      populationForwardValue (R j) (S j) m σ KN) =
+      populationForwardValue (R j) (S j) m σ KN := by ring
+    simpa only [R,S,V,sub_zero,sub_self,sub_sub_cancel] using h
+  apply p.forward_localization_sequence hσ KR KN hKN hnK R S
+  · intro j
+    rw [GaussianEqualMassPartition.norm_step]
+    exact hB j
+  · intro j
+    exact ((w.partition j).energy_step (r j) (hr j)).1
+  · intro j
+    exact (w.partition j).step_positive (s j) (hs j)
+  · exact hP
+
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -10625,5 +10769,11 @@ theorem GaussianPopulationSolution.forward_value_min {m σ : ℝ}
 #print axioms GaussianEqualMassPartition.slack_coeff_error
 #print axioms GaussianEqualMassPartition.forward_value_error
 #print axioms GaussianPopulationSolution.forward_value_min
+
+#print axioms GaussianPopulationSampleApprox.field_error_tendsto
+#print axioms GaussianPopulationSampleApprox.forward_value_close
+#print axioms populationForwardValue_tendsto
+#print axioms GaussianPopulationSampleApprox.forward_test_limit
+#print axioms GaussianPopulationSampleApprox.forward_localization
 
 end PC830Aux
