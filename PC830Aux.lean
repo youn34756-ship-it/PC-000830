@@ -6189,6 +6189,64 @@ theorem gaussianPopulation_strict_correlation_of_euler
   change 0 < ∫ z : ℝ × ℝ,z.1*n z ∂γ.prod γ
   rwa [integral_prod_symm _ hgn']
 
+/-- Once strict Gaussian covariance has been established, the
+auxiliary sign constraint has zero multiplier. Thus the equations
+are exactly the unconstrained population equations (17). -/
+theorem gaussianPopulation_euler_no_multiplier
+    (r n : Lp ℝ 2 populationGaussianLaw) (m σ KR KN : ℝ)
+    (hσ : 0 < σ)
+    (hf : populationResourceEnergy populationGaussianLaw r ≠ ⊤)
+    (hrB : ‖r‖ < KR) (hH : ⟪populationGaussianH,r⟫_ℝ < 0)
+    (hn : n ∈ populationDomain populationGaussianLaw populationGaussianG KN)
+    (hn0 : n ≠ 0) (hnB : ‖n‖ < KN)
+    (hmax : ∀ n' ∈ populationDomain populationGaussianLaw populationGaussianG KN,
+      populationPayoff populationGaussianLaw populationGaussianOne populationGaussianG
+        populationGaussianH m σ r n' ≤
+      populationPayoff populationGaussianLaw populationGaussianOne populationGaussianG
+        populationGaussianH m σ r n)
+    (hmin : ∀ r' ∈ populationDomain populationGaussianLaw (-populationGaussianH) KR,
+      populationPayoff populationGaussianLaw populationGaussianOne populationGaussianG
+        populationGaussianH m σ r n ≤
+      populationPayoff populationGaussianLaw populationGaussianOne populationGaussianG
+        populationGaussianH m σ r' n) :
+    0 < ⟪populationGaussianG,n⟫_ℝ ∧
+    (∀ᵐ z ∂populationGaussianLaw,
+      1-(r z)⁻¹+n z+ ⟪populationGaussianOne,n⟫_ℝ +
+        (σ * ⟪populationGaussianG,n⟫_ℝ /‖r‖)*r z+
+        σ*‖n‖*z.2=0) ∧
+    (∀ᵐ z ∂populationGaussianLaw,
+      n z=max 0 (r z+ ⟪populationGaussianOne,r⟫_ℝ -m+
+        σ*‖r‖*z.1)/(-σ * ⟪populationGaussianH,r⟫_ℝ /‖n‖)) := by
+  let a := σ * ⟪populationGaussianG,n⟫_ℝ / ‖r‖
+  let b := -σ * ⟪populationGaussianH,r⟫_ℝ / ‖n‖
+  have hr := populationResourceEnergy_positive_ae populationGaussianLaw r hf
+  have hr0 : r ≠ 0 := by
+    intro hz
+    have hzero := Lp.eq_zero_iff_ae_eq_zero.mp hz
+    obtain ⟨z,hp,hz'⟩ := (hr.and hzero).exists
+    exact (ne_of_gt hp) hz'
+  have hq : 0 < ‖r‖ := norm_pos_iff.mpr hr0
+  have ha : 0 ≤ a := div_nonneg (mul_nonneg hσ.le hn.2.2) (norm_nonneg r)
+  have hb : 0 < b := by
+    unfold b
+    exact div_pos (mul_pos_of_neg_of_neg (neg_neg_of_pos hσ) hH) (norm_pos_iff.mpr hn0)
+  have he := gaussianPopulation_resource_euler r n m σ KR hf hrB hH hmin
+  obtain ⟨lam,hlam,hcomp,hnEq⟩ :=
+    gaussianPopulation_consumer_euler r n m σ KN hσ hf hH hn hn0 hnB hmax
+  have hc : 0 < σ*‖r‖+lam := add_pos_of_pos_of_nonneg (mul_pos hσ hq) hlam
+  have hnMul : ∀ᵐ z ∂populationGaussianLaw,
+      b*n z=max 0 (r z+ ⟪populationGaussianOne,r⟫_ℝ -m+(σ*‖r‖+lam)*z.1) := by
+    filter_upwards [hnEq] with z hz
+    change n z=max 0 (r z+ ⟪populationGaussianOne,r⟫_ℝ -m+(σ*‖r‖+lam)*z.1)/b at hz
+    rw [hz]
+    field_simp [hb.ne']
+  have hG := gaussianPopulation_strict_correlation_of_euler r n a b (σ*‖r‖+lam)
+    ⟪populationGaussianOne,r⟫_ℝ m ⟪populationGaussianOne,n⟫_ℝ (σ*‖n‖)
+    ha hb hc hr he hnMul
+  have h0 : lam=0 := (mul_eq_zero.mp hcomp).resolve_right hG.ne'
+  rw [h0,add_zero] at hnEq
+  exact ⟨hG,he,hnEq⟩
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -6476,5 +6534,7 @@ theorem gaussianPopulation_strict_correlation_of_euler
 #print axioms standardGaussian_unbounded_right
 
 #print axioms gaussianPopulation_strict_correlation_of_euler
+
+#print axioms gaussianPopulation_euler_no_multiplier
 
 end PC830Aux
