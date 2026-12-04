@@ -11551,6 +11551,211 @@ theorem finitePrimary_interior_equilibrium {M : ℕ} (hM : 0 < M)
       finitePrimaryPayoff_eq KR C r' s' n _ hR] at h
     exact (div_le_div_iff_of_pos_right hMr).mp h
 
+
+/-- A compact min-max lower-tail event is exactly the existence of a
+row whose entries lie below the threshold. These formulations will also
+allow the empty restricted domain to be handled separately. -/
+theorem compactMinmaxValue_lt_iff_row {X Y : Type*}
+    [MetricSpace X] [MetricSpace Y] [CompactSpace X] [CompactSpace Y]
+    [Nonempty X] [Nonempty Y] (P : X → Y → ℝ)
+    (hP : Continuous (fun xy : X × Y => P xy.1 xy.2)) (c : ℝ) :
+    compactMinmaxValue P < c ↔ ∃ x, ∀ y, P x y < c := by
+  obtain ⟨r,V,_,hrow,hmax,hmin,hatt⟩ := compactMinmax_attainment P hP
+  rw [compactMinmaxValue_eq_of_attainment P r V hrow hmax hmin hatt]
+  constructor
+  · intro h
+    obtain ⟨x,hx⟩ := hatt
+    exact ⟨x,fun y => (hrow x y).trans_lt (hx ▸ h)⟩
+  · rintro ⟨x,hx⟩
+    obtain ⟨y,hy⟩ := hmax x
+    exact (hmin x).trans_lt (hy ▸ hx y)
+
+/-- Non-strict version of the compact row-event characterization. -/
+theorem compactMinmaxValue_le_iff_row {X Y : Type*}
+    [MetricSpace X] [MetricSpace Y] [CompactSpace X] [CompactSpace Y]
+    [Nonempty X] [Nonempty Y] (P : X → Y → ℝ)
+    (hP : Continuous (fun xy : X × Y => P xy.1 xy.2)) (c : ℝ) :
+    compactMinmaxValue P ≤ c ↔ ∃ x, ∀ y, P x y ≤ c := by
+  obtain ⟨r,V,_,hrow,hmax,hmin,hatt⟩ := compactMinmax_attainment P hP
+  rw [compactMinmaxValue_eq_of_attainment P r V hrow hmax hmin hatt]
+  constructor
+  · intro h
+    obtain ⟨x,hx⟩ := hatt
+    exact ⟨x,fun y => (hrow x y).trans (hx ▸ h)⟩
+  · rintro ⟨x,hx⟩
+    obtain ⟨y,hy⟩ := hmax x
+    exact (hmin x).trans (hy ▸ hx y)
+
+/-- At a genuine saddle the two opposite compact min-max values are
+exact negatives, with no auxiliary convexity hypothesis. -/
+theorem compactMinmaxValue_eq_saddle {X Y : Type*}
+    (P : X → Y → ℝ) (x : X) (y : Y)
+    (hmax : ∀ v, P x v ≤ P x y)
+    (hmin : ∀ u, P x y ≤ P u y)
+    (hrow : ∀ u, ∃ v, ∀ w, P u w ≤ P u v) :
+    compactMinmaxValue P = P x y := by
+  classical
+  choose v hv using hrow
+  let r : X → ℝ := fun u => P u (v u)
+  apply compactMinmaxValue_eq_of_attainment P r (P x y)
+  · exact hv
+  · intro u
+    exact ⟨v u,rfl⟩
+  · intro u
+    exact (hmin u).trans (hv u y)
+  · exact ⟨x,le_antisymm (hmax (v x)) (hv x y)⟩
+
+/-- Quantitative stability under uniformly bounded changes of the payoff. -/
+theorem compactMinmaxValue_abs_le {X Y : Type*}
+    [MetricSpace X] [MetricSpace Y] [CompactSpace X] [CompactSpace Y]
+    [Nonempty X] [Nonempty Y] (P Q : X → Y → ℝ)
+    (hP : Continuous (fun xy : X × Y => P xy.1 xy.2))
+    (hQ : Continuous (fun xy : X × Y => Q xy.1 xy.2))
+    (e : ℝ) (he : ∀ x y, |P x y-Q x y| ≤ e) :
+    |compactMinmaxValue P-compactMinmaxValue Q| ≤ e := by
+  obtain ⟨r,V,_,hr,hm,hl,ha⟩ := compactMinmax_attainment P hP
+  obtain ⟨s,W,_,hs,hm',hl',ha'⟩ := compactMinmax_attainment Q hQ
+  rw [compactMinmaxValue_eq_of_attainment P r V hr hm hl ha,
+    compactMinmaxValue_eq_of_attainment Q s W hs hm' hl' ha']
+  obtain ⟨x,hx⟩ := ha
+  obtain ⟨x',hx'⟩ := ha'
+  obtain ⟨y,hy⟩ := hm' x
+  obtain ⟨y',hy'⟩ := hm x'
+  exact abs_le.mpr ⟨by linarith only [(abs_le.mp (he x y)).1,hr x y,hl' x,hx,hy],
+    by linarith only [(abs_le.mp (he x' y')).2,hs x' y',hl x',hx',hy']⟩
+
+/-- Affine random payoffs have continuous compact min-max values.
+The compactness is in the two optimization variables, not the random
+array. In particular all finite-dimensional lower-tail events are Borel. -/
+theorem affineCompactMinmax_continuous {X Y K : Type*}
+    [MetricSpace X] [MetricSpace Y] [CompactSpace X] [CompactSpace Y]
+    [Nonempty X] [Nonempty Y] [Fintype K]
+    (A : X → Y → K → ℝ) (S : X → Y → ℝ)
+    (hA : ∀ i, Continuous (fun xy : X × Y => A xy.1 xy.2 i))
+    (hS : Continuous (fun xy : X × Y => S xy.1 xy.2)) :
+    Continuous (fun z : K → ℝ => compactMinmaxValue
+      (fun x y => (∑ i, A x y i*z i)+S x y)) := by
+  classical
+  let P (z : K → ℝ) (x : X) (y : Y) := (∑ i,A x y i*z i)+S x y
+  have hp (z : K → ℝ) : Continuous (fun xy : X × Y => P z xy.1 xy.2) := by
+    unfold P
+    exact (continuous_finset_sum _ (fun i _ => (hA i).mul continuous_const)).add hS
+  have hbound (i : K) : ∃ B : ℝ, ∀ x y, |A x y i| ≤ B := by
+    obtain ⟨u,_,hu⟩ := (isCompact_univ : IsCompact (Set.univ : Set (X × Y))).exists_isMaxOn
+      Set.univ_nonempty ((hA i).abs.continuousOn)
+    exact ⟨|A u.1 u.2 i|,fun x y => isMaxOn_iff.mp hu (x,y) (Set.mem_univ _)⟩
+  choose B hB using hbound
+  apply continuous_iff_continuousAt.mpr
+  intro z
+  let E (w : K → ℝ) : ℝ := ∑ i,B i*|w i-z i|
+  have hE : Continuous E := by unfold E; fun_prop
+  have hEz : E z = 0 := by simp [E]
+  have hD (w : K → ℝ) (x : X) (y : Y) : |P w x y-P z x y| ≤ E w := by
+    have hEq : P w x y-P z x y = ∑ i,A x y i*(w i-z i) := by
+      unfold P
+      simp only [mul_sub,Finset.sum_sub_distrib]
+      ring
+    rw [hEq]
+    calc
+      _ ≤ ∑ i,|A x y i*(w i-z i)| := Finset.abs_sum_le_sum_abs _ _
+      _ ≤ E w := by
+        unfold E
+        apply Finset.sum_le_sum
+        intro i _
+        rw [abs_mul]
+        exact mul_le_mul_of_nonneg_right (hB i x y) (abs_nonneg _)
+  apply Metric.tendsto_nhds.mpr
+  intro ε hε
+  have ht : Tendsto E (𝓝 z) (𝓝 0) := by
+    simpa only [hEz] using hE.continuousAt (x := z)
+  filter_upwards [ht.eventually (eventually_lt_nhds hε)] with w hw
+  rw [Real.dist_eq]
+  exact (compactMinmaxValue_abs_le (P w) (P z) (hp w) (hp z) (E w) (hD w)).trans_lt hw
+
+/-- A sequence of measurable events which eventually fails almost surely
+has probabilities converging to zero. -/
+theorem measure_tendsto_zero_of_ae_eventually_not
+    {Ω : Type*} [MeasurableSpace Ω] (μ : Measure Ω) [IsFiniteMeasure μ]
+    (S : ℕ → Set Ω) (hS : ∀ j, MeasurableSet (S j))
+    (h : ∀ᵐ z ∂μ, ∀ᶠ j : ℕ in atTop, z ∉ S j) :
+    Tendsto (fun j => μ (S j)) atTop (𝓝 0) := by
+  classical
+  let f : ℕ → Ω → ℝ := fun j => (S j).indicator (fun _ => 1)
+  have hm (j : ℕ) : AEStronglyMeasurable (f j) μ :=
+    (measurable_const.indicator (hS j)).aestronglyMeasurable
+  have hlim : ∀ᵐ z ∂μ, Tendsto (fun j => f j z) atTop (𝓝 0) := by
+    filter_upwards [h] with z hz
+    apply Metric.tendsto_nhds.mpr
+    intro ε hε
+    filter_upwards [hz] with j hj
+    simpa [f,hj] using hε
+  have ht : TendstoInMeasure μ f atTop (fun _ => (0 : ℝ)) :=
+    tendstoInMeasure_of_tendsto_ae hm hlim
+  have htail := (tendstoInMeasure_iff_dist.mp ht) 1 (by norm_num)
+  have he (j : ℕ) : {z | (1 : ℝ) ≤ dist (f j z) 0}=S j := by
+    ext z
+    by_cases hz : z ∈ S j <;> simp [f,hz,Real.dist_eq]
+  simpa only [he] using htail
+
+/-- Pullback through the exact finite Gaussian prefix law, followed
+by almost sure eventual exclusion, proves a finite-array probability
+limit without requiring a common primary matrix probability space. -/
+theorem gaussianPrefix_event_tendsto_zero
+    (S : (j : ℕ) → Set ((Fin (j+1) ⊕ Fin (j+1)) → ℝ))
+    (hS : ∀ j, MeasurableSet (S j))
+    (h : ∀ᵐ z ∂gaussianSampleLaw, ∀ᶠ j : ℕ in atTop,
+      gaussianPairPrefix (j+1) z ∉ S j) :
+    Tendsto (fun j => gaussianProduct (Fin (j+1) ⊕ Fin (j+1)) (S j))
+      atTop (𝓝 0) := by
+  let T : ℕ → Set (ℕ → ℝ × ℝ) := fun j => gaussianPairPrefix (j+1) ⁻¹' S j
+  have hT (j : ℕ) : MeasurableSet (T j) :=
+    (gaussianPairPrefix_law (j+1)).measurable (hS j)
+  have he (j : ℕ) : gaussianSampleLaw (T j)=
+      gaussianProduct (Fin (j+1) ⊕ Fin (j+1)) (S j) := by
+    have hm := gaussianPairPrefix_law (j+1)
+    rw [← hm.map_eq,Measure.map_apply hm.measurable (hS j)]
+    rfl
+  have h' : ∀ᵐ z ∂gaussianSampleLaw, ∀ᶠ j : ℕ in atTop, z ∉ T j := h
+  letI : IsProbabilityMeasure gaussianSampleLaw := by unfold gaussianSampleLaw; infer_instance
+  simpa only [he] using measure_tendsto_zero_of_ae_eventually_not gaussianSampleLaw T hT h'
+
+/-- A saddle with bounded value cannot touch the artificial positive
+resource floor for sufficiently large system size. -/
+theorem finitePrimary_floor_inactive_of_value {M : ℕ} (hM : 0 < M)
+    (C : Fin M → Fin M → ℝ) (KR KS KN : ℝ) (hKN : 0 ≤ KN)
+    (r s n : Fin M → ℝ) (m : ℝ)
+    (hr : r ∈ empiricalResourceSet M KR)
+    (hmax : ∀ y ∈ empiricalBall M KN,
+      finitePrimaryPayoff C r s y m ≤ finitePrimaryPayoff C r s n m)
+    (hv : finitePrimaryPayoff C r s n m < (M:ℝ)) :
+    ∀ i, Real.exp (-(M:ℝ)^2)<r i := by
+  have hMr : (0:ℝ)<M := by exact_mod_cast hM
+  have h0 : (0 : Fin M → ℝ) ∈ empiricalBall M KN := by
+    change empiricalNorm (0 : Fin M → ℝ) ≤ KN
+    simpa [empiricalNorm,empiricalInner] using hKN
+  have h := hmax 0 h0
+  have he : finitePrimaryPayoff C r s 0 m=empiricalResourceEnergy r := by
+    unfold finitePrimaryPayoff
+    rw [flooredResourceEnergy_eq KR r hr]
+    simp
+  rw [he] at h
+  have hF : empiricalResourceEnergy r < (M:ℝ) := h.trans_lt hv
+  change resourceObjective r/(M:ℝ) < (M:ℝ) at hF
+  have hobj : resourceObjective r < (M:ℝ)^2 := by
+    simpa only [pow_two] using (div_lt_iff₀ hMr).mp hF
+  exact resource_floor_inactive hM r (fun i => (Real.exp_pos _).trans_le (hr.2 i)) hobj
+
+/-- Deterministic closure of the discontinuous support count using
+both continuous lower cutoffs and the exact finite complementarity. -/
+theorem packing_close_of_two_cutoffs {M : ℕ} (hM : 0 < M)
+    (n s : Fin M → ℝ) (δ ρ ε : ℝ) (hδ : 0 < δ) (hε : 0 < ε)
+    (hcomp : ∀ i, n i*s i=0)
+    (hn : ρ-ε < (∑ i,softSupport δ (n i))/(M:ℝ))
+    (hs : 1-ρ-ε < (∑ i,softSupport δ (s i))/(M:ℝ)) :
+    |packingFraction n-ρ| < ε := by
+  obtain ⟨hlo,hhi⟩ := normalized_support_sandwich hM n s δ hδ hcomp
+  exact abs_lt.mpr ⟨by linarith only [hlo,hn],by linarith only [hhi,hs]⟩
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -12091,6 +12296,17 @@ theorem finitePrimary_interior_equilibrium {M : ℕ} (hM : 0 < M)
 #print axioms GaussianPopulationSolution.reverse_deterministic_three_test_gap
 #print axioms GaussianPopulationSolution.reverse_empirical_gap
 #print axioms finitePrimary_interior_equilibrium
+
+
+#print axioms compactMinmaxValue_lt_iff_row
+#print axioms compactMinmaxValue_le_iff_row
+#print axioms compactMinmaxValue_eq_saddle
+#print axioms compactMinmaxValue_abs_le
+#print axioms affineCompactMinmax_continuous
+#print axioms measure_tendsto_zero_of_ae_eventually_not
+#print axioms gaussianPrefix_event_tendsto_zero
+#print axioms finitePrimary_floor_inactive_of_value
+#print axioms packing_close_of_two_cutoffs
 
 
 end PC830Aux
