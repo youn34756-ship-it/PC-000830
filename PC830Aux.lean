@@ -11887,7 +11887,7 @@ theorem gaussianProduct_neg_reindex_event {K L : Type*}
       (fun z : K → ℝ => fun i => -z i) ∘
         (MeasurableEquiv.piCongrLeft (fun _ : K => ℝ) e.symm) := by
     funext z i
-    have hh := MeasurableEquiv.piCongrLeft_apply_apply e.symm z (e i)
+    have hh := MeasurableEquiv.piCongrLeft_apply_apply (β := fun _ : K => ℝ) e.symm z (e i)
     have he : (MeasurableEquiv.piCongrLeft (fun _ : K => ℝ) e.symm) z i = z (e i) := by
       simpa only [Equiv.symm_apply_apply] using hh
     change -z (e i) = -(MeasurableEquiv.piCongrLeft (fun _ : K => ℝ) e.symm) z i
@@ -12444,7 +12444,7 @@ theorem GaussianPopulationSolution.reverse_global_lower_tail
   intro n hn
   have hr' : (fun i : Fin (j+1) => p.r (z i.val)) ∈ empiricalResourceSet (j+1) KR := by
     refine ⟨?_,?_⟩
-    · simpa using hr.2.le
+    · simpa [empiricalBall] using hr.2.le
     · intro i
       simpa using (hr.1 i).le
   have hs' : (fun i : Fin (j+1) => p.s (z i.val)) ∈ empiricalSlackSet (j+1) KS :=
