@@ -480,7 +480,9 @@ theorem restricted_minmax_localization
           linarith
     _ ≤ μ {ω | Pbad i ω < V + gap} +
         μ {ω | gap ≤ dist (P i ω) V} := measure_union_le _ _
-    _ ≤ _ := add_le_add_right (by simpa only [two_mul] using hCompare i) _
+    _ ≤ (ν {ξ | Abad i ξ ≤ V + gap} + ν {ξ | Abad i ξ ≤ V + gap}) +
+        μ {ω | gap ≤ dist (P i ω) V} := by
+      exact add_le_add (by simpa only [two_mul] using hCompare i) le_rfl
 
 /-- Explicit numerical inequality used in Section 6; the analytic
 Gaussian-tail and variational bounds leading to these constants
