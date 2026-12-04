@@ -3564,6 +3564,164 @@ theorem population_saddle_norm_bounds
     nlinarith only [hF,hFV,href]
   exact ⟨hq'.trans_lt hKR,hp'.trans_lt hKN⟩
 
+
+/-! Extended resource energy on the actual L2 space. -/
+
+noncomputable def extendedResourceCost (x : ℝ) : ℝ≥0∞ :=
+  if 0 < x then ENNReal.ofReal (resourceCost x) else ⊤
+
+theorem extendedResourceCost_lsc : LowerSemicontinuous extendedResourceCost := by
+  intro x
+  rw [lowerSemicontinuousAt_iff]
+  intro t ht
+  by_cases hx : 0 < x
+  · have hc : ContinuousAt (fun y : ℝ => ENNReal.ofReal (resourceCost y)) x := by
+      apply ENNReal.continuous_ofReal.continuousAt.comp
+      exact continuousAt_id.sub (Real.continuousAt_log hx.ne')
+    have ht' : t < ENNReal.ofReal (resourceCost x) := by
+      simpa [extendedResourceCost,hx] using ht
+    filter_upwards [hc.eventually (eventually_gt_nhds ht'), eventually_gt_nhds hx] with y hy hy'
+    simpa [extendedResourceCost,hy'] using hy
+  · have ht' : t < ⊤ := by simpa [extendedResourceCost,hx] using ht
+    have hbound : x < Real.exp (-t.toReal) :=
+      (le_of_not_gt hx).trans_lt (Real.exp_pos _)
+    filter_upwards [eventually_lt_nhds hbound] with y hy
+    by_cases hp : 0 < y
+    · have hlog := Real.log_lt_log hp hy
+      rw [Real.log_exp] at hlog
+      have hcost : t.toReal < resourceCost y := by
+        unfold resourceCost
+        linarith only [hlog,hp]
+      have hp' : 0 < resourceCost y := by
+        linarith only [resourceCost_ge_one y hp]
+      rw [extendedResourceCost,if_pos hp,← ENNReal.ofReal_toReal ht'.ne]
+      exact (ENNReal.ofReal_lt_ofReal_iff hp').mpr hcost
+    · simpa [extendedResourceCost,hp] using ht'
+
+theorem extendedResourceCost_measurable : Measurable extendedResourceCost :=
+  extendedResourceCost_lsc.measurable
+
+/-- Jensen inequality for the extended integrand, including infinite
+cost at nonpositive arguments. Multiplication by zero is handled
+explicitly before using the positive-coefficient infinite cases. -/
+theorem extendedResourceCost_convex (x y a b : ℝ)
+    (ha : 0 ≤ a) (hb : 0 ≤ b) (hab : a+b=1) :
+    extendedResourceCost (a*x+b*y) ≤
+      ENNReal.ofReal a*extendedResourceCost x + ENNReal.ofReal b*extendedResourceCost y := by
+  by_cases ha0 : a=0
+  · have hb1 : b=1 := by linarith
+    simp [ha0,hb1]
+  by_cases hb0 : b=0
+  · have ha1 : a=1 := by linarith
+    simp [ha1,hb0]
+  have ha' : 0 < a := lt_of_le_of_ne ha (Ne.symm ha0)
+  have hb' : 0 < b := lt_of_le_of_ne hb (Ne.symm hb0)
+  by_cases hx : 0 < x
+  · by_cases hy : 0 < y
+    · have hp : 0 < a*x+b*y := add_pos (mul_pos ha' hx) (mul_pos hb' hy)
+      have hlog := Real.strictConcaveOn_log_Ioi.concaveOn.2
+        (show x ∈ Set.Ioi (0 : ℝ) from hx) (show y ∈ Set.Ioi (0 : ℝ) from hy) ha hb hab
+      simp only [smul_eq_mul] at hlog
+      have hcost : resourceCost (a*x+b*y) ≤ a*resourceCost x+b*resourceCost y := by
+        unfold resourceCost
+        linarith only [hlog]
+      simp only [extendedResourceCost,if_pos hx,if_pos hy,if_pos hp]
+      calc
+        _ ≤ ENNReal.ofReal (a*resourceCost x+b*resourceCost y) := ENNReal.ofReal_le_ofReal hcost
+        _ = _ := by
+          rw [ENNReal.ofReal_add
+            (mul_nonneg ha (by linarith only [resourceCost_ge_one x hx]))
+            (mul_nonneg hb (by linarith only [resourceCost_ge_one y hy])),
+            ENNReal.ofReal_mul ha,ENNReal.ofReal_mul hb]
+    · have htop : ENNReal.ofReal b * (⊤ : ℝ≥0∞) = ⊤ :=
+        ENNReal.mul_top (ne_of_gt (ENNReal.ofReal_pos.mpr hb'))
+      simp only [extendedResourceCost,if_neg hy,htop,add_top,le_top]
+  · have htop : ENNReal.ofReal a * (⊤ : ℝ≥0∞) = ⊤ :=
+      ENNReal.mul_top (ne_of_gt (ENNReal.ofReal_pos.mpr ha'))
+    simp only [extendedResourceCost,if_neg hx,htop,top_add,le_top]
+
+noncomputable def populationResourceEnergy {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (r : Lp ℝ 2 μ) : ℝ≥0∞ :=
+  ∫⁻ ω, extendedResourceCost (r ω) ∂μ
+
+/-- Finite energy forces strictly positive resources almost everywhere. -/
+theorem populationResourceEnergy_positive_ae {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (r : Lp ℝ 2 μ) (h : populationResourceEnergy μ r ≠ ⊤) :
+    ∀ᵐ ω ∂μ, 0 < r ω := by
+  have hm : AEMeasurable (fun ω => extendedResourceCost (r ω)) μ :=
+    extendedResourceCost_measurable.comp_aemeasurable (Lp.aestronglyMeasurable r).aemeasurable
+  filter_upwards [ae_lt_top' hm h] with ω hw
+  by_contra! hn
+  simp [extendedResourceCost,not_lt.mpr hn] at hw
+
+/-- Closed energy sublevels in the norm topology of L2. The proof
+uses an a.e.-convergent subsequence of an L2-convergent sequence,
+scalar lower semicontinuity, and the actual Fatou lemma. -/
+theorem populationResourceEnergy_closed_sublevel {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (t : ℝ≥0∞) :
+    IsClosed {r : Lp ℝ 2 μ | populationResourceEnergy μ r ≤ t} := by
+  apply IsSeqClosed.isClosed
+  intro u r hu hur
+  have hmeasure := tendstoInMeasure_of_tendsto_Lp hur
+  obtain ⟨ns,hns,hae⟩ := hmeasure.exists_seq_tendsto_ae
+  have hpt : ∀ᵐ ω ∂μ, extendedResourceCost (r ω) ≤
+      liminf (fun n => extendedResourceCost (u (ns n) ω)) atTop := by
+    filter_upwards [hae] with ω hω
+    by_contra! hn
+    obtain ⟨s,hs,hs'⟩ := exists_between hn
+    have he : ∀ᶠ n in atTop, s ≤ extendedResourceCost (u (ns n) ω) :=
+      (hω.eventually ((lowerSemicontinuousAt_iff.mp (extendedResourceCost_lsc (r ω))) s hs')).mono
+        (fun _ h => h.le)
+    exact (not_le_of_gt hs) (le_liminf_of_le (h := he))
+  change populationResourceEnergy μ r ≤ t
+  calc
+    populationResourceEnergy μ r ≤
+        ∫⁻ ω, liminf (fun n => extendedResourceCost (u (ns n) ω)) atTop ∂μ :=
+      lintegral_mono_ae hpt
+    _ ≤ liminf (fun n => populationResourceEnergy μ (u (ns n))) atTop := by
+      exact lintegral_liminf_le' (fun n =>
+        extendedResourceCost_measurable.comp_aemeasurable
+          (Lp.aestronglyMeasurable (u (ns n))).aemeasurable)
+    _ ≤ t := liminf_le_of_frequently_le' (Eventually.of_forall (fun n => hu (ns n))).frequently
+
+/-- Convexity of the actual L2 energy sublevel, via pointwise Jensen
+and linearity of the nonnegative integral. -/
+theorem populationResourceEnergy_convex_sublevel {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (t : ℝ≥0∞) :
+    Convex ℝ {r : Lp ℝ 2 μ | populationResourceEnergy μ r ≤ t} := by
+  intro x hx y hy a b ha hb hab
+  have hpt : ∀ᵐ ω ∂μ,
+      extendedResourceCost ((a • x+b • y : Lp ℝ 2 μ) ω) ≤
+      ENNReal.ofReal a*extendedResourceCost (x ω) +
+        ENNReal.ofReal b*extendedResourceCost (y ω) := by
+    filter_upwards [Lp.coeFn_add (a • x) (b • y),Lp.coeFn_smul a x,Lp.coeFn_smul b y] with ω h1 h2 h3
+    rw [h1,h2,h3]
+    exact extendedResourceCost_convex (x ω) (y ω) a b ha hb hab
+  have hxmeas : AEMeasurable (fun ω => extendedResourceCost (x ω)) μ :=
+    extendedResourceCost_measurable.comp_aemeasurable (Lp.aestronglyMeasurable x).aemeasurable
+  have hymeas : AEMeasurable (fun ω => extendedResourceCost (y ω)) μ :=
+    extendedResourceCost_measurable.comp_aemeasurable (Lp.aestronglyMeasurable y).aemeasurable
+  change populationResourceEnergy μ (a • x+b • y) ≤ t
+  calc
+    _ ≤ ∫⁻ ω, ENNReal.ofReal a*extendedResourceCost (x ω) +
+      ENNReal.ofReal b*extendedResourceCost (y ω) ∂μ := lintegral_mono_ae hpt
+    _ = ENNReal.ofReal a*populationResourceEnergy μ x +
+      ENNReal.ofReal b*populationResourceEnergy μ y := by
+      rw [lintegral_add_left' (aemeasurable_const.mul hxmeas),
+        lintegral_const_mul'' _ hxmeas,lintegral_const_mul'' _ hymeas]
+      rfl
+    _ ≤ ENNReal.ofReal a*t+ENNReal.ofReal b*t := by gcongr
+    _ = t := by rw [← add_mul,← ENNReal.ofReal_add ha hb,hab,ENNReal.ofReal_one,one_mul]
+
+/-- The extended population resource energy is weakly lower
+semicontinuous on the actual L2 Hilbert space. -/
+theorem populationResourceEnergy_weak_lsc {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) :
+    LowerSemicontinuous (fun r : WeakSpace ℝ (Lp ℝ 2 μ) =>
+      populationResourceEnergy μ ((toWeakSpace ℝ (Lp ℝ 2 μ)).symm r)) :=
+  hilbert_weak_lsc_of_closed_convex_sublevels (populationResourceEnergy μ)
+    (populationResourceEnergy_closed_sublevel μ) (populationResourceEnergy_convex_sublevel μ)
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -3711,5 +3869,13 @@ theorem population_saddle_norm_bounds
 #print axioms population_multiplier_ball_max
 #print axioms population_multiplier_saddle
 #print axioms population_saddle_norm_bounds
+
+#print axioms extendedResourceCost_lsc
+#print axioms extendedResourceCost_measurable
+#print axioms extendedResourceCost_convex
+#print axioms populationResourceEnergy_positive_ae
+#print axioms populationResourceEnergy_closed_sublevel
+#print axioms populationResourceEnergy_convex_sublevel
+#print axioms populationResourceEnergy_weak_lsc
 
 end PC830Aux
