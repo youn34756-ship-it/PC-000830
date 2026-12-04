@@ -10712,6 +10712,188 @@ theorem affine_gaussian_matrix_det_ne_zero (M : ℕ)
   filter_upwards [gaussianProduct_mvPolynomial_ne_zero p hp] with z hz
   rwa [he] at hz
 
+
+/-- The normalized Euclidean radius is equivalent to a sum-of-squares
+constraint, with the correct dimension factor. -/
+theorem empiricalNorm_le_iff {M : ℕ} (hM : 0 < M) (x : Fin M → ℝ)
+    (K : ℝ) (hK : 0 ≤ K) :
+    empiricalNorm x ≤ K ↔ coordinateNormSq x ≤ (M:ℝ)*K^2 := by
+  have hMr : (0:ℝ) < M := by exact_mod_cast hM
+  have h0 : 0 ≤ coordinateNormSq x := Finset.sum_nonneg (fun i _ => sq_nonneg (x i))
+  have he : empiricalNorm x = Real.sqrt (coordinateNormSq x/(M:ℝ)) := by
+    simp only [empiricalNorm,empiricalInner,coordinateNormSq,pow_two]
+  rw [he]
+  constructor
+  · intro hx
+    have hsq := Real.sq_sqrt (div_nonneg h0 hMr.le)
+    have hn := mul_nonneg (sub_nonneg.mpr hx)
+      (add_nonneg hK (Real.sqrt_nonneg _))
+    have hle : coordinateNormSq x/(M:ℝ) ≤ K^2 := by nlinarith only [hsq,hn]
+    exact (div_le_iff₀ hMr).mp hle |>.trans_eq (mul_comm _ _)
+  · intro hx
+    have hle : coordinateNormSq x/(M:ℝ) ≤ K^2 :=
+      (div_le_iff₀ hMr).mpr (by simpa only [mul_comm] using hx)
+    simpa only [Real.sqrt_sq hK] using Real.sqrt_le_sqrt hle
+
+theorem empiricalNorm_lt_iff {M : ℕ} (hM : 0 < M) (x : Fin M → ℝ)
+    (K : ℝ) (hK : 0 < K) :
+    empiricalNorm x < K ↔ coordinateNormSq x < (M:ℝ)*K^2 := by
+  have hMr : (0:ℝ)<M := by exact_mod_cast hM
+  have h0 : 0 ≤ coordinateNormSq x := Finset.sum_nonneg (fun i _ => sq_nonneg (x i))
+  have he : empiricalNorm x = Real.sqrt (coordinateNormSq x/(M:ℝ)) := by
+    simp only [empiricalNorm,empiricalInner,coordinateNormSq,pow_two]
+  rw [he]
+  have hs := Real.sq_sqrt (div_nonneg h0 hMr.le)
+  have hp : 0 < K+Real.sqrt (coordinateNormSq x/(M:ℝ)) :=
+    add_pos_of_pos_of_nonneg hK (Real.sqrt_nonneg _)
+  constructor
+  · intro hx
+    have hh := mul_pos (sub_pos.mpr hx) hp
+    have hle : coordinateNormSq x/(M:ℝ) < K^2 := by nlinarith only [hs,hh]
+    simpa only [mul_comm] using (div_lt_iff₀ hMr).mp hle
+  · intro hx
+    have hh : coordinateNormSq x/(M:ℝ) < K^2 :=
+      (div_lt_iff₀ hMr).mpr (by simpa only [mul_comm] using hx)
+    by_contra! h
+    have h' := mul_nonneg (sub_nonneg.mpr h) hp.le
+    nlinarith only [hh,hs,h']
+
+theorem empiricalNorm_continuous (M : ℕ) :
+    Continuous (empiricalNorm : (Fin M → ℝ) → ℝ) := by
+  unfold empiricalNorm empiricalInner
+  fun_prop
+
+def empiricalBall (M : ℕ) (K : ℝ) : Set (Fin M → ℝ) :=
+  {x | empiricalNorm x ≤ K}
+
+theorem empiricalBall_closed (M : ℕ) (K : ℝ) :
+    IsClosed (empiricalBall M K) :=
+  isClosed_le (empiricalNorm_continuous M) continuous_const
+
+theorem empiricalBall_compact (M : ℕ) (hM : 0<M) (K : ℝ) (hK : 0≤K) :
+    IsCompact (empiricalBall M K) := by
+  classical
+  let B : ℝ := (M:ℝ)*K^2+1
+  have hB : 0≤B := by unfold B; positivity
+  have hsub : empiricalBall M K ⊆ Set.Icc (fun _ => -B) (fun _ => B) := by
+    intro x hx
+    have hsq := (empiricalNorm_le_iff hM x K hK).mp hx
+    have hpt (i : Fin M) : |x i|≤B := by
+      have hi : (x i)^2 ≤ coordinateNormSq x := by
+        exact Finset.single_le_sum (fun j _ => sq_nonneg (x j)) (Finset.mem_univ i)
+      have hh := sq_nonneg (|x i|-1/2)
+      rw [sq_abs] at hh
+      unfold B
+      nlinarith only [hi,hsq,hh]
+    exact ⟨fun i => (abs_le.mp (hpt i)).1,fun i => (abs_le.mp (hpt i)).2⟩
+  exact isCompact_Icc.of_isClosed_subset (empiricalBall_closed M K) hsub
+
+theorem empiricalBall_convex (M : ℕ) (hM : 0<M) (K : ℝ) (hK : 0≤K) :
+    Convex ℝ (empiricalBall M K) := by
+  intro x hx y hy a b ha hb hab
+  change empiricalNorm x≤K at hx
+  change empiricalNorm y≤K at hy
+  change empiricalNorm (a • x+b • y)≤K
+  apply (empiricalNorm_le_iff hM _ K hK).mpr
+  have hx' := (empiricalNorm_le_iff hM x K hK).mp hx
+  have hy' := (empiricalNorm_le_iff hM y K hK).mp hy
+  have hpt (i : Fin M) : (a*x i+b*y i)^2≤a*(x i)^2+b*(y i)^2 := by
+    have hh := mul_nonneg (mul_nonneg ha hb) (sq_nonneg (x i-y i))
+    nlinarith only [hh, congrArg (fun t : ℝ => t*(a*(x i)^2+b*(y i)^2)) hab]
+  have hh : coordinateNormSq (a • x+b • y) ≤
+      a*coordinateNormSq x+b*coordinateNormSq y := by
+    unfold coordinateNormSq
+    simp only [Pi.add_apply,Pi.smul_apply,smul_eq_mul,Finset.mul_sum,← Finset.sum_add_distrib]
+    exact Finset.sum_le_sum (fun i _ => hpt i)
+  calc
+    _ ≤ a*coordinateNormSq x+b*coordinateNormSq y := hh
+    _ ≤ a*((M:ℝ)*K^2)+b*((M:ℝ)*K^2) :=
+      add_le_add (mul_le_mul_of_nonneg_left hx' ha) (mul_le_mul_of_nonneg_left hy' hb)
+    _ = _ := by rw [← add_mul,hab,one_mul]
+
+def empiricalResourceSet (M : ℕ) (KR : ℝ) : Set (Fin M → ℝ) :=
+  empiricalBall M KR ∩ {r | ∀ i, Real.exp (-(M:ℝ)^2) ≤ r i}
+
+def empiricalSlackSet (M : ℕ) (KS : ℝ) : Set (Fin M → ℝ) :=
+  empiricalBall M KS ∩ {s | ∀ i, 0 ≤ s i}
+
+theorem empiricalResourceSet_closed (M : ℕ) (KR : ℝ) :
+    IsClosed (empiricalResourceSet M KR) := by
+  apply (empiricalBall_closed M KR).inter
+  change IsClosed (⋂ i : Fin M, {r : Fin M → ℝ | Real.exp (-(M:ℝ)^2)≤r i})
+  exact isClosed_iInter (fun i => isClosed_le continuous_const (continuous_apply i))
+
+theorem empiricalSlackSet_closed (M : ℕ) (KS : ℝ) :
+    IsClosed (empiricalSlackSet M KS) := by
+  apply (empiricalBall_closed M KS).inter
+  change IsClosed (⋂ i : Fin M, {s : Fin M → ℝ | 0≤s i})
+  exact isClosed_iInter (fun i => isClosed_le continuous_const (continuous_apply i))
+
+theorem empiricalResourceSet_compact (M : ℕ) (hM : 0<M) (KR : ℝ) (hKR : 0≤KR) :
+    IsCompact (empiricalResourceSet M KR) :=
+  (empiricalBall_compact M hM KR hKR).of_isClosed_subset
+    (empiricalResourceSet_closed M KR) Set.inter_subset_left
+
+theorem empiricalSlackSet_compact (M : ℕ) (hM : 0<M) (KS : ℝ) (hKS : 0≤KS) :
+    IsCompact (empiricalSlackSet M KS) :=
+  (empiricalBall_compact M hM KS hKS).of_isClosed_subset
+    (empiricalSlackSet_closed M KS) Set.inter_subset_left
+
+theorem empiricalResourceSet_convex (M : ℕ) (hM : 0<M) (KR : ℝ) (hKR : 0≤KR) :
+    Convex ℝ (empiricalResourceSet M KR) := by
+  apply (empiricalBall_convex M hM KR hKR).inter
+  intro x hx y hy a b ha hb hab
+  intro i
+  change Real.exp (-(M:ℝ)^2) ≤ a*x i+b*y i
+  calc
+    _ = (a+b)*Real.exp (-(M:ℝ)^2) := by rw [hab,one_mul]
+    _ = a*Real.exp (-(M:ℝ)^2)+b*Real.exp (-(M:ℝ)^2) := add_mul _ _ _
+    _ ≤ _ := add_le_add (mul_le_mul_of_nonneg_left (hx i) ha)
+      (mul_le_mul_of_nonneg_left (hy i) hb)
+
+theorem empiricalSlackSet_convex (M : ℕ) (hM : 0<M) (KS : ℝ) (hKS : 0≤KS) :
+    Convex ℝ (empiricalSlackSet M KS) := by
+  apply (empiricalBall_convex M hM KS hKS).inter
+  intro x hx y hy a b ha hb hab
+  intro i
+  exact add_nonneg (mul_nonneg ha (hx i)) (mul_nonneg hb (hy i))
+
+theorem empiricalBall_nonempty (M : ℕ) (K : ℝ) (hK : 0≤K) :
+    (empiricalBall M K).Nonempty := by
+  refine ⟨0,?_⟩
+  simpa [empiricalBall,empiricalNorm,empiricalInner] using hK
+
+theorem empiricalSlackSet_nonempty (M : ℕ) (KS : ℝ) (hKS : 0≤KS) :
+    (empiricalSlackSet M KS).Nonempty := by
+  refine ⟨0,?_⟩
+  simp [empiricalSlackSet,empiricalBall,empiricalNorm,empiricalInner,hKS]
+
+theorem empiricalResourceSet_nonempty (M : ℕ) (hM : 0<M) (KR : ℝ) (hKR : 1≤KR) :
+    (empiricalResourceSet M KR).Nonempty := by
+  refine ⟨fun _ => 1,?_⟩
+  have hMr : (M:ℝ)≠0 := by exact_mod_cast hM.ne'
+  constructor
+  · change empiricalNorm (fun _ : Fin M => 1) ≤ KR
+    simpa [empiricalNorm,empiricalInner,hMr] using hKR
+  · intro i
+    exact Real.exp_le_one_iff.mpr (neg_nonpos.mpr (sq_nonneg _))
+
+def empiricalPrimalSet (M : ℕ) (KR KS : ℝ) : Set ((Fin M → ℝ) × (Fin M → ℝ)) :=
+  empiricalResourceSet M KR ×ˢ empiricalSlackSet M KS
+
+theorem empiricalPrimalSet_compact (M : ℕ) (hM : 0<M) (KR KS : ℝ)
+    (hKR : 0≤KR) (hKS : 0≤KS) : IsCompact (empiricalPrimalSet M KR KS) :=
+  (empiricalResourceSet_compact M hM KR hKR).prod (empiricalSlackSet_compact M hM KS hKS)
+
+theorem empiricalPrimalSet_convex (M : ℕ) (hM : 0<M) (KR KS : ℝ)
+    (hKR : 0≤KR) (hKS : 0≤KS) : Convex ℝ (empiricalPrimalSet M KR KS) :=
+  (empiricalResourceSet_convex M hM KR hKR).prod (empiricalSlackSet_convex M hM KS hKS)
+
+theorem empiricalPrimalSet_nonempty (M : ℕ) (hM : 0<M) (KR KS : ℝ)
+    (hKR : 1≤KR) (hKS : 0≤KS) : (empiricalPrimalSet M KR KS).Nonempty :=
+  (empiricalResourceSet_nonempty M hM KR hKR).prod (empiricalSlackSet_nonempty M KS hKS)
+
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -11207,5 +11389,24 @@ theorem affine_gaussian_matrix_det_ne_zero (M : ℕ)
 #print axioms standardGaussianPi_mvPolynomial_ne_zero
 #print axioms gaussianProduct_mvPolynomial_ne_zero
 #print axioms affine_gaussian_matrix_det_ne_zero
+
+#print axioms empiricalNorm_le_iff
+#print axioms empiricalNorm_lt_iff
+#print axioms empiricalNorm_continuous
+#print axioms empiricalBall_closed
+#print axioms empiricalBall_compact
+#print axioms empiricalBall_convex
+#print axioms empiricalResourceSet_closed
+#print axioms empiricalSlackSet_closed
+#print axioms empiricalResourceSet_compact
+#print axioms empiricalSlackSet_compact
+#print axioms empiricalResourceSet_convex
+#print axioms empiricalSlackSet_convex
+#print axioms empiricalBall_nonempty
+#print axioms empiricalSlackSet_nonempty
+#print axioms empiricalResourceSet_nonempty
+#print axioms empiricalPrimalSet_compact
+#print axioms empiricalPrimalSet_convex
+#print axioms empiricalPrimalSet_nonempty
 
 end PC830Aux
