@@ -12684,7 +12684,7 @@ theorem GaussianPopulationSolution.fixed_population_packing_limit
   have hR1 : Tendsto (fun j => μ j (R1 j)) atTop (𝓝 0) := hR
   have hD (j : ℕ) : μ j (D j)=0 := by
     have hh := finitePreference_full_rank (M := j+1) (by omega) σ hσ
-    simpa only [ae_iff,not_ne,μ,D] using hh
+    simpa [ae_iff,μ,D] using hh
   have hDb : Tendsto (fun j => μ j (D j)) atTop (𝓝 0) := by
     simpa only [hD] using (tendsto_const_nhds : Tendsto (fun _ : ℕ => (0 : ℝ≥0∞)) atTop (𝓝 0))
   have hsum : Tendsto (fun j => μ j (F0 j)+(μ j (R0 j)+(μ j (F1 j)+(μ j (R1 j)+μ j (D j)))))
@@ -12700,7 +12700,7 @@ theorem GaussianPopulationSolution.fixed_population_packing_limit
         add_le_add_left (measure_union_le _ _) _
       _ ≤ μ j (F0 j)+(μ j (R0 j)+(μ j (F1 j)+μ j (R1 j ∪ D j))) :=
         add_le_add_left (add_le_add_left (measure_union_le _ _) _) _
-      _ ≤ _ := add_le_add_left (add_le_add_left (add_le_add_left (measure_union_le _ _) _) _) _
+      _ ≤ _ := add_le_add le_rfl (add_le_add le_rfl (add_le_add le_rfl (measure_union_le _ _)))
   letI (j : ℕ) : IsProbabilityMeasure (μ j) := by unfold μ gaussianProduct; infer_instance
   apply measure_tendsto_one_of_eventual_good (fun j => Fin (j+1) × Fin (j+1) → ℝ)
     μ (fun j => standalonePackingEvent (j+1) σ ρ ε) Bad _ hbad
