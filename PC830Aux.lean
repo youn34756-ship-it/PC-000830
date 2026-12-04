@@ -6070,7 +6070,9 @@ theorem positive_covariance_of_ae_mono_tail
         have hstrict : 0 < K y := mul_pos_of_neg_of_neg
           (sub_neg.mpr hxy) (sub_neg.mpr hwxy)
         exact (ne_of_gt hstrict) hy0
-      have hzT : μ (Set.Ioi T)=0 := by simpa only [ae_iff,not_le] using hbound
+      have hzT : μ (Set.Ioi T)=0 := by
+        change μ {y : ℝ | T < y}=0
+        simpa only [ae_iff,not_le] using hbound
       exact hunbounded T hzT
     have hcalc : (∫ y,K y ∂μ)=J x := by
       have h0 : Integrable (fun y : ℝ => x*w y) μ := hw.const_mul x
