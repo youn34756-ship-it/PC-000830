@@ -10698,18 +10698,20 @@ theorem affine_gaussian_matrix_det_ne_zero (M : ℕ)
     ext i j
     change (MvPolynomial.eval z) (B i j) = _
     simp [B]
+  let I : Matrix (Fin M) (Fin M) ℝ := 1
   let z₀ : (Fin M × Fin M) → ℝ := fun ij =>
-    ((1 : Matrix (Fin M) (Fin M) ℝ) ij.1 ij.2 - A ij.1 ij.2)/a
-  have hz : (fun i j => A i j + a*z₀ (i,j) : Matrix (Fin M) (Fin M) ℝ) = 1 := by
+    (I ij.1 ij.2 - A ij.1 ij.2)/a
+  have hz : (fun i j => A i j + a*z₀ (i,j) : Matrix (Fin M) (Fin M) ℝ) = I := by
     ext i j
-    change A i j + a*(((1 : Matrix (Fin M) (Fin M) ℝ) i j - A i j)/a) = _
+    change A i j + a*((I i j - A i j)/a) = I i j
     field_simp [ha]
-    <;> ring <;> rfl
+    <;> ring
   have hp : p ≠ 0 := by
     intro h
     have hh := he z₀
     rw [h, hz, map_zero] at hh
-    exact zero_ne_one (hh.trans (Matrix.det_one : Matrix.det (1 : Matrix (Fin M) (Fin M) ℝ) = 1))
+    have hI : I.det = 1 := Matrix.det_one
+    exact zero_ne_one (hh.trans hI)
   filter_upwards [gaussianProduct_mvPolynomial_ne_zero p hp] with z hz
   rwa [he] at hz
 
