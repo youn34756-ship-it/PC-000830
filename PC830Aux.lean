@@ -2026,6 +2026,69 @@ theorem finiteMinmax_net_error
       linarith only [ha, hrow x (ys j), hx]
     linarith
 
+
+/-- At least half of a centered standard Gaussian law lies on the
+nonpositive half-line. Reflection invariance and the union bound are
+enough; no separate non-atomicity claim is needed for the factor two. -/
+theorem standardGaussian_nonpositive_half :
+    (1 : ℝ≥0∞) / 2 ≤ gaussianReal 0 1 (Set.Iic (0 : ℝ)) := by
+  let γ : Measure ℝ := gaussianReal 0 1
+  have hmap : γ.map (fun x : ℝ => -x) = γ := by
+    simpa [γ] using (gaussianReal_map_neg (μ := 0) (v := 1))
+  have hpre : (fun x : ℝ => -x) ⁻¹' Set.Iic (0 : ℝ) = Set.Ici (0 : ℝ) := by
+    ext x
+    simp
+  have heq : γ (Set.Iic (0 : ℝ)) = γ (Set.Ici (0 : ℝ)) := by
+    calc
+      γ (Set.Iic (0 : ℝ)) = (γ.map (fun x : ℝ => -x)) (Set.Iic (0 : ℝ)) := by rw [hmap]
+      _ = γ ((fun x : ℝ => -x) ⁻¹' Set.Iic (0 : ℝ)) :=
+        Measure.map_apply (by fun_prop) measurableSet_Iic
+      _ = _ := by rw [hpre]
+  have hun : Set.Iic (0 : ℝ) ∪ Set.Ici (0 : ℝ) = Set.univ := by
+    ext x
+    simp only [Set.mem_union, Set.mem_Iic, Set.mem_Ici, Set.mem_univ, iff_true]
+    exact le_total x 0
+  have hγ : γ Set.univ = 1 := by
+    simp [γ]
+  have ht : (1 : ℝ≥0∞) ≤ γ (Set.Iic (0 : ℝ)) + γ (Set.Iic (0 : ℝ)) := by
+    calc
+      1 = γ (Set.Iic (0 : ℝ) ∪ Set.Ici (0 : ℝ)) := by rw [hun, hγ]
+      _ ≤ γ (Set.Iic (0 : ℝ)) + γ (Set.Ici (0 : ℝ)) := measure_union_le _ _
+      _ = _ := by rw [← heq]
+  change (1 : ℝ≥0∞) / 2 ≤ γ (Set.Iic (0 : ℝ))
+  apply (ENNReal.div_le_iff (by norm_num) (by norm_num)).mpr
+  simpa only [mul_two] using ht
+
+/-- Remove the independent scalar normal used to equalize variances in
+Gordon's comparison. The augmentation must be monotone for a
+nonpositive scalar; the product measure expresses independence.
+The factor 2 is derived rather than postulated. -/
+theorem gordon_remove_scalar_factor_two
+    {Ω Ξ : Type*} [MeasurableSpace Ω] [MeasurableSpace Ξ]
+    (μ : Measure Ω) (ν : Measure Ξ) [IsFiniteMeasure μ] [IsFiniteMeasure ν]
+    (P : Ω → ℝ) (aug : Ω × ℝ → ℝ) (Q : Ξ → ℝ) (c : ℝ)
+    (hmono : ∀ ω t, t ≤ 0 → aug (ω,t) ≤ P ω)
+    (hcmp : (μ.prod (gaussianReal 0 1)) {z | aug z < c} ≤ ν {ξ | Q ξ ≤ c}) :
+    μ {ω | P ω < c} ≤ 2 * ν {ξ | Q ξ ≤ c} := by
+  let γ : Measure ℝ := gaussianReal 0 1
+  let S : Set Ω := {ω | P ω < c}
+  let T : Set ℝ := Set.Iic 0
+  have hsub : S ×ˢ T ⊆ {z | aug z < c} := by
+    rintro ⟨ω,t⟩ ⟨hω,ht⟩
+    exact (hmono ω t ht).trans_lt hω
+  have hprod : μ S * γ T ≤ ν {ξ | Q ξ ≤ c} := by
+    calc
+      μ S * γ T = (μ.prod γ) (S ×ˢ T) := (Measure.prod_prod _ _).symm
+      _ ≤ (μ.prod γ) {z | aug z < c} := measure_mono hsub
+      _ ≤ _ := hcmp
+  have hhalf : (1 : ℝ≥0∞) / 2 ≤ γ T := standardGaussian_nonpositive_half
+  have hh : μ S / 2 ≤ ν {ξ | Q ξ ≤ c} := by
+    calc
+      μ S / 2 = μ S * (1 / 2) := by simp [div_eq_mul_inv]
+      _ ≤ μ S * γ T := mul_le_mul_left' hhalf _
+      _ ≤ _ := hprod
+  exact (ENNReal.div_le_iff' (by norm_num) (by norm_num)).mp hh
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -2105,5 +2168,8 @@ theorem finiteMinmax_net_error
 
 #print axioms lowerTailComparison_of_pointwise_limits
 #print axioms finiteMinmax_net_error
+
+#print axioms standardGaussian_nonpositive_half
+#print axioms gordon_remove_scalar_factor_two
 
 end PC830Aux
