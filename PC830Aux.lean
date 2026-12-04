@@ -1766,6 +1766,75 @@ theorem gordonSmoothScore_probability_limit {I J : Type*} [Fintype I] [Fintype J
   rw [integral_indicator_const 1 hs, smul_eq_mul, mul_one] at hlim
   exact hlim
 
+
+/-- The actual finite-array Gordon comparison for strict min-max
+events with arbitrary common deterministic shifts. The two Gaussian
+arrays are represented by linear images of disjoint Gaussian blocks
+(or any two orthogonal coefficient families). No smooth-comparison or
+Gaussian-integration-by-parts axiom is required. -/
+theorem gordonFiniteStrictComparison {I J : Type*} [Fintype I] [Fintype J]
+    [DecidableEq I] [DecidableEq J] {d : ℕ}
+    (A B : (I × J) → Fin (d + 1) → ℝ)
+    (shift : (I × J) → ℝ) (c : ℝ)
+    (hAB : ∀ a b, (∑ i, A a i * B b i) = 0)
+    (hBA : ∀ a b, (∑ i, B a i * A b i) = 0)
+    (hrow : ∀ a b, a.1 = b.1 →
+      (∑ i, A a i * A b i) = ∑ i, B a i * B b i)
+    (hcross : ∀ a b, a.1 ≠ b.1 →
+      (∑ i, B a i * B b i) ≤ ∑ i, A a i * A b i) :
+    standardGaussianPi (d + 1) (gordonStrictEvent B shift c) ≤
+      standardGaussianPi (d + 1) (gordonStrictEvent A shift c) := by
+  let μ := standardGaussianPi (d + 1)
+  letI : IsProbabilityMeasure μ := by
+    dsimp [μ, standardGaussianPi]
+    infer_instance
+  obtain ⟨D,E,hD0,hE0,hD,hE⟩ := smoothTransition_derivative_bounds
+  have h2 : ContDiff ℝ 2 Real.smoothTransition := Real.smoothTransition.contDiff
+  have h1 : ContDiff ℝ 1 (deriv Real.smoothTransition) := h2.deriv'
+  have hmono : ∀ x, 0 ≤ deriv Real.smoothTransition x :=
+    fun x => Real.smoothTransition.monotone.deriv_nonneg
+  have hcompare (n : ℕ) :
+      (∫ z, gordonEventScore (gordonCutoff c n)
+        (fun i j => gaussianLinearImage B z (i,j) + shift (i,j)) ∂μ) ≤
+      ∫ z, gordonEventScore (gordonCutoff c n)
+        (fun i j => gaussianLinearImage A z (i,j) + shift (i,j)) ∂μ := by
+    let k : ℝ := n
+    have hk : 0 ≤ k := Nat.cast_nonneg _
+    let ψ : ℝ → ℝ := fun x => deriv Real.smoothTransition (k*(x-c))*k
+    let χ : ℝ → ℝ := fun x => deriv (deriv Real.smoothTransition) (k*(x-c))*k*k
+    have hl (x : ℝ) : HasDerivAt (fun y => k*(y-c)) k x := by
+      simpa only [mul_one] using ((hasDerivAt_id' x).sub_const c).const_mul k
+    have hdφ (x : ℝ) : HasDerivAt (gordonCutoff c n) (ψ x) x :=
+      ((h2.differentiable (by norm_num) (k*(x-c))).hasDerivAt).comp x (hl x)
+    have hdψ (x : ℝ) : HasDerivAt ψ (χ x) x :=
+      (((h1.differentiable (by norm_num) (k*(x-c))).hasDerivAt).comp x (hl x)).mul_const k
+    have hcφ : Continuous (gordonCutoff c n) := by
+      unfold gordonCutoff
+      exact Real.smoothTransition.continuous.comp (by fun_prop)
+    have hcψ : Continuous ψ := by
+      unfold ψ
+      exact (h1.continuous.comp (by fun_prop)).mul continuous_const
+    have hcχ : Continuous χ := by
+      unfold χ
+      exact ((h1.continuous_deriv_one.comp (by fun_prop)).mul continuous_const).mul continuous_const
+    have hψ (x : ℝ) : ‖ψ x‖ ≤ D*k := by
+      unfold ψ
+      rw [norm_mul, Real.norm_of_nonneg hk]
+      exact mul_le_mul_of_nonneg_right (hD _) hk
+    have hχ (x : ℝ) : ‖χ x‖ ≤ E*k*k := by
+      unfold χ
+      rw [norm_mul, norm_mul, Real.norm_of_nonneg hk]
+      exact mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right (hE _) hk) hk
+    exact gordonSmoothEventComparison A B shift hAB hBA hrow hcross
+      (gordonCutoff c n) ψ χ hdφ hdψ hcφ hcψ hcχ
+      (fun x => ⟨Real.smoothTransition.nonneg _, Real.smoothTransition.le_one _⟩)
+      (fun x => mul_nonneg (hmono _) hk) (D*k) (E*k*k)
+      (mul_nonneg hD0 hk) (mul_nonneg (mul_nonneg hE0 hk) hk) hψ hχ
+  have hle : μ.real (gordonStrictEvent B shift c) ≤ μ.real (gordonStrictEvent A shift c) :=
+    le_of_tendsto_of_tendsto' (gordonSmoothScore_probability_limit B shift c)
+      (gordonSmoothScore_probability_limit A shift c) hcompare
+  exact (ENNReal.toReal_le_toReal (measure_ne_top μ _) (measure_ne_top μ _)).mp hle
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -1837,5 +1906,7 @@ theorem gordonSmoothScore_probability_limit {I J : Type*} [Fintype I] [Fintype J
 #print axioms gordonEventScore_cutoff_limit
 #print axioms gordonStrictEvent_measurable
 #print axioms gordonSmoothScore_probability_limit
+
+#print axioms gordonFiniteStrictComparison
 
 end PC830Aux
