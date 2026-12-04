@@ -2848,6 +2848,140 @@ theorem dualLog_exists_maximizer {I J : Type*} [Fintype I] [Fintype J]
   rw [← dualScore_log_eq C m N' hp', ← dualScore_log_eq C m N hp]
   exact Real.log_le_log hscore' (isMaxOn_iff.mp hmax N' hinside)
 
+
+/-- Directional derivative of the finite log-dual objective along a
+single consumer coordinate. -/
+theorem dualLog_coordinate_derivative {I J : Type*} [Fintype I] [Fintype J]
+    [DecidableEq I] (C : I → J → ℝ) (m : ℝ) (N : I → ℝ)
+    (hp : ∀ j, 0 < dualLoad C N j) (i : I) :
+    HasDerivAt (fun t => dualLog C m (Function.update N i (N i+t)))
+      ((∑ j, C i j * (dualLoad C N j)⁻¹) - m) 0 := by
+  have hsum (t : ℝ) : (∑ k, Function.update N i (N i+t) k) = (∑ k, N k)+t := by
+    rw [← Finset.sum_erase_add Finset.univ _ (Finset.mem_univ i),
+      ← Finset.sum_erase_add Finset.univ N (Finset.mem_univ i)]
+    have he : (∑ k ∈ Finset.univ.erase i, Function.update N i (N i+t) k) =
+        ∑ k ∈ Finset.univ.erase i, N k := by
+      apply Finset.sum_congr rfl
+      intro k hk
+      rw [Function.update_of_ne (Finset.ne_of_mem_erase hk)]
+    rw [he, Function.update_self]
+    ring
+  have hload (t : ℝ) (j : J) :
+      dualLoad C (Function.update N i (N i+t)) j = dualLoad C N j + t*C i j := by
+    unfold dualLoad
+    rw [← Finset.sum_erase_add Finset.univ (fun k => Function.update N i (N i+t) k * C k j)
+        (Finset.mem_univ i),
+      ← Finset.sum_erase_add Finset.univ (fun k => N k * C k j) (Finset.mem_univ i)]
+    have he : (∑ k ∈ Finset.univ.erase i, Function.update N i (N i+t) k*C k j) =
+        ∑ k ∈ Finset.univ.erase i, N k*C k j := by
+      apply Finset.sum_congr rfl
+      intro k hk
+      rw [Function.update_of_ne (Finset.ne_of_mem_erase hk)]
+    rw [he, Function.update_self]
+    ring
+  have hderiv (j : J) :
+      HasDerivAt (fun t : ℝ => Real.log (dualLoad C N j+t*C i j))
+        (C i j*(dualLoad C N j)⁻¹) 0 := by
+    have hlin : HasDerivAt (fun t : ℝ => dualLoad C N j+t*C i j) (C i j) 0 := by
+      simpa using ((hasDerivAt_id' (0 : ℝ)).mul_const (C i j)).const_add (dualLoad C N j)
+    have hlog : HasDerivAt Real.log (dualLoad C N j)⁻¹
+        ((fun t : ℝ => dualLoad C N j+t*C i j) 0) := by
+      simpa using Real.hasDerivAt_log (hp j).ne'
+    simpa only [Function.comp_apply, mul_comm] using hlog.comp 0 hlin
+  have hcost : HasDerivAt (fun t : ℝ => m*((∑ k, N k)+t)) m 0 := by
+    simpa using ((hasDerivAt_id' (0 : ℝ)).const_add (∑ k,N k)).const_mul m
+  have heq : (fun t => dualLog C m (Function.update N i (N i+t))) =
+      (fun t => (∑ j, Real.log (dualLoad C N j+t*C i j))-m*((∑ k,N k)+t)) := by
+    funext t
+    simp only [dualLog,hsum,hload]
+  rw [heq]
+  exact (HasDerivAt.fun_sum (fun j _ => hderiv j)).sub hcost
+
+/-- A finite nonnegative dual maximizer satisfies the exact invasion
+and complementary-slackness conditions. -/
+theorem dualLog_maximizer_equilibrium {M : ℕ}
+    (C : Fin M → Fin M → ℝ) (N : Fin M → ℝ)
+    (hn : ∀ i, 0 ≤ N i) (hp : ∀ j, 0 < dualLoad C N j)
+    (hm : ∀ N' : Fin M → ℝ, (∀ i, 0 ≤ N' i) →
+      (∀ j, 0 < dualLoad C N' j) → dualLog C (1/10) N' ≤ dualLog C (1/10) N) :
+    Equilibrium C N (fun j => (dualLoad C N j)⁻¹) := by
+  classical
+  constructor
+  · intro j
+    constructor
+    · exact inv_pos.mpr (hp j)
+    · change (dualLoad C N j)⁻¹ * dualLoad C N j = 1
+      exact inv_mul_cancel₀ (hp j).ne'
+  · intro i
+    let p : ℝ → Fin M → ℝ := fun t => Function.update N i (N i+t)
+    let f : ℝ → ℝ := fun t => dualLog C (1/10) (p t)
+    let d : ℝ := (∑ j, C i j * (dualLoad C N j)⁻¹) - 1/10
+    have hp0 : p 0 = N := by
+      unfold p
+      simp
+    have hpc : Continuous p := by
+      apply continuous_pi
+      intro k
+      by_cases h : k=i
+      · subst k
+        simp only [p,Function.update_self]
+        fun_prop
+      · simp only [p,Function.update_of_ne h]
+        exact continuous_const
+    have hpos : ∀ᶠ t : ℝ in 𝓝 0, ∀ j, 0 < dualLoad C (p t) j := by
+      apply Filter.eventually_all.mpr
+      intro j
+      have hc := ((dualLoad_continuous C j).comp hpc).continuousAt
+      have hz : 0 < dualLoad C (p 0) j := by rw [hp0]; exact hp j
+      exact hc.eventually (eventually_gt_nhds hz)
+    have hd : HasDerivAt f d 0 := dualLog_coordinate_derivative C (1/10) N hp i
+    have hf0 : f 0 = dualLog C (1/10) N := by unfold f; rw [hp0]
+    have hright : IsLocalMaxOn f (Set.Ici (0 : ℝ)) 0 := by
+      change ∀ᶠ t : ℝ in 𝓝[Set.Ici (0 : ℝ)] 0, f t ≤ f 0
+      filter_upwards [hpos.filter_mono nhdsWithin_le_nhds,self_mem_nhdsWithin] with t ht ht'
+      rw [hf0]
+      apply hm (p t) _ ht
+      intro k
+      by_cases h : k=i
+      · subst k
+        simp only [p,Function.update_self]
+        exact add_nonneg (hn i) ht'
+      · simpa only [p,Function.update_of_ne h] using hn k
+    have htan : (1 : ℝ) ∈ posTangentConeAt (Set.Ici (0 : ℝ)) 0 := by
+      apply mem_posTangentConeAt_of_segment_subset
+      rw [zero_add,segment_eq_Icc (by norm_num : (0 : ℝ) ≤ 1)]
+      exact fun t ht => ht.1
+    have hdle : d ≤ 0 := by
+      simpa only [ContinuousLinearMap.smulRight_apply, one_apply_eq_self, one_smul]
+        using hright.hasFDerivWithinAt_nonpos hd.hasFDerivAt.hasFDerivWithinAt htan
+    have hcomp : N i*d = 0 := by
+      by_cases h : N i = 0
+      · simp [h]
+      · have hnpos : 0 < N i := lt_of_le_of_ne (hn i) (Ne.symm h)
+        have hnear : ∀ᶠ t : ℝ in 𝓝 0, 0 < N i+t := by
+          have hc : ContinuousAt (fun t : ℝ => N i+t) 0 := by fun_prop
+          exact hc.eventually (eventually_gt_nhds (by simpa using hnpos))
+        have hlocal : IsLocalMax f 0 := by
+          change ∀ᶠ t : ℝ in 𝓝 0, f t ≤ f 0
+          filter_upwards [hpos,hnear] with t ht hi
+          rw [hf0]
+          apply hm (p t) _ ht
+          intro k
+          by_cases hki : k=i
+          · subst k
+            simpa only [p,Function.update_self] using hi.le
+          · simpa only [p,Function.update_of_ne hki] using hn k
+        rw [hlocal.hasDerivAt_eq_zero hd,mul_zero]
+    exact ⟨hn i,hdle,hcomp⟩
+
+/-- Exact existence for every finite signed consumer-resource matrix,
+with the official common maintenance value. No full-rank assumption
+is needed, and the auxiliary optimization box is absent from the result. -/
+theorem equilibrium_exists_signed (M : ℕ) (C : Fin M → Fin M → ℝ) :
+    ∃ N R : Fin M → ℝ, Equilibrium C N R := by
+  obtain ⟨N,hn,hp,hm⟩ := dualLog_exists_maximizer C (1/10) (by norm_num)
+  exact ⟨N,fun j => (dualLoad C N j)⁻¹,dualLog_maximizer_equilibrium C N hn hp hm⟩
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -2963,5 +3097,9 @@ theorem dualLog_exists_maximizer {I J : Type*} [Fintype I] [Fintype J]
 #print axioms dualScore_log_eq
 #print axioms dualLog_coercive_bound
 #print axioms dualLog_exists_maximizer
+
+#print axioms dualLog_coordinate_derivative
+#print axioms dualLog_maximizer_equilibrium
+#print axioms equilibrium_exists_signed
 
 end PC830Aux
