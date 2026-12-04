@@ -10322,7 +10322,7 @@ theorem populationSignedSlackPayoff_test_error
   have hC : ‖(c+u)-(d+s)‖≤(2+σ)*‖x-r‖+‖u-s‖ := by
     rw [show (c+u)-(d+s)=(c-d)+(u-s) by abel]
     exact (norm_add_le _ _).trans
-      (add_le_add_right (populationSlackCoeff_lipschitz r x m σ hσ) _)
+      (add_le_add (populationSlackCoeff_lipschitz r x m σ hσ) le_rfl)
   have hI : |⟪n,(c+u)-(d+s)⟫_ℝ|≤‖n‖*((2+σ)*‖x-r‖+‖u-s‖) :=
     (abs_real_inner_le_norm _ _).trans (mul_le_mul_of_nonneg_left hC (norm_nonneg _))
   have hH : |⟪H,x-r⟫_ℝ|≤‖x-r‖ := by
@@ -10338,10 +10338,10 @@ theorem populationSignedSlackPayoff_test_error
   calc
     _ ≤ |E+⟪n,(c+u)-(d+s)⟫_ℝ|+|σ*‖n‖*⟪H,x-r⟫_ℝ| := abs_add_le _ _
     _ ≤ |E|+|⟪n,(c+u)-(d+s)⟫_ℝ|+|σ*‖n‖*⟪H,x-r⟫_ℝ| :=
-      add_le_add_right (abs_add_le _ _) _
+      add_le_add (abs_add_le _ _) le_rfl
     _ ≤ |E|+‖n‖*((2+σ)*‖x-r‖+‖u-s‖)+σ*‖n‖*‖x-r‖ := by
       rw [abs_mul,abs_mul,abs_of_nonneg hσ,abs_of_nonneg (norm_nonneg n)]
-      exact add_le_add (add_le_add_left hI _)
+      exact add_le_add (add_le_add le_rfl hI)
         (mul_le_mul_of_nonneg_left hH (mul_nonneg hσ (norm_nonneg _)))
     _ = _ := by ring
 
@@ -10382,7 +10382,8 @@ theorem GaussianPopulationSampleApprox.reverse_test_close
     simpa only [sub_self,norm_zero] using (hU.sub (tendsto_const_nhds :
       Tendsto (fun _ : ℕ => S) atTop (𝓝 S))).norm
   have h3 : Tendsto (fun j => |empiricalResourceEnergy (r j)-F|) atTop (𝓝 0) := by
-    have hh := (hF.sub (tendsto_const_nhds :
+    have hF' : Tendsto (fun j => empiricalResourceEnergy (r j)) atTop (𝓝 F) := hF
+    have hh := (hF'.sub (tendsto_const_nhds :
       Tendsto (fun _ : ℕ => F) atTop (𝓝 F))).norm
     simpa only [Real.norm_eq_abs,sub_self,abs_zero] using hh
   have hBlim : Tendsto B atTop (𝓝 0) := by
