@@ -10161,8 +10161,10 @@ theorem GaussianPopulationSampleApprox.field_error_tendsto
       ‖(w.partition j).step (fun i => (z i.val).1)-populationGaussianG‖+
       ‖(w.partition j).step (fun i => (z i.val).2)-populationGaussianH‖)
       atTop (𝓝 0) := by
-  have h := (w.g_limit.sub tendsto_const_nhds).norm.add
-    (w.h_limit.sub tendsto_const_nhds).norm
+  have h := (w.g_limit.sub (tendsto_const_nhds :
+    Tendsto (fun _ : ℕ => populationGaussianG) atTop (𝓝 populationGaussianG))).norm.add
+    (w.h_limit.sub (tendsto_const_nhds :
+      Tendsto (fun _ : ℕ => populationGaussianH) atTop (𝓝 populationGaussianH))).norm
   simpa only [sub_self,norm_zero,add_zero] using h
 
 /-- Uniform approximation of the exact forward row by the population
@@ -10246,8 +10248,11 @@ theorem GaussianPopulationSampleApprox.forward_test_limit
     have he (j : ℕ) := ((w.partition j).energy_step (r j) (hpos j)).2
     simpa only [he] using (show Tendsto (fun j => empiricalResourceEnergy (r j))
       atTop (𝓝 (populationResourceEnergy populationGaussianLaw p.r).toReal) from w.energy_limit)
-  have hpop := populationForwardValue_tendsto _ _ p.r p.s m σ KN
-    w.resource_limit w.slack_limit hF
+  have hpop : Tendsto (fun j => populationForwardValue
+      ((w.partition j).step (r j)) ((w.partition j).step (s j)) m σ KN)
+      atTop (𝓝 (populationForwardValue p.r p.s m σ KN)) :=
+    populationForwardValue_tendsto _ _ p.r p.s m σ KN
+      w.resource_limit w.slack_limit hF
   rw [(p.forward_value_min KN hKN0 hKN).2] at hpop
   have hsum := hclose.add hpop
   simpa only [zero_add,sub_add_cancel] using hsum
@@ -10260,7 +10265,7 @@ theorem GaussianPopulationSampleApprox.forward_localization
     (w : GaussianPopulationSampleApprox p z)
     (KR KN : ℝ) (hσ : 0<σ) (hKN : 0<KN) (hnK : ‖p.n‖≤KN)
     (r s : (j : ℕ) → Fin (j+1) → ℝ)
-    (hr : ∀ j i, 0<r j i) (hs : ∀ j i, 0≤s j i)
+    (hr : ∀ j i, 0 < r j i) (hs : ∀ j i, 0 ≤ s j i)
     (hB : ∀ j, empiricalNorm (r j)≤KR)
     (hValue : Tendsto (fun j => empiricalForwardValue (r j) (s j)
       (fun i => (z i.val).1) (fun i => (z i.val).2) m σ KN)
@@ -10275,17 +10280,20 @@ theorem GaussianPopulationSampleApprox.forward_localization
     (Filter.Eventually.of_forall hB)
   have hP : Tendsto (fun j => populationForwardValue (R j) (S j) m σ KN-V)
       atTop (𝓝 0) := by
-    have h := (hValue.sub hc).sub (tendsto_const_nhds :
+    let A := fun j => empiricalForwardValue (r j) (s j)
+      (fun i => (z i.val).1) (fun i => (z i.val).2) m σ KN
+    let U := fun j => populationForwardValue (R j) (S j) m σ KN
+    have hA : Tendsto A atTop (𝓝 V) := hValue
+    have hD : Tendsto (fun j => A j-U j) atTop (𝓝 0) := hc
+    have hh := hA.sub hD
+    have he (j : ℕ) : A j-(A j-U j)=U j := by ring
+    have hU : Tendsto U atTop (𝓝 V) := by
+      simpa only [he,sub_zero] using hh
+    simpa only [sub_self] using hU.sub (tendsto_const_nhds :
       Tendsto (fun _ : ℕ => V) atTop (𝓝 V))
-    have he (j : ℕ) : empiricalForwardValue (r j) (s j)
-      (fun i => (z i.val).1) (fun i => (z i.val).2) m σ KN -
-      (empiricalForwardValue (r j) (s j)
-      (fun i => (z i.val).1) (fun i => (z i.val).2) m σ KN -
-      populationForwardValue (R j) (S j) m σ KN) =
-      populationForwardValue (R j) (S j) m σ KN := by ring
-    simpa only [R,S,V,sub_zero,sub_self,sub_sub_cancel] using h
   apply p.forward_localization_sequence hσ KR KN hKN hnK R S
   · intro j
+    change ‖(w.partition j).step (r j)‖≤KR
     rw [GaussianEqualMassPartition.norm_step]
     exact hB j
   · intro j
@@ -10368,9 +10376,11 @@ theorem GaussianPopulationSampleApprox.reverse_test_close
   have hX : Tendsto X atTop (𝓝 R) := hR
   have hU : Tendsto U atTop (𝓝 S) := hS
   have h1 : Tendsto (fun j => ‖X j-R‖) atTop (𝓝 0) := by
-    simpa only [sub_self,norm_zero] using (hX.sub tendsto_const_nhds).norm
+    simpa only [sub_self,norm_zero] using (hX.sub (tendsto_const_nhds :
+      Tendsto (fun _ : ℕ => R) atTop (𝓝 R))).norm
   have h2 : Tendsto (fun j => ‖U j-S‖) atTop (𝓝 0) := by
-    simpa only [sub_self,norm_zero] using (hU.sub tendsto_const_nhds).norm
+    simpa only [sub_self,norm_zero] using (hU.sub (tendsto_const_nhds :
+      Tendsto (fun _ : ℕ => S) atTop (𝓝 S))).norm
   have h3 : Tendsto (fun j => |empiricalResourceEnergy (r j)-F|) atTop (𝓝 0) := by
     have hh := (hF.sub (tendsto_const_nhds :
       Tendsto (fun _ : ℕ => F) atTop (𝓝 F))).norm
