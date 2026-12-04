@@ -11667,7 +11667,8 @@ theorem affineCompactMinmax_continuous {X Y K : Type*}
   apply Metric.tendsto_nhds.mpr
   intro ε hε
   have ht : Tendsto E (𝓝 z) (𝓝 0) := by
-    simpa only [hEz] using (hE.continuousAt : ContinuousAt E z)
+    rw [← hEz]
+    exact hE.continuousAt
   filter_upwards [ht.eventually (eventually_lt_nhds hε)] with w hw
   rw [Real.dist_eq]
   exact (compactMinmaxValue_abs_le (P w) (P z) (hp w) (hp z) (E w) (hD w)).trans_lt hw
@@ -11714,7 +11715,6 @@ theorem gaussianPrefix_event_tendsto_zero
       gaussianProduct (Fin (j+1) ⊕ Fin (j+1)) (S j) := by
     have hm := gaussianPairPrefix_law (j+1)
     rw [← hm.map_eq,Measure.map_apply hm.measurable (hS j)]
-    rfl
   have h' : ∀ᵐ z ∂gaussianSampleLaw, ∀ᶠ j : ℕ in atTop, z ∉ T j := h
   letI : IsProbabilityMeasure gaussianSampleLaw := by unfold gaussianSampleLaw; infer_instance
   simpa only [he] using measure_tendsto_zero_of_ae_eventually_not gaussianSampleLaw T hT h'
