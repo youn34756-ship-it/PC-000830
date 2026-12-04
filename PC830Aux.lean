@@ -4477,7 +4477,8 @@ theorem population_inner_integral_mul {Ω : Type*} [MeasurableSpace Ω]
 theorem population_inner_mul_integrable {Ω : Type*} [MeasurableSpace Ω]
     (μ : Measure Ω) (x y : Lp ℝ 2 μ) :
     Integrable (fun ω => x ω*y ω) μ := by
-  simpa only [RCLike.inner_apply',RCLike.conj_to_real] using L2.integrable_inner x y
+  have hi : Integrable (fun ω => ⟪x ω,y ω⟫_ℝ) μ := L2.integrable_inner x y
+  simpa only [RCLike.inner_apply',RCLike.conj_to_real] using hi
 
 theorem population_inner_nonneg {Ω : Type*} [MeasurableSpace Ω]
     (μ : Measure Ω) (x y : Lp ℝ 2 μ)
@@ -4497,6 +4498,7 @@ theorem populationResourceEnergy_ge_one {Ω : Type*} [MeasurableSpace Ω]
     _ ≤ _ := by
       apply lintegral_mono
       intro x
+      change (1 : ℝ≥0∞) ≤ extendedResourceCost (r x)
       by_cases hx : 0 < r x
       · rw [extendedResourceCost,if_pos hx,← ENNReal.ofReal_one]
         exact ENNReal.ofReal_le_ofReal (resourceCost_ge_one _ hx)
@@ -4615,8 +4617,9 @@ theorem populationGaussian_tail_split (n : Lp ℝ 2 populationGaussianLaw)
       with z hg he hu hsum hsm hz
     rw [hg,hsum]
     change z.1*n z ≤ ((T • populationGaussianOne : Lp ℝ 2 populationGaussianLaw) z+u z)*n z
-    rw [hsm,he]
-    change z.1*n z ≤ (T+u z)*n z
+    rw [hsm]
+    change z.1*n z ≤ (T*populationGaussianOne z+u z)*n z
+    rw [he,mul_one]
     change u z = max 0 (z.1-T) at hu
     rw [hu]
     apply mul_le_mul_of_nonneg_right _ hz
@@ -4822,8 +4825,9 @@ theorem populationReference_linear_bound (m : ℝ) (hm : 0 < m)
     apply integral_mono_ae (population_inner_mul_integrable _ _ _) (population_inner_mul_integrable _ _ _)
     filter_upwards [populationReference_positive_bounded m hm,populationGaussianOne_ae,
       Lp.coeFn_smul (3*m/16) populationGaussianOne,hn] with z hr he hs hnz
-    rw [hs,he]
-    change populationReference m hm z * n z ≤ ((3*m/16)*1)*n z
+    rw [hs]
+    change populationReference m hm z * n z ≤ ((3*m/16)*populationGaussianOne z)*n z
+    rw [he]
     simpa using mul_le_mul_of_nonneg_right hr.2 hnz
   have hb := mul_le_mul_of_nonneg_right (populationReference_mean_bound m hm) hmean
   have hpos := mul_nonneg hm.le hmean
