@@ -6801,7 +6801,8 @@ theorem populationEnergy_ratio_gap
     integral_add h12 hwi,integral_sub hix hir,
     ← population_inner_integral_mul μ u x,← population_inner_integral_mul μ w (x-r),← her,← hex] at h
   simp at h
-  change (1-M⁻¹)*M-Real.log M≤_ at h
+  change (1-M⁻¹)*M≤(populationResourceEnergy μ x).toReal-
+    (populationResourceEnergy μ r).toReal+⟪w,x-r⟫_ℝ+Real.log M at h
   have hiM : M⁻¹*M=1 := inv_mul_cancel₀ hM.ne'
   change 0 < M ∧ (Real.sqrt M-1)^2≤_
   refine ⟨hM,?_⟩
