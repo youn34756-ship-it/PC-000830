@@ -6015,6 +6015,99 @@ theorem populationScalar_consumer_tail
   rw [← hn] at he
   linarith only [he,hr]
 
+/-- Strict positive covariance for an almost-everywhere nondecreasing
+function with a positive affine lower bound and an unbounded right
+tail. The proof is by an explicit iterated-integral calculation. -/
+theorem positive_covariance_of_ae_mono_tail
+    (μ : Measure ℝ) [IsProbabilityMeasure μ]
+    (w : ℝ → ℝ) (P : ℝ → Prop) (d c : ℝ)
+    (hd : 0 < d) (hP : ∀ᵐ x ∂μ, P x)
+    (hmono : ∀ x y, P x → P y → x ≤ y → w x ≤ w y)
+    (htail : ∀ x, P x → d*x+c ≤ w x)
+    (hunbounded : ∀ T : ℝ, μ (Set.Ioi T) ≠ 0)
+    (hx : Integrable (fun x : ℝ => x) μ)
+    (hw : Integrable w μ)
+    (hxw : Integrable (fun x => x*w x) μ)
+    (hcenter : (∫ x, x ∂μ)=0) :
+    0 < ∫ x, x*w x ∂μ := by
+  let W : ℝ := ∫ x,w x ∂μ
+  let Z : ℝ := ∫ x,x*w x ∂μ
+  let J : ℝ → ℝ := fun x => x*w x-x*W+Z
+  have hJ (x : ℝ) (hgood : P x) : 0 < J x := by
+    let K : ℝ → ℝ := fun y => (x-y)*(w x-w y)
+    have h1 : Integrable (fun y : ℝ => x*w x-x*w y) μ :=
+      (integrable_const (x*w x)).sub (hw.const_mul x)
+    have h2 : Integrable (fun y : ℝ => x*w x-x*w y-y*w x) μ :=
+      h1.sub (hx.mul_const (w x))
+    have he : K = (fun y => x*w x-x*w y-y*w x+y*w y) := by
+      funext y
+      unfold K
+      ring
+    have hKi : Integrable K μ := by
+      rw [he]
+      exact h2.add hxw
+    have hnonneg : ∀ᵐ y ∂μ, 0 ≤ K y := by
+      filter_upwards [hP] with y hy
+      unfold K
+      rcases le_total x y with hxy | hyx
+      · exact mul_nonneg_of_nonpos_of_nonpos (sub_nonpos.mpr hxy)
+          (sub_nonpos.mpr (hmono x y hgood hy hxy))
+      · exact mul_nonneg (sub_nonneg.mpr hyx)
+          (sub_nonneg.mpr (hmono y x hy hgood hyx))
+    have hpos : 0 < ∫ y,K y ∂μ := by
+      by_contra! hle
+      have hz : (∫ y,K y ∂μ)=0 :=
+        le_antisymm hle (integral_nonneg_of_ae hnonneg)
+      have hzero := (integral_eq_zero_iff_of_nonneg_ae hnonneg hKi).mp hz
+      let T := max x ((w x-c)/d)
+      have hbound : ∀ᵐ y ∂μ, y ≤ T := by
+        filter_upwards [hP,hzero] with y hy hy0
+        by_contra! hgt
+        have hxy : x < y := lt_of_le_of_lt (le_max_left _ _) hgt
+        have hy' : (w x-c)/d < y := lt_of_le_of_lt (le_max_right _ _) hgt
+        have hh := (div_lt_iff₀ hd).mp hy'
+        have hwxy : w x < w y := by linarith only [hh,htail y hy]
+        have hstrict : 0 < K y := mul_pos_of_neg_of_neg
+          (sub_neg.mpr hxy) (sub_neg.mpr hwxy)
+        exact (ne_of_gt hstrict) hy0
+      have hzT : μ (Set.Ioi T)=0 := by simpa only [ae_iff,not_le] using hbound
+      exact hunbounded T hzT
+    have hcalc : (∫ y,K y ∂μ)=J x := by
+      have h0 : Integrable (fun y : ℝ => x*w y) μ := hw.const_mul x
+      rw [he,integral_add h2 hxw,integral_sub h1 (hx.mul_const (w x)),
+        integral_sub (integrable_const (x*w x)) h0,integral_const,integral_const_mul,
+        integral_mul_const,hcenter]
+      simp [J,W,Z]
+    rwa [hcalc] at hpos
+  have hJi : Integrable J μ := by
+    unfold J
+    exact (hxw.sub (hx.mul_const W)).add (integrable_const Z)
+  have hpos : ∀ᵐ x ∂μ, 0 < J x := hP.mono hJ
+  have hstrict : 0 < ∫ x,J x ∂μ := by
+    by_contra! hle
+    have hn : ∀ᵐ x ∂μ, 0 ≤ J x := hpos.mono (fun _ h => h.le)
+    have hz := le_antisymm hle (integral_nonneg_of_ae hn)
+    have hae := (integral_eq_zero_iff_of_nonneg_ae hn hJi).mp hz
+    obtain ⟨x,hxpos,hxz⟩ := (hpos.and hae).exists
+    exact (ne_of_gt hxpos) hxz
+  have hcalc : (∫ x,J x ∂μ)=2*Z := by
+    have hi : Integrable (fun x => x*w x-x*W) μ := hxw.sub (hx.mul_const W)
+    unfold J
+    rw [integral_add hi (integrable_const Z),integral_sub hxw (hx.mul_const W),
+      integral_mul_const,hcenter,integral_const]
+    simp [Z]
+    ring
+  rw [hcalc] at hstrict
+  change 0 < Z
+  linarith only [hstrict]
+
+theorem standardGaussian_unbounded_right (T : ℝ) :
+    gaussianReal 0 1 (Set.Ioi T) ≠ 0 := by
+  intro hzero
+  have hv := (gaussianReal_absolutelyContinuous' 0 (by norm_num : (1 : NNReal) ≠ 0)) hzero
+  rw [Real.volume_Ioi] at hv
+  exact ENNReal.top_ne_zero hv
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -6297,5 +6390,8 @@ theorem populationScalar_consumer_tail
 
 #print axioms populationScalar_consumer_mono
 #print axioms populationScalar_consumer_tail
+
+#print axioms positive_covariance_of_ae_mono_tail
+#print axioms standardGaussian_unbounded_right
 
 end PC830Aux
