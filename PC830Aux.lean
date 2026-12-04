@@ -7625,7 +7625,8 @@ theorem softSupport_nat_pointwise (x : ℝ) :
     intro j
     have hδ : 0 < (1:ℝ)/((j : ℝ)+1) := by positivity
     have hnon := div_nonpos_of_nonpos_of_nonneg (le_of_not_gt hx) hδ.le
-    simp [softSupport,positiveIndicator,hx,max_eq_left hnon]
+    rw [softSupport,max_eq_left hnon,positiveIndicator,if_neg hx]
+    norm_num
 
 /-- Exact support probability of the chosen measurable L2 representative.
 It is invariant under almost-everywhere equality. -/
@@ -7635,7 +7636,7 @@ noncomputable def populationPacking (x : Lp ℝ 2 populationGaussianLaw) : ℝ :
 theorem populationPacking_integral (x : Lp ℝ 2 populationGaussianLaw) :
     populationPacking x=∫ z,positiveIndicator (x z) ∂populationGaussianLaw := by
   let S : Set (ℝ × ℝ) := {z | 0 < x z}
-  have hm : MeasurableSet S := measurableSet_lt measurable_const x.stronglyMeasurable.measurable
+  have hm : MeasurableSet S := measurableSet_lt measurable_const (Lp.stronglyMeasurable x).measurable
   have he : (fun z => positiveIndicator (x z)) = S.indicator (fun _ => (1:ℝ)) := by
     funext z
     by_cases hz : 0 < x z <;> simp [S,positiveIndicator,hz,Set.indicator]
@@ -7645,7 +7646,7 @@ theorem populationPacking_integral (x : Lp ℝ 2 populationGaussianLaw) :
 theorem populationPositiveIndicator_integrable (x : Lp ℝ 2 populationGaussianLaw) :
     Integrable (fun z => positiveIndicator (x z)) populationGaussianLaw := by
   have hm : MeasurableSet {z | 0 < x z} :=
-    measurableSet_lt measurable_const x.stronglyMeasurable.measurable
+    measurableSet_lt measurable_const (Lp.stronglyMeasurable x).measurable
   have hmeas : Measurable (fun z => positiveIndicator (x z)) := by
     exact measurable_const.piecewise hm measurable_const
   apply (integrable_const (1:ℝ)).mono' hmeas.aestronglyMeasurable
@@ -7660,7 +7661,7 @@ theorem populationSoftSupport_tendsto (x : Lp ℝ 2 populationGaussianLaw) :
       atTop (𝓝 (populationPacking x)) := by
   rw [populationPacking_integral]
   apply tendsto_integral_of_dominated_convergence (fun _ => (1 : ℝ))
-    (fun j => (softSupport_continuous _).comp_aestronglyMeasurable x.aestronglyMeasurable)
+    (fun j => (softSupport_continuous _).comp_aestronglyMeasurable (Lp.aestronglyMeasurable x))
     (integrable_const _)
   · intro j
     apply ae_of_all
