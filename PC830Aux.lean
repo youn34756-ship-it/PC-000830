@@ -11507,7 +11507,7 @@ theorem GaussianPopulationSolution.reverse_deterministic_gap
       atTop (𝓝 (populationSignedSlackPayoff ((1+t) • p.r) p.s (a • p.n) m σ)) :=
       (populationSignedSlackPayoff_continuous_multiplier ((1+t) • p.r) p.s m σ).continuousAt.tendsto.comp hNear
     have hd' : Tendsto (fun j => V-d (φ j)) atTop (𝓝 V) := by
-      simpa only [sub_zero] using (tendsto_const_nhds :
+      simpa only [sub_zero,Function.comp_def] using (tendsto_const_nhds :
         Tendsto (fun _ : ℕ => V) atTop (𝓝 V)).sub (hdlim.comp hφ')
     have hle₁ : V≤populationSignedSlackPayoff ((1+t₁) • p.r) p.s (a • p.n) m σ :=
       le_of_tendsto_of_tendsto hd' (hPay t₁) (Eventually.of_forall (fun j => (h₁ (φ j)).le))
