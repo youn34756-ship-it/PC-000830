@@ -1,4 +1,4 @@
-name: Lean auxiliary proof check
+name: Lean proof and official-statement comparator
 
 on:
   push:
@@ -16,7 +16,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - name: Install pinned Lean toolchain
@@ -46,7 +46,7 @@ jobs:
           assert names, "No axiom audit targets found"
           assert len(names) == len(set(names)), "Duplicate audit declarations"
           for name in names:
-              full = "PC830Aux." + name
+              full = name if name == "pc000830_weak_disorder_packing" else "PC830Aux." + name
               pattern = "'" + re.escape(full) + r"' depends on axioms: \[(.*?)\]"
               match = re.search(pattern, output, re.S)
               if match:
@@ -56,3 +56,96 @@ jobs:
                   assert f"'{full}' does not depend on any axioms" in output, full
           print(f"All {len(names)} declared audit targets passed.")
           PY
+
+      - name: Prepare self-contained official submission
+        run: |
+          set -euo pipefail
+          mkdir -p submission
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          source = Path("PC830Aux.lean").read_text()
+          assert "theorem pc000830_weak_disorder_packing :" in source
+          solution = re.sub(r"^#print axioms .*\n", "", source, flags=re.M)
+          Path("submission/Solution.lean").write_text(solution)
+          Path("Solution.lean").write_text(solution)
+          assert Path("Solution.lean").stat().st_size <= 2_000_000
+          code = re.sub(r"/-.*?-/", " ", solution, flags=re.S)
+          code = re.sub(r"--[^\n]*", " ", code)
+          for pattern in [
+              r"\b(?:sorry|admit|axiom|native_decide)\b",
+              r"\bdebug\.skipKernelTC\b",
+              r"\bLean\.Elab\.Command\b|\belab_rules\b|\bmacro_rules\b|@\[\s*command_elab",
+              r"\bimport\s+Challenge\b",
+              r"@\[\s*(implemented_by|extern)\b",
+          ]:
+              assert not re.search(pattern, code), pattern
+          PY
+          cat >> lakefile.toml <<'TOML'
+
+          [[lean_lib]]
+          name = "Challenge"
+
+          [[lean_lib]]
+          name = "Solution"
+          TOML
+          cat > Challenge.lean <<'LEAN'
+          import Mathlib
+
+          open scoped BigOperators Topology
+          open Filter MeasureTheory ProbabilityTheory
+
+          namespace PC000830
+
+          noncomputable def gaussianMatrixLaw (M : ℕ) : Measure ((Fin M × Fin M) → ℝ) :=
+            Measure.pi (fun _ => gaussianReal 0 1)
+
+          noncomputable def preferenceMatrix {M : ℕ} (σ : ℝ) (z : (Fin M × Fin M) → ℝ) :
+              Matrix (Fin M) (Fin M) ℝ :=
+            fun i α => (if i = α then 1 else 0) + 1 / (M : ℝ) + σ / Real.sqrt M * z (i, α)
+
+          noncomputable def growthRate {M : ℕ} (C : Matrix (Fin M) (Fin M) ℝ)
+              (R : Fin M → ℝ) (i : Fin M) : ℝ :=
+            (∑ α, C i α * R α) - 1 / 10
+
+          def UninvadableEquilibrium {M : ℕ} (C : Matrix (Fin M) (Fin M) ℝ)
+              (N R : Fin M → ℝ) : Prop :=
+            (∀ α, 0 < R α ∧ R α * (1 + ∑ i, N i * C i α) = 1) ∧
+            (∀ i, 0 ≤ N i ∧ growthRate C R i ≤ 0 ∧ N i * growthRate C R i = 0)
+
+          noncomputable def packingRatio {M : ℕ} (N : Fin M → ℝ) : ℝ := by
+            classical
+            exact ((Finset.univ.filter (fun i => 0 < N i)).card : ℝ) / (M : ℝ)
+
+          def packingEvent (M : ℕ) (σ ρ ε : ℝ) : Set ((Fin M × Fin M) → ℝ) :=
+            {z | let C := preferenceMatrix σ z
+                 C.det ≠ 0 ∧
+                   ∃ N R, UninvadableEquilibrium C N R ∧ |packingRatio N - ρ| < ε}
+
+          end PC000830
+
+          theorem pc000830_weak_disorder_packing :
+              ∃ σ₀ : ℝ, 0 < σ₀ ∧
+                ∀ σ : ℝ, 0 < σ → σ < σ₀ →
+                  ∃ ρ : ℝ, (1 : ℝ) / 2 < ρ ∧ ρ ≤ 1 ∧
+                    ∀ ε : ℝ, 0 < ε →
+                      Tendsto (fun n : ℕ =>
+                          PC000830.gaussianMatrixLaw (n + 1) (PC000830.packingEvent (n + 1) σ ρ ε))
+                        atTop (𝓝 1) := by sorry
+          LEAN
+          cat > comparator.json <<'JSON'
+          {"challenge_module":"Challenge","solution_module":"Solution","theorem_names":["pc000830_weak_disorder_packing"],"permitted_axioms":["propext","Quot.sound","Classical.choice"]}
+          JSON
+      - name: Replay official-statement comparator
+        run: |
+          set -euo pipefail
+          lake comparator --config=comparator.json | tee comparator.log
+      - name: Upload validated submission and comparator log
+        uses: actions/upload-artifact@v4
+        with:
+          name: PC-000830-validated-submission
+          path: |
+            submission/Solution.lean
+            comparator.log
+            lean-axioms.log
+          if-no-files-found: error
