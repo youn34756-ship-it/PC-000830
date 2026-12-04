@@ -4923,8 +4923,8 @@ theorem populationPayoff_coe_real {Ω : Type*} [MeasurableSpace Ω]
 KR is fixed before sigma is chosen; KN may depend on sigma, as in
 the proof. The sign-boundary and nonzero-multiplier arguments are
 not part of this theorem. -/
-theorem gaussianPopulation_exists_normInterior_saddle (m : ℝ) (hm : 0 < m) :
-    ∃ KR > 0, ∃ σ0 > 0, ∀ σ, 0 < σ → σ < σ0 →
+theorem gaussianPopulation_exists_normInterior_saddle_ge_one (m : ℝ) (hm : 0 < m) :
+    ∃ KR ≥ 1, ∃ σ0 > 0, ∀ σ, 0 < σ → σ < σ0 →
       ∃ KN > 0, ∃ r ∈ populationDomain populationGaussianLaw (-populationGaussianH) KR,
       ∃ n ∈ populationDomain populationGaussianLaw populationGaussianG KN,
       populationResourceEnergy populationGaussianLaw r ≠ ⊤ ∧
@@ -4953,7 +4953,7 @@ theorem gaussianPopulation_exists_normInterior_saddle (m : ℝ) (hm : 0 < m) :
   have hRef : rref ∈ populationDomain populationGaussianLaw (-populationGaussianH) KR :=
     populationReference_feasible m hm KR (by linarith only [hKR,hFref,hm])
   obtain ⟨s,hs,hupper⟩ := populationReference_weakDisorder_upper m hm
-  refine ⟨KR,by linarith,min s (1/6),lt_min hs (by norm_num),?_⟩
+  refine ⟨KR,hKR1,min s (1/6),lt_min hs (by norm_num),?_⟩
   intro σ hσ hσlt
   have hs' : σ < s := hσlt.trans_le (min_le_left _ _)
   have hsmall : σ < 1/6 := hσlt.trans_le (min_le_right _ _)
@@ -4991,6 +4991,26 @@ theorem gaussianPopulation_exists_normInterior_saddle (m : ℝ) (hm : 0 < m) :
     hσ hsmall (populationReferenceD_pos m hm) (norm_nonneg r) (norm_nonneg n)
     hF hFR hVupper hVlower hKR hKN
   exact ⟨KN,by linarith,r,hr,n,hn,hf,hnorm.1,hnorm.2,hmax,hmin⟩
+
+
+theorem gaussianPopulation_exists_normInterior_saddle (m : ℝ) (hm : 0 < m) :
+    ∃ KR > 0, ∃ σ0 > 0, ∀ σ, 0 < σ → σ < σ0 →
+      ∃ KN > 0, ∃ r ∈ populationDomain populationGaussianLaw (-populationGaussianH) KR,
+      ∃ n ∈ populationDomain populationGaussianLaw populationGaussianG KN,
+      populationResourceEnergy populationGaussianLaw r ≠ ⊤ ∧
+      ‖r‖ < KR ∧ ‖n‖ < KN ∧
+      (∀ n' ∈ populationDomain populationGaussianLaw populationGaussianG KN,
+        populationPayoff populationGaussianLaw populationGaussianOne populationGaussianG
+          populationGaussianH m σ r n' ≤
+        populationPayoff populationGaussianLaw populationGaussianOne populationGaussianG
+          populationGaussianH m σ r n) ∧
+      (∀ r' ∈ populationDomain populationGaussianLaw (-populationGaussianH) KR,
+        populationPayoff populationGaussianLaw populationGaussianOne populationGaussianG
+          populationGaussianH m σ r n ≤
+        populationPayoff populationGaussianLaw populationGaussianOne populationGaussianG
+          populationGaussianH m σ r' n) := by
+  obtain ⟨KR,hKR,σ0,hσ0,h⟩ := gaussianPopulation_exists_normInterior_saddle_ge_one m hm
+  exact ⟨KR,by linarith,σ0,hσ0,h⟩
 
 
 theorem extendedResourceCost_ge_one (x : ℝ) : 1 ≤ extendedResourceCost x := by
@@ -6814,6 +6834,115 @@ theorem population_ray_anchor_bound {E : Type*}
       add_le_add_left (mul_le_mul_of_nonneg_right hk (norm_nonneg r)) _
     _ = _ := by change _=(1+‖r‖*‖u‖)*‖d‖+‖r‖*|⟪u,x⟫_ℝ-1|; ring
 
+
+/-- The actual Gaussian population solution with all Euler equations,
+signed slack saddle inequalities and complementary support included.
+This structure records proved properties, not axioms of the model. -/
+structure GaussianPopulationSolution (m σ : ℝ) where
+  r : Lp ℝ 2 populationGaussianLaw
+  n : Lp ℝ 2 populationGaussianLaw
+  s : Lp ℝ 2 populationGaussianLaw
+  energy_finite : populationResourceEnergy populationGaussianLaw r ≠ ⊤
+  consumer_pos : n ∈ populationPositiveCone populationGaussianLaw
+  slack_pos : s ∈ populationPositiveCone populationGaussianLaw
+  consumer_nonzero : n ≠ 0
+  G_pos : 0 < ⟪populationGaussianG,n⟫_ℝ
+  H_neg : ⟪populationGaussianH,r⟫_ℝ < 0
+  resource_euler : ∀ᵐ z ∂populationGaussianLaw,
+    1-(r z)⁻¹+n z+⟪populationGaussianOne,n⟫_ℝ+
+      (σ*⟪populationGaussianG,n⟫_ℝ/‖r‖)*r z+σ*‖n‖*z.2=0
+  consumer_euler : ∀ᵐ z ∂populationGaussianLaw,
+    n z=max 0 (r z+⟪populationGaussianOne,r⟫_ℝ-m+σ*‖r‖*z.1)/
+      (-σ*⟪populationGaussianH,r⟫_ℝ/‖n‖)
+  slack_eq : populationSlackCoeff r m σ+s=(-σ*⟪populationGaussianH,r⟫_ℝ/‖n‖) • n
+  complementary : ∀ᵐ z ∂populationGaussianLaw, n z*s z=0
+  complementary_inner : ⟪n,s⟫_ℝ=0
+  value_eq : populationSignedSlackPayoff r s n m σ=(populationResourceEnergy populationGaussianLaw r).toReal
+  max_signed : ∀ y : Lp ℝ 2 populationGaussianLaw,
+    populationSignedSlackPayoff r s y m σ≤populationSignedSlackPayoff r s n m σ
+  min_resource : ∀ x u : Lp ℝ 2 populationGaussianLaw,
+    populationResourceEnergy populationGaussianLaw x ≠ ⊤ →
+    u ∈ populationPositiveCone populationGaussianLaw →
+    populationSignedSlackPayoff r s n m σ≤populationSignedSlackPayoff x u n m σ
+
+/-- Unconditional existence of the actual Gaussian population solution
+for every sufficiently small fixed positive disorder strength and
+0<m<2. The resource radius is uniform in sigma. The other two
+radii are strictly inactive at the resulting saddle. -/
+theorem gaussianPopulation_exists_signed_solution (m : ℝ) (hm : 0 < m) (hm2 : m < 2) :
+    ∃ KR ≥ 1, ∃ σ0 > 0, ∀ σ, 0 < σ → σ < σ0 →
+      ∃ KN > 0, ∃ KS > 0, ∃ p : GaussianPopulationSolution m σ,
+        ‖p.r‖ < KR ∧ ‖p.n‖ < KN ∧ ‖p.s‖ < KS := by
+  obtain ⟨KR,hKR,σ0,hσ0,h⟩ := gaussianPopulation_exists_normInterior_saddle_ge_one m hm
+  refine ⟨KR,hKR,σ0,hσ0,?_⟩
+  intro σ hσ hs
+  obtain ⟨KN,hKN,r,hr,n,hn,hf,hrB,hnB,hmax,hmin⟩ := h σ hσ hs
+  have hn0 := gaussianPopulation_saddle_consumer_nonzero m σ KR KN hm2 hKR hKN r n hf hmax hmin
+  have hHle : ⟪populationGaussianH,r⟫_ℝ≤0 := by
+    have hh := hr.2.2
+    rw [inner_neg_left] at hh
+    linarith only [hh]
+  have hH := gaussianPopulation_saddle_H_strict m σ KN hm hσ r n hr.1 hf hHle hn hnB hmax
+  obtain ⟨hG,hR,hN⟩ := gaussianPopulation_euler_no_multiplier r n m σ KR KN hσ hf hrB hH hn hn0 hnB hmax hmin
+  let b := -σ*⟪populationGaussianH,r⟫_ℝ/‖n‖
+  have hp : 0 < ‖n‖ := norm_pos_iff.mpr hn0
+  have hb : 0 < b := div_pos (mul_pos_of_neg_of_neg (neg_neg_of_pos hσ) hH) hp
+  have hd : -σ*⟪populationGaussianH,r⟫_ℝ=b*‖n‖ := by
+    unfold b
+    field_simp [hp.ne']
+  obtain ⟨s,hsPos,hc,hcomp,hzero⟩ := gaussianPopulation_slack_of_euler r n m σ b hb hN
+  have hMax := gaussianPopulation_signed_multiplier_saddle r s n m σ b hb.le hd hc
+  have hmin' : ∀ x u : Lp ℝ 2 populationGaussianLaw,
+      populationResourceEnergy populationGaussianLaw x ≠ ⊤ →
+      u ∈ populationPositiveCone populationGaussianLaw →
+      populationSignedSlackPayoff r s n m σ≤populationSignedSlackPayoff x u n m σ := by
+    intro x u hx hu
+    have hgap := gaussianPopulation_signed_resource_gap r n x u m σ hσ hG hf hx hn.1 hu hR
+    have ha : 0 ≤ σ*⟪populationGaussianG,n⟫_ℝ/‖r‖ :=
+      div_nonneg (mul_nonneg hσ.le hG.le) (norm_nonneg r)
+    have hq := population_norm_support_gap r x _ ha
+      (norm_pos_iff.mpr (populationResourceEnergy_nonzero populationGaussianLaw r hf))
+    have hpos := population_inner_nonneg populationGaussianLaw n u hn.1 hu
+    have heq : populationSignedSlackPayoff r s n m σ=populationSignedSlackPayoff r 0 n m σ := by
+      rw [populationSignedSlackPayoff_expand,populationSignedSlackPayoff_expand,hzero,inner_zero_right]
+    rw [heq]
+    linarith only [hgap,hq,hpos]
+  let p : GaussianPopulationSolution m σ :=
+    { r := r, n := n, s := s, energy_finite := hf,
+      consumer_pos := hn.1, slack_pos := hsPos, consumer_nonzero := hn0,
+      G_pos := hG, H_neg := hH, resource_euler := hR, consumer_euler := hN,
+      slack_eq := hc, complementary := hcomp, complementary_inner := hzero,
+      value_eq := hMax.2,
+      max_signed := fun y => (hMax.1 y).trans_eq hMax.2.symm,
+      min_resource := hmin' }
+  exact ⟨KN,hKN,‖s‖+1,by positivity,p,hrB,hnB,by change ‖s‖<‖s‖+1; linarith⟩
+
+/-- The actual population solution has no ambiguous zero boundary. -/
+theorem GaussianPopulationSolution.zero_boundary_null {m σ : ℝ}
+    (p : GaussianPopulationSolution m σ) (hσ : 0 < σ) :
+    ∀ᵐ z ∂populationGaussianLaw, ¬(p.n z=0 ∧ p.s z=0) := by
+  have hq : 0 < ‖p.r‖ :=
+    norm_pos_iff.mpr (populationResourceEnergy_nonzero _ p.r p.energy_finite)
+  have ha : 0 < σ*⟪populationGaussianG,p.n⟫_ℝ/‖p.r‖ :=
+    div_pos (mul_pos hσ p.G_pos) hq
+  have hc : 0 < σ*‖p.r‖ := mul_pos hσ hq
+  have heq := Lp.ext_iff.mp p.slack_eq
+  have hslack : ∀ᵐ z ∂populationGaussianLaw, p.n z=0 → p.s z=0 →
+      p.r z+⟪populationGaussianOne,p.r⟫_ℝ-m+(σ*‖p.r‖)*z.1=0 := by
+    let b := -σ*⟪populationGaussianH,p.r⟫_ℝ/‖p.n‖
+    filter_upwards [heq,populationSlackCoeff_ae p.r m σ,
+      Lp.coeFn_add (populationSlackCoeff p.r m σ) p.s,Lp.coeFn_smul b p.n]
+      with z h1 h2 h3 h4
+    intro hn hs
+    change (populationSlackCoeff p.r m σ+p.s : Lp ℝ 2 populationGaussianLaw) z=
+      (b • p.n : Lp ℝ 2 populationGaussianLaw) z at h1
+    rw [h3,h4] at h1
+    change populationSlackCoeff p.r m σ z+p.s z=b*p.n z at h1
+    rw [h2,hn,hs,mul_zero,add_zero] at h1
+    exact h1
+  exact gaussianPopulation_zero_boundary_null p.r p.n p.s _ _ _ m _ _ ha hc
+    (populationResourceEnergy_positive_ae _ p.r p.energy_finite) p.resource_euler hslack
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -7127,5 +7256,9 @@ theorem population_ray_anchor_bound {E : Type*}
 #print axioms resource_ratio_tangent
 #print axioms populationEnergy_ratio_gap
 #print axioms population_ray_anchor_bound
+
+#print axioms gaussianPopulation_exists_normInterior_saddle_ge_one
+#print axioms gaussianPopulation_exists_signed_solution
+#print axioms GaussianPopulationSolution.zero_boundary_null
 
 end PC830Aux
