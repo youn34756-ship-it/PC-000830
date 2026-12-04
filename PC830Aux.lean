@@ -8518,21 +8518,24 @@ theorem populationGaussian_allocate_masses (n : ℕ)
       exact Fin.cases hTm hFm i
     · intro i
       exact Fin.cases hT hF i
-    · intro i j hij
-      revert j
-      refine Fin.cases ?_ (fun k => ?_) i
-      · intro j hj
-        refine Fin.cases ?_ (fun l => ?_) j
-        · exact (hj rfl).elim
-        · apply Set.disjoint_left.mpr
+    · intro i
+      refine Fin.cases (motive := fun i => ∀ j, i ≠ j → Disjoint (E i) (E j)) ?_ (fun k => ?_) i
+      · intro j
+        refine Fin.cases (motive := fun j => (0 : Fin (n+1)) ≠ j → Disjoint (E 0) (E j)) ?_ (fun l => ?_) j
+        · intro hj
+          exact (hj rfl).elim
+        · intro _
+          apply Set.disjoint_left.mpr
           intro z hz hzf
           exact (hFS l hzf).2 hz
-      · intro j hj
-        refine Fin.cases ?_ (fun l => ?_) j
-        · apply Set.disjoint_left.mpr
+      · intro j
+        refine Fin.cases (motive := fun j => k.succ ≠ j → Disjoint (E k.succ) (E j)) ?_ (fun l => ?_) j
+        · intro _
+          apply Set.disjoint_left.mpr
           intro z hzf hz
           exact (hFS k hzf).2 hz
-        · exact hFd (fun h => hj (congrArg Fin.succ h))
+        · intro hj
+          exact hFd (fun h => hj (congrArg Fin.succ h))
 
 /-- L2 control implies convergence of the precise bounded support
 tests, with a deterministic Lipschitz error bound. -/
@@ -8625,8 +8628,13 @@ theorem GaussianEqualMassPartition.complete_partial {M : ℕ} (hM : 0 < M)
   have hDd : Pairwise (fun i j => Disjoint (D i) (D j)) := by
     intro i j hij
     change Disjoint (E i ∪ F i) (E j ∪ F j)
-    exact disjoint_union_left.mpr ⟨disjoint_union_right.mpr ⟨hd hij,hcross i j⟩,
-      disjoint_union_right.mpr ⟨(hcross j i).symm,hFd hij⟩⟩
+    apply Set.disjoint_left.mpr
+    intro z hz hz'
+    rcases hz with he|hf <;> rcases hz' with he'|hf'
+    · exact (Set.disjoint_left.mp (hd hij)) he he'
+    · exact (Set.disjoint_left.mp (hcross i j)) he hf'
+    · exact (Set.disjoint_left.mp (hcross j i)) he' hf
+    · exact (Set.disjoint_left.mp (hFd hij)) hf hf'
   have hDmass (i : Fin M) : μ.real (D i)=1/(M:ℝ) := by
     change μ.real (E i ∪ F i)=_
     rw [measureReal_union (hcross i i) (hFm i),hF i]
@@ -8699,7 +8707,7 @@ theorem gaussianEqualMassPartition_exists {M : ℕ} (hM : 0 < M) :
     Nonempty (GaussianEqualMassPartition M) := by
   obtain ⟨P,_⟩ := GaussianEqualMassPartition.complete_partial hM
     (fun _ => ∅) (fun _ => MeasurableSet.empty)
-    (fun _ _ _ => disjoint_empty_left) (fun _ => by simp; positivity)
+    (fun _ _ _ => by simp) (fun _ => by simp)
   exact ⟨P⟩
 
 
@@ -8861,8 +8869,12 @@ theorem gaussianMatched_mass_error {M : ℕ} {K : Type*}
     rw [← Finset.sum_div,hcount,div_self hM0]
   have hU : μ.real Set.univ=1 := by simp [μ]
   rw [measureReal_compl (MeasurableSet.iUnion hEm),hU,hsum,← hmassSum]
-  simp_rw [hmatch]
-  rw [← hcounts,← Finset.sum_sub_distrib]
+  have hmatched : (∑ k,∑ i,if label i=k then μ.real (E i) else 0)=
+      ∑ k,min (μ.real (C k)) (empiricalLabelCount label k/(M:ℝ)) := by
+    apply Finset.sum_congr rfl
+    intro k _
+    exact hmatch k
+  rw [hmatched,← hcounts,← Finset.sum_sub_distrib]
   apply Finset.sum_le_sum
   intro k _
   rcases le_total (μ.real (C k)) (empiricalLabelCount label k/(M:ℝ)) with h|h
@@ -9017,7 +9029,7 @@ is used. -/
 theorem populationSoftSupport_continuous_integral (δ : ℝ) (hδ : 0 < δ) :
     Continuous (fun x : Lp ℝ 2 populationGaussianLaw =>
       ∫ z,softSupport δ (x z) ∂populationGaussianLaw) := by
-  let K : ℝ≥0 := ⟨1/δ,by positivity⟩
+  let K : NNReal := ⟨1/δ,by positivity⟩
   apply (show LipschitzWith K (fun x : Lp ℝ 2 populationGaussianLaw =>
     ∫ z,softSupport δ (x z) ∂populationGaussianLaw) from ?_).continuous
   apply LipschitzWith.of_dist_le_mul
