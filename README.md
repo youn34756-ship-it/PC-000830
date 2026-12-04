@@ -1,6 +1,6 @@
 # PC-000830 — weak Gaussian disorder and species packing
 
-A mathematical proof of the precise official target `pc000830_weak_disorder_packing`: at each fixed sufficiently small positive Gaussian disorder strength, the fraction of surviving species converges in probability to a deterministic limit strictly greater than one half. In fact, the limiting packing fraction approaches one as the disorder strength approaches zero. The proof also gives a conservative sufficient threshold σ₀ = 10⁻⁷ (not a sharp threshold).
+A complete Lean proof of the registered target `pc000830_weak_disorder_packing`: at each fixed sufficiently small positive Gaussian disorder strength, the packing fraction of an uninvadable equilibrium converges in probability to a deterministic limit strictly greater than one half, with full rank and equilibrium existence holding with probability tending to one. The accompanying mathematical manuscript also claims stronger conclusions, which are not part of the validated formal theorem.
 
 - [Full mathematical proof](PROOF.md)
 - [Chinese summary](SUMMARY_ZH.md)
@@ -18,3 +18,21 @@ Problem: https://openrsi.foundation/openrsi-physics/#commons/p/PC-830
 - Comparator output: `Lean default kernel accepts the solution` and `Your solution is okay!`.
 - The Lean theorem proves existence of a positive disorder threshold and convergence in probability to a packing fraction strictly above one half. It does not formalize the stronger numerical threshold or limit as disorder tends to zero claimed in PROOF.md. This GitHub verification is not a Physics Commons platform verdict.
 - [Current CI runs](https://github.com/youn34756-ship-it/PC-000830/actions).
+
+## Official submission materials
+
+- [submission/Solution.lean](submission/Solution.lean): the only file read by the PC-830 checker.
+- [check_output.txt](check_output.txt): actual complete successful standalone comparator output, plus the final axiom audit.
+- [log.md](log.md): development history, corrections and reproducibility record.
+- [README.md](README.md): result, scope and verification.
+
+## Reproduction
+
+With Lean v4.35.0 and the pinned Mathlib revision, run `lake update`, `lake exe cache get`, `lake build` and `lake env lean PC830Aux.lean`. The reproducible standalone comparator setup and command are in [.github/workflows/lean.yml](.github/workflows/lean.yml). Runs 200 and 201 both passed. For the original Python wrapper, use the authorized PC-000830 task package and its prescribed Lean environment, and execute `python3 -I /path/to/PC-000830/tests/verifier/check.py "$PWD/submission"`. The actual official wrapper was not run in this session; its JSON verdict is pending platform verification. No gated task package is redistributed.
+
+## References
+
+- [Physics Commons PC-830](https://openrsi.foundation/openrsi-physics/#commons/p/PC-830), original task and registered theorem.
+- Cui, Marsland and Mehta, Phys. Rev. Lett. 125, 048101 (2020), https://pmc.ncbi.nlm.nih.gov/articles/PMC8999492/
+- Cui, Marsland and Mehta, Phys. Rev. E 104, 034416 (2021), https://doi.org/10.1103/PhysRevE.104.034416
+- Thrampoulidis, Oymak and Hassibi, arXiv:1408.4837, https://arxiv.org/abs/1408.4837
