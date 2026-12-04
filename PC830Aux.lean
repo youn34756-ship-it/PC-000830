@@ -3114,6 +3114,234 @@ theorem resource_floor_inactive {M : ℕ} (hM : 0 < M)
   unfold resourceCost at hsingle
   linarith only [hl,hsingle,hF,hr j]
 
+
+/-- Add t to one coordinate, leaving every other coordinate unchanged. -/
+def coordinatePerturb {I : Type*} [DecidableEq I]
+    (x : I → ℝ) (i : I) (t : ℝ) : I → ℝ :=
+  Function.update x i (x i+t)
+
+theorem coordinatePerturb_zero {I : Type*} [DecidableEq I]
+    (x : I → ℝ) (i : I) : coordinatePerturb x i 0 = x := by
+  simp [coordinatePerturb]
+
+theorem coordinatePerturb_continuous {I : Type*} [DecidableEq I]
+    (x : I → ℝ) (i : I) : Continuous (coordinatePerturb x i) := by
+  apply continuous_pi
+  intro j
+  by_cases h : j=i
+  · subst j
+    simp only [coordinatePerturb,Function.update_self]
+    fun_prop
+  · simp only [coordinatePerturb,Function.update_of_ne h]
+    exact continuous_const
+
+theorem coordinatePerturb_sum_mul {I : Type*} [Fintype I] [DecidableEq I]
+    (x a : I → ℝ) (i : I) (t : ℝ) :
+    (∑ j, coordinatePerturb x i t j*a j) = (∑ j, x j*a j)+t*a i := by
+  rw [← Finset.sum_erase_add Finset.univ (fun j => coordinatePerturb x i t j*a j)
+      (Finset.mem_univ i),
+    ← Finset.sum_erase_add Finset.univ (fun j => x j*a j) (Finset.mem_univ i)]
+  have he : (∑ j ∈ Finset.univ.erase i, coordinatePerturb x i t j*a j) =
+      ∑ j ∈ Finset.univ.erase i, x j*a j := by
+    apply Finset.sum_congr rfl
+    intro j hj
+    rw [coordinatePerturb,Function.update_of_ne (Finset.ne_of_mem_erase hj)]
+  rw [he,coordinatePerturb,Function.update_self]
+  ring
+
+theorem resourceCost_coordinate_derivative (x : ℝ) (hx : 0 < x) :
+    HasDerivAt (fun t : ℝ => resourceCost (x+t)) (1-x⁻¹) 0 := by
+  have h : HasDerivAt (fun t : ℝ => x+t) 1 0 :=
+    (hasDerivAt_id' (0 : ℝ)).const_add x
+  have hlog : HasDerivAt Real.log x⁻¹ ((fun t : ℝ => x+t) 0) := by
+    simpa using Real.hasDerivAt_log hx.ne'
+  have hl : HasDerivAt (fun t : ℝ => Real.log (x+t)) x⁻¹ 0 := by
+    simpa only [Function.comp_def,smul_eq_mul,one_mul] using hlog.scomp 0 h
+  exact h.sub hl
+
+theorem resourceObjective_coordinate_derivative {I : Type*} [Fintype I] [DecidableEq I]
+    (x : I → ℝ) (i : I) (hx : 0 < x i) :
+    HasDerivAt (fun t : ℝ => resourceObjective (coordinatePerturb x i t)) (1-(x i)⁻¹) 0 := by
+  have he : (fun t : ℝ => resourceObjective (coordinatePerturb x i t)) =
+      (fun t : ℝ => (∑ j ∈ Finset.univ.erase i, resourceCost (x j)) +
+        resourceCost (x i+t)) := by
+    funext t
+    unfold resourceObjective
+    rw [← Finset.sum_erase_add Finset.univ (fun j => resourceCost (coordinatePerturb x i t j))
+      (Finset.mem_univ i)]
+    have h : (∑ j ∈ Finset.univ.erase i, resourceCost (coordinatePerturb x i t j)) =
+        ∑ j ∈ Finset.univ.erase i, resourceCost (x j) := by
+      apply Finset.sum_congr rfl
+      intro j hj
+      rw [coordinatePerturb,Function.update_of_ne (Finset.ne_of_mem_erase hj)]
+    rw [h,coordinatePerturb,Function.update_self]
+  rw [he]
+  exact (resourceCost_coordinate_derivative (x i) hx).const_add _
+
+theorem slackLagrangian_multiplier_derivative {I J : Type*} [Fintype I] [Fintype J]
+    [DecidableEq I] (C : I → J → ℝ) (m : ℝ) (r : J → ℝ) (s n : I → ℝ) (i : I) :
+    HasDerivAt (fun t : ℝ => slackLagrangian C m r s (coordinatePerturb n i t))
+      ((∑ j, C i j*r j)+s i-m) 0 := by
+  have he : (fun t : ℝ => slackLagrangian C m r s (coordinatePerturb n i t)) =
+      (fun t : ℝ => slackLagrangian C m r s n + t*((∑ j, C i j*r j)+s i-m)) := by
+    funext t
+    unfold slackLagrangian
+    rw [coordinatePerturb_sum_mul]
+    ring
+  rw [he]
+  simpa using ((hasDerivAt_id' (0 : ℝ)).mul_const ((∑ j,C i j*r j)+s i-m)).const_add _
+
+theorem slackLagrangian_slack_derivative {I J : Type*} [Fintype I] [Fintype J]
+    [DecidableEq I] (C : I → J → ℝ) (m : ℝ) (r : J → ℝ) (s n : I → ℝ) (i : I) :
+    HasDerivAt (fun t : ℝ => slackLagrangian C m r (coordinatePerturb s i t) n)
+      (n i) 0 := by
+  have he : (fun t : ℝ => slackLagrangian C m r (coordinatePerturb s i t) n) =
+      (fun t : ℝ => slackLagrangian C m r s n + t*n i) := by
+    funext t
+    rw [slackLagrangian_expand,slackLagrangian_expand]
+    have h (t : ℝ) :
+        (∑ j, n j*(coordinatePerturb s i t j-m)) =
+          (∑ j, n j*(s j-m))+t*n i := by
+      simp only [mul_sub,Finset.sum_sub_distrib]
+      simp_rw [mul_comm (n _)]
+      rw [coordinatePerturb_sum_mul]
+      ring
+    rw [h]
+    ring
+  rw [he]
+  simpa using ((hasDerivAt_id' (0 : ℝ)).mul_const (n i)).const_add _
+
+theorem slackLagrangian_resource_derivative {I J : Type*} [Fintype I] [Fintype J]
+    [DecidableEq J] (C : I → J → ℝ) (m : ℝ) (r : J → ℝ) (s n : I → ℝ)
+    (j : J) (hr : 0 < r j) :
+    HasDerivAt (fun t : ℝ => slackLagrangian C m (coordinatePerturb r j t) s n)
+      (1-(r j)⁻¹+∑ i,n i*C i j) 0 := by
+  let a : J → ℝ := fun k => ∑ i,n i*C i k
+  have he : (fun t : ℝ => slackLagrangian C m (coordinatePerturb r j t) s n) =
+      (fun t : ℝ => resourceObjective (coordinatePerturb r j t)+
+        ((∑ k,r k*a k)+t*a j)+(∑ i,n i*(s i-m))) := by
+    funext t
+    rw [slackLagrangian_expand,Finset.sum_add_distrib]
+    change (∑ k,resourceCost (coordinatePerturb r j t k))+
+      (∑ k,coordinatePerturb r j t k*a k)+(∑ i,n i*(s i-m)) = _
+    rw [coordinatePerturb_sum_mul]
+    rfl
+  rw [he]
+  have hlin : HasDerivAt (fun t : ℝ => (∑ k,r k*a k)+t*a j) (a j) 0 := by
+    simpa using ((hasDerivAt_id' (0 : ℝ)).mul_const (a j)).const_add _
+  exact ((resourceObjective_coordinate_derivative r j hr).add hlin).add_const _
+
+/-- Squared Euclidean norm in ordinary finite coordinate notation. -/
+def coordinateNormSq {I : Type*} [Fintype I] (x : I → ℝ) : ℝ := ∑ i,(x i)^2
+
+theorem coordinateNormSq_continuous {I : Type*} [Fintype I] :
+    Continuous (coordinateNormSq : (I → ℝ) → ℝ) := by
+  unfold coordinateNormSq
+  fun_prop
+
+/-- Interior compact saddles are genuine ecological equilibria. All
+three norm cutoffs are strictly inactive, and the resource floor is
+strictly inactive. The slack coordinates themselves may be zero. -/
+theorem interior_compact_slack_saddle_equilibrium {M : ℕ}
+    (C : Fin M → Fin M → ℝ) (δ BR BS BN : ℝ) (hδ : 0 < δ)
+    (r s n : Fin M → ℝ)
+    (hr : ∀ j, δ < r j) (hs : ∀ i, 0 ≤ s i)
+    (hrB : coordinateNormSq r < BR) (hsB : coordinateNormSq s < BS)
+    (hnB : coordinateNormSq n < BN)
+    (hmax : ∀ n' : Fin M → ℝ, coordinateNormSq n' ≤ BN →
+      slackLagrangian C (1/10) r s n' ≤ slackLagrangian C (1/10) r s n)
+    (hmin : ∀ r' s' : Fin M → ℝ, (∀ j, δ ≤ r' j) → (∀ i, 0 ≤ s' i) →
+      coordinateNormSq r' ≤ BR → coordinateNormSq s' ≤ BS →
+      slackLagrangian C (1/10) r s n ≤ slackLagrangian C (1/10) r' s' n) :
+    Equilibrium C n r ∧ s = invasionSlack C (1/10) r := by
+  classical
+  let L := slackLagrangian C (1/10)
+  have hB (x : Fin M → ℝ) (B : ℝ) (hx : coordinateNormSq x < B) (i : Fin M) :
+      ∀ᶠ t : ℝ in 𝓝 0, coordinateNormSq (coordinatePerturb x i t) < B := by
+    have hc : ContinuousAt (fun t : ℝ => coordinateNormSq (coordinatePerturb x i t)) 0 :=
+      (coordinateNormSq_continuous.comp (coordinatePerturb_continuous x i)).continuousAt
+    have hz : coordinateNormSq (coordinatePerturb x i 0) < B := by
+      simpa only [coordinatePerturb_zero] using hx
+    exact hc.eventually (eventually_lt_nhds hz)
+  have hres (i : Fin M) : (∑ j,C i j*r j)+s i-1/10 = 0 := by
+    have hlocal : IsLocalMax (fun t => L r s (coordinatePerturb n i t)) 0 := by
+      change ∀ᶠ t : ℝ in 𝓝 0, L r s (coordinatePerturb n i t) ≤ L r s (coordinatePerturb n i 0)
+      filter_upwards [hB n BN hnB i] with t ht
+      rw [coordinatePerturb_zero]
+      exact hmax _ ht.le
+    exact hlocal.hasDerivAt_eq_zero (slackLagrangian_multiplier_derivative C (1/10) r s n i)
+  have hstation (j : Fin M) : 1-(r j)⁻¹+∑ i,n i*C i j = 0 := by
+    have hfloor : ∀ᶠ t : ℝ in 𝓝 0, δ < r j+t := by
+      have hc : ContinuousAt (fun t : ℝ => r j+t) 0 := by fun_prop
+      exact hc.eventually (eventually_gt_nhds (by simpa using hr j))
+    have hlocal : IsLocalMin (fun t => L (coordinatePerturb r j t) s n) 0 := by
+      change ∀ᶠ t : ℝ in 𝓝 0, L (coordinatePerturb r j 0) s n ≤ L (coordinatePerturb r j t) s n
+      filter_upwards [hB r BR hrB j,hfloor] with t ht hf
+      rw [coordinatePerturb_zero]
+      apply hmin _ s _ hs ht.le hsB.le
+      intro k
+      by_cases h : k=j
+      · subst k
+        simpa only [coordinatePerturb,Function.update_self] using hf.le
+      · simpa only [coordinatePerturb,Function.update_of_ne h] using (hr k).le
+    exact hlocal.hasDerivAt_eq_zero
+      (slackLagrangian_resource_derivative C (1/10) r s n j (hδ.trans (hr j)))
+  have hslack (i : Fin M) : 0 ≤ n i ∧ n i*s i=0 := by
+    have hlocal : IsLocalMinOn (fun t => L r (coordinatePerturb s i t) n) (Set.Ici (0 : ℝ)) 0 := by
+      change ∀ᶠ t : ℝ in 𝓝[Set.Ici (0 : ℝ)] 0,
+        L r (coordinatePerturb s i 0) n ≤ L r (coordinatePerturb s i t) n
+      filter_upwards [(hB s BS hsB i).filter_mono nhdsWithin_le_nhds,self_mem_nhdsWithin] with t ht hpos
+      rw [coordinatePerturb_zero]
+      apply hmin r _ (fun j => (hr j).le) _ hrB.le ht.le
+      intro k
+      by_cases h : k=i
+      · subst k
+        simp only [coordinatePerturb,Function.update_self]
+        exact add_nonneg (hs i) hpos
+      · simpa only [coordinatePerturb,Function.update_of_ne h] using hs k
+    have hd := slackLagrangian_slack_derivative C (1/10) r s n i
+    have htan : (1 : ℝ) ∈ posTangentConeAt (Set.Ici (0 : ℝ)) 0 := by
+      apply mem_posTangentConeAt_of_segment_subset
+      rw [zero_add,segment_eq_Icc (by norm_num : (0 : ℝ) ≤ 1)]
+      exact fun t ht => ht.1
+    have hn : 0 ≤ n i := by
+      simpa [ContinuousLinearMap.toSpanSingleton_apply] using
+        hlocal.hasFDerivWithinAt_nonneg hd.hasFDerivAt.hasFDerivWithinAt htan
+    refine ⟨hn,?_⟩
+    by_cases hz : s i=0
+    · simp [hz]
+    have hp : 0 < s i := lt_of_le_of_ne (hs i) (Ne.symm hz)
+    have hnear : ∀ᶠ t : ℝ in 𝓝 0, 0 < s i+t := by
+      have hc : ContinuousAt (fun t : ℝ => s i+t) 0 := by fun_prop
+      exact hc.eventually (eventually_gt_nhds (by simpa using hp))
+    have hlocal' : IsLocalMin (fun t => L r (coordinatePerturb s i t) n) 0 := by
+      change ∀ᶠ t : ℝ in 𝓝 0,
+        L r (coordinatePerturb s i 0) n ≤ L r (coordinatePerturb s i t) n
+      filter_upwards [hB s BS hsB i,hnear] with t ht hpos
+      rw [coordinatePerturb_zero]
+      apply hmin r _ (fun j => (hr j).le) _ hrB.le ht.le
+      intro k
+      by_cases h : k=i
+      · subst k
+        simpa only [coordinatePerturb,Function.update_self] using hpos.le
+      · simpa only [coordinatePerturb,Function.update_of_ne h] using hs k
+    rw [hlocal'.hasDerivAt_eq_zero hd,zero_mul]
+  refine ⟨?_,?_⟩
+  · constructor
+    · intro j
+      have hp := hδ.trans (hr j)
+      refine ⟨hp,?_⟩
+      have he : 1+∑ i,n i*C i j = (r j)⁻¹ := by linarith only [hstation j]
+      rw [he,mul_inv_cancel₀ hp.ne']
+    · intro i
+      refine ⟨(hslack i).1,?_,?_⟩
+      · linarith only [hres i,hs i]
+      · have he : (∑ j,C i j*r j)-1/10 = -s i := by linarith only [hres i]
+        rw [he,mul_neg,(hslack i).2,neg_zero]
+  · funext i
+    unfold invasionSlack
+    linarith only [hres i]
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -3241,5 +3469,16 @@ theorem resource_floor_inactive {M : ℕ} (hM : 0 < M)
 #print axioms equilibrium_slack_saddle
 #print axioms equilibrium_resource_optimal
 #print axioms resource_floor_inactive
+
+#print axioms coordinatePerturb_zero
+#print axioms coordinatePerturb_continuous
+#print axioms coordinatePerturb_sum_mul
+#print axioms resourceCost_coordinate_derivative
+#print axioms resourceObjective_coordinate_derivative
+#print axioms slackLagrangian_multiplier_derivative
+#print axioms slackLagrangian_slack_derivative
+#print axioms slackLagrangian_resource_derivative
+#print axioms coordinateNormSq_continuous
+#print axioms interior_compact_slack_saddle_equilibrium
 
 end PC830Aux
