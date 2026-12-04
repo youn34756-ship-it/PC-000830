@@ -3685,12 +3685,13 @@ theorem populationResourceEnergy_closed_sublevel {Ω : Type*} [MeasurableSpace �
           (Lp.aestronglyMeasurable (u (ns n))).aemeasurable)
     _ ≤ t := liminf_le_of_frequently_le' (Eventually.of_forall (fun n => hu (ns n))).frequently
 
-/-- Convexity of the actual L2 energy sublevel, via pointwise Jensen
-and linearity of the nonnegative integral. -/
-theorem populationResourceEnergy_convex_sublevel {Ω : Type*} [MeasurableSpace Ω]
-    (μ : Measure Ω) (t : ℝ≥0∞) :
-    Convex ℝ {r : Lp ℝ 2 μ | populationResourceEnergy μ r ≤ t} := by
-  intro x hx y hy a b ha hb hab
+/-- Full Jensen inequality for the extended L2 resource energy. -/
+theorem populationResourceEnergy_jensen {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (x y : Lp ℝ 2 μ) (a b : ℝ)
+    (ha : 0 ≤ a) (hb : 0 ≤ b) (hab : a+b=1) :
+    populationResourceEnergy μ (a • x+b • y) ≤
+      ENNReal.ofReal a * populationResourceEnergy μ x +
+      ENNReal.ofReal b * populationResourceEnergy μ y := by
   have hpt : ∀ᵐ ω ∂μ,
       extendedResourceCost ((a • x+b • y : Lp ℝ 2 μ) ω) ≤
       ENNReal.ofReal a*extendedResourceCost (x ω) +
@@ -3704,7 +3705,6 @@ theorem populationResourceEnergy_convex_sublevel {Ω : Type*} [MeasurableSpace �
     extendedResourceCost_measurable.comp_aemeasurable (Lp.aestronglyMeasurable x).aemeasurable
   have hymeas : AEMeasurable (fun ω => extendedResourceCost (y ω)) μ :=
     extendedResourceCost_measurable.comp_aemeasurable (Lp.aestronglyMeasurable y).aemeasurable
-  change populationResourceEnergy μ (a • x+b • y) ≤ t
   calc
     _ ≤ ∫⁻ ω, ENNReal.ofReal a*extendedResourceCost (x ω) +
       ENNReal.ofReal b*extendedResourceCost (y ω) ∂μ := lintegral_mono_ae hpt
@@ -3715,7 +3715,18 @@ theorem populationResourceEnergy_convex_sublevel {Ω : Type*} [MeasurableSpace �
       rw [lintegral_add_left' hm]
       unfold populationResourceEnergy
       rw [lintegral_const_mul'' _ hxmeas,lintegral_const_mul'' _ hymeas]
-    _ ≤ ENNReal.ofReal a*t+ENNReal.ofReal b*t :=
+
+/-- Convex sublevels follow from the full integral Jensen inequality. -/
+theorem populationResourceEnergy_convex_sublevel {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (t : ℝ≥0∞) :
+    Convex ℝ {r : Lp ℝ 2 μ | populationResourceEnergy μ r ≤ t} := by
+  intro x hx y hy a b ha hb hab
+  change populationResourceEnergy μ (a • x+b • y) ≤ t
+  calc
+    _ ≤ ENNReal.ofReal a * populationResourceEnergy μ x +
+        ENNReal.ofReal b * populationResourceEnergy μ y :=
+      populationResourceEnergy_jensen μ x y a b ha hb hab
+    _ ≤ ENNReal.ofReal a*t + ENNReal.ofReal b*t :=
       add_le_add (mul_le_mul_left' hx _) (mul_le_mul_left' hy _)
     _ = t := by rw [← add_mul,← ENNReal.ofReal_add ha hb,hab,ENNReal.ofReal_one,one_mul]
 
@@ -3727,6 +3738,94 @@ theorem populationResourceEnergy_weak_lsc {Ω : Type*} [MeasurableSpace Ω]
       populationResourceEnergy μ ((toWeakSpace ℝ (Lp ℝ 2 μ)).symm r)) :=
   hilbert_weak_lsc_of_closed_convex_sublevels (populationResourceEnergy μ)
     (populationResourceEnergy_closed_sublevel μ) (populationResourceEnergy_convex_sublevel μ)
+
+
+/-- The actual almost-everywhere nonnegative cone in L2. -/
+def populationPositiveCone {Ω : Type*} [MeasurableSpace Ω] (μ : Measure Ω) :
+    Set (Lp ℝ 2 μ) :=
+  {r | ∀ᵐ ω ∂μ, 0 ≤ r ω}
+
+theorem populationPositiveCone_closed {Ω : Type*} [MeasurableSpace Ω] (μ : Measure Ω) :
+    IsClosed (populationPositiveCone μ) := by
+  apply IsSeqClosed.isClosed
+  intro u r hu hur
+  obtain ⟨ns,hns,hae⟩ := (tendstoInMeasure_of_tendsto_Lp hur).exists_seq_tendsto_ae
+  have hnon : ∀ᵐ ω ∂μ, ∀ n : ℕ, 0 ≤ u (ns n) ω :=
+    ae_all_iff.mpr (fun n => hu (ns n))
+  change ∀ᵐ ω ∂μ, 0 ≤ r ω
+  filter_upwards [hae,hnon] with ω hw hω
+  exact le_of_tendsto_of_tendsto' tendsto_const_nhds hw hω
+
+theorem populationPositiveCone_convex {Ω : Type*} [MeasurableSpace Ω] (μ : Measure Ω) :
+    Convex ℝ (populationPositiveCone μ) := by
+  intro x hx y hy a b ha hb hab
+  change ∀ᵐ ω ∂μ, 0 ≤ x ω at hx
+  change ∀ᵐ ω ∂μ, 0 ≤ y ω at hy
+  change ∀ᵐ ω ∂μ, 0 ≤ (a • x+b • y : Lp ℝ 2 μ) ω
+  filter_upwards [hx,hy,Lp.coeFn_add (a • x) (b • y),
+    Lp.coeFn_smul a x,Lp.coeFn_smul b y] with ω h1 h2 h3 h4 h5
+  rw [h3]
+  change 0 ≤ (a • x : Lp ℝ 2 μ) ω+(b • y : Lp ℝ 2 μ) ω
+  rw [h4,h5]
+  exact add_nonneg (mul_nonneg ha h1) (mul_nonneg hb h2)
+
+theorem populationPositiveCone_zero {Ω : Type*} [MeasurableSpace Ω] (μ : Measure Ω) :
+    (0 : Lp ℝ 2 μ) ∈ populationPositiveCone μ := by
+  change ∀ᵐ ω ∂μ, 0 ≤ (0 : Lp ℝ 2 μ) ω
+  filter_upwards [Lp.coeFn_zero (E := ℝ) (p := (2 : ℝ≥0∞)) (μ := μ)] with ω h
+  rw [h]
+  exact le_rfl
+
+/-- The norm-bounded positive cone cut by a linear halfspace. For
+resources use direction -h; for consumers use g. -/
+def populationDomain {Ω : Type*} [MeasurableSpace Ω] (μ : Measure Ω)
+    (w : Lp ℝ 2 μ) (K : ℝ) : Set (Lp ℝ 2 μ) :=
+  {r | r ∈ populationPositiveCone μ ∧ ‖r‖ ≤ K ∧ 0 ≤ ⟪w,r⟫_ℝ}
+
+theorem populationDomain_closed {Ω : Type*} [MeasurableSpace Ω] (μ : Measure Ω)
+    (w : Lp ℝ 2 μ) (K : ℝ) :
+    IsClosed (populationDomain μ w K) := by
+  have hn : IsClosed {r : Lp ℝ 2 μ | ‖r‖ ≤ K} :=
+    isClosed_le continuous_norm continuous_const
+  have hi : IsClosed {r : Lp ℝ 2 μ | 0 ≤ ⟪w,r⟫_ℝ} :=
+    isClosed_le continuous_const (by fun_prop)
+  exact (populationPositiveCone_closed μ).inter (hn.inter hi)
+
+theorem populationDomain_bounded {Ω : Type*} [MeasurableSpace Ω] (μ : Measure Ω)
+    (w : Lp ℝ 2 μ) (K : ℝ) :
+    IsBounded (populationDomain μ w K) := by
+  apply Metric.isBounded_closedBall.subset (c := (0 : Lp ℝ 2 μ)) (r := K)
+  intro x hx
+  change dist x 0 ≤ K
+  simpa only [dist_zero_right] using hx.2.1
+
+theorem populationDomain_convex {Ω : Type*} [MeasurableSpace Ω] (μ : Measure Ω)
+    (w : Lp ℝ 2 μ) (K : ℝ) :
+    Convex ℝ (populationDomain μ w K) := by
+  intro x hx y hy a b ha hb hab
+  change (a • x+b • y : Lp ℝ 2 μ) ∈ populationPositiveCone μ ∧
+    ‖a • x+b • y‖ ≤ K ∧ 0 ≤ ⟪w,a • x+b • y⟫_ℝ
+  refine ⟨populationPositiveCone_convex μ hx.1 hy.1 ha hb hab,?_,?_⟩
+  · calc
+      ‖a • x+b • y‖ ≤ ‖a • x‖+‖b • y‖ := norm_add_le _ _
+      _ = a*‖x‖+b*‖y‖ := by rw [norm_smul,norm_smul,Real.norm_of_nonneg ha,Real.norm_of_nonneg hb]
+      _ ≤ a*K+b*K := add_le_add (mul_le_mul_of_nonneg_left hx.2.1 ha)
+        (mul_le_mul_of_nonneg_left hy.2.1 hb)
+      _ = K := by rw [← add_mul,hab,one_mul]
+  · rw [inner_add_right,real_inner_smul_right,real_inner_smul_right]
+    exact add_nonneg (mul_nonneg ha hx.2.2) (mul_nonneg hb hy.2.2)
+
+theorem populationDomain_zero {Ω : Type*} [MeasurableSpace Ω] (μ : Measure Ω)
+    (w : Lp ℝ 2 μ) (K : ℝ) (hK : 0 ≤ K) :
+    (0 : Lp ℝ 2 μ) ∈ populationDomain μ w K := by
+  exact ⟨populationPositiveCone_zero μ,by simpa using hK,by simp⟩
+
+theorem populationDomain_weakCompact {Ω : Type*} [MeasurableSpace Ω] (μ : Measure Ω)
+    (w : Lp ℝ 2 μ) (K : ℝ) :
+    IsCompact (toWeakSpace ℝ (Lp ℝ 2 μ) '' populationDomain μ w K) :=
+  hilbert_weakCompact_of_closed_bounded_convex (Lp ℝ 2 μ) (populationDomain μ w K)
+    (populationDomain_closed μ w K) (populationDomain_bounded μ w K)
+    (populationDomain_convex μ w K)
 
 #print axioms total_balance
 #print axioms total_abundance_bound
@@ -3883,5 +3982,15 @@ theorem populationResourceEnergy_weak_lsc {Ω : Type*} [MeasurableSpace Ω]
 #print axioms populationResourceEnergy_closed_sublevel
 #print axioms populationResourceEnergy_convex_sublevel
 #print axioms populationResourceEnergy_weak_lsc
+
+#print axioms populationResourceEnergy_jensen
+#print axioms populationPositiveCone_closed
+#print axioms populationPositiveCone_convex
+#print axioms populationPositiveCone_zero
+#print axioms populationDomain_closed
+#print axioms populationDomain_bounded
+#print axioms populationDomain_convex
+#print axioms populationDomain_zero
+#print axioms populationDomain_weakCompact
 
 end PC830Aux
