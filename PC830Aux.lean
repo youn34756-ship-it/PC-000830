@@ -1363,6 +1363,177 @@ theorem gordonGradient_bound {I J : Type*} [Fintype I] [Fintype J]
     _ = ‖φ' (X a)‖ := one_mul _
     _ ≤ D := hD _
 
+
+/-- The explicit Hessian of the smoothed finite min-max event score.
+The three cases distinguish equal coordinates, distinct columns in the
+same row, and distinct rows. -/
+noncomputable def gordonHessian {I J : Type*} [Fintype I] [Fintype J]
+    [DecidableEq I] [DecidableEq J] (φ φ' φ'' : ℝ → ℝ)
+    (a b : I × J) (X : (I × J) → ℝ) : ℝ :=
+  if b.1 = a.1 then
+    if b.2 = a.2 then
+      (∏ i ∈ Finset.univ.erase a.1, gordonRowScore φ (fun j => X (i, j))) *
+      (∏ j ∈ Finset.univ.erase a.2, (1 - φ (X (a.1, j)))) * φ'' (X a)
+    else
+      -((∏ i ∈ Finset.univ.erase a.1, gordonRowScore φ (fun j => X (i, j))) *
+      (∏ j ∈ (Finset.univ.erase a.2).erase b.2, (1 - φ (X (a.1, j)))) *
+      φ' (X a) * φ' (X b))
+  else
+    (∏ i ∈ (Finset.univ.erase a.1).erase b.1, gordonRowScore φ (fun j => X (i, j))) *
+    (∏ j ∈ Finset.univ.erase a.2, (1 - φ (X (a.1, j)))) *
+    (∏ j ∈ Finset.univ.erase b.2, (1 - φ (X (b.1, j)))) *
+    φ' (X a) * φ' (X b)
+
+theorem gordonHessian_continuous {I J : Type*} [Fintype I] [Fintype J]
+    [DecidableEq I] [DecidableEq J] (φ φ' φ'' : ℝ → ℝ)
+    (hφ : Continuous φ) (hφ' : Continuous φ') (hφ'' : Continuous φ'')
+    (a b : I × J) : Continuous (gordonHessian φ φ' φ'' a b) := by
+  unfold gordonHessian
+  split
+  · split <;> unfold gordonRowScore <;> fun_prop
+  · unfold gordonRowScore
+    fun_prop
+
+theorem gordonHessian_cross_nonneg {I J : Type*} [Fintype I] [Fintype J]
+    [DecidableEq I] [DecidableEq J] (φ φ' φ'' : ℝ → ℝ)
+    (hφ : ∀ x, 0 ≤ φ x ∧ φ x ≤ 1) (hφ' : ∀ x, 0 ≤ φ' x)
+    (a b : I × J) (X : (I × J) → ℝ) (hab : a.1 ≠ b.1) :
+    0 ≤ gordonHessian φ φ' φ'' a b X := by
+  simp only [gordonHessian, Ne.symm hab, if_false]
+  exact mul_nonneg (mul_nonneg (mul_nonneg (mul_nonneg
+    (Finset.prod_nonneg (fun i _ => gordonRowScore_nonneg φ hφ _))
+    (Finset.prod_nonneg (fun j _ => sub_nonneg.mpr (hφ _).2)))
+    (Finset.prod_nonneg (fun j _ => sub_nonneg.mpr (hφ _).2)))
+    (hφ' _)) (hφ' _)
+
+private theorem gordonRowScore_le_one {J : Type*} [Fintype J]
+    (φ : ℝ → ℝ) (hφ : ∀ x, 0 ≤ φ x ∧ φ x ≤ 1) (x : J → ℝ) :
+    gordonRowScore φ x ≤ 1 := by
+  unfold gordonRowScore
+  have h : 0 ≤ ∏ j, (1 - φ (x j)) :=
+    Finset.prod_nonneg (fun j _ => sub_nonneg.mpr (hφ _).2)
+  linarith
+
+theorem gordonEventScore_bound {I J : Type*} [Fintype I] [Fintype J]
+    (φ : ℝ → ℝ) (hφ : ∀ x, 0 ≤ φ x ∧ φ x ≤ 1) (X : I → J → ℝ) :
+    ‖gordonEventScore φ X‖ ≤ 1 := by
+  rw [Real.norm_of_nonneg (gordonEventScore_nonneg φ hφ X)]
+  unfold gordonEventScore
+  exact Finset.prod_le_one₀ (fun i _ => gordonRowScore_nonneg φ hφ _)
+    (fun i _ => gordonRowScore_le_one φ hφ _)
+
+theorem gordonHessian_bound {I J : Type*} [Fintype I] [Fintype J]
+    [DecidableEq I] [DecidableEq J] (φ φ' φ'' : ℝ → ℝ)
+    (hφ : ∀ x, 0 ≤ φ x ∧ φ x ≤ 1)
+    (D E : ℝ) (hD0 : 0 ≤ D) (hE0 : 0 ≤ E)
+    (hD : ∀ x, ‖φ' x‖ ≤ D) (hE : ∀ x, ‖φ'' x‖ ≤ E)
+    (a b : I × J) (X : (I × J) → ℝ) :
+    ‖gordonHessian φ φ' φ'' a b X‖ ≤ max E (D * D) := by
+  have hP (s : Finset I) :
+      ‖∏ i ∈ s, gordonRowScore φ (fun j => X (i, j))‖ ≤ 1 := by
+    rw [Real.norm_of_nonneg
+      (Finset.prod_nonneg (fun i _ => gordonRowScore_nonneg φ hφ _))]
+    exact Finset.prod_le_one₀ (fun i _ => gordonRowScore_nonneg φ hφ _)
+      (fun i _ => gordonRowScore_le_one φ hφ _)
+  have hQ (i : I) (s : Finset J) : ‖∏ j ∈ s, (1 - φ (X (i, j)))‖ ≤ 1 := by
+    rw [Real.norm_of_nonneg (Finset.prod_nonneg (fun j _ => sub_nonneg.mpr (hφ _).2))]
+    exact Finset.prod_le_one₀ (fun j _ => sub_nonneg.mpr (hφ _).2)
+      (fun j _ => by linarith [(hφ (X (i, j))).1])
+  unfold gordonHessian
+  split
+  · split
+    · simp only [norm_mul]
+      calc
+        _ ≤ 1 * 1 * E := by gcongr <;> first | apply hP | apply hQ | apply hE
+        _ = E := by ring
+        _ ≤ _ := le_max_left _ _
+    · simp only [norm_neg, norm_mul]
+      calc
+        _ ≤ 1 * 1 * D * D := by gcongr <;> first | apply hP | apply hQ | apply hD
+        _ = D * D := by ring
+        _ ≤ _ := le_max_right _ _
+  · simp only [norm_mul]
+    calc
+      _ ≤ 1 * 1 * 1 * D * D := by gcongr <;> first | apply hP | apply hQ | apply hD
+      _ = D * D := by ring
+      _ ≤ _ := le_max_right _ _
+
+/-- Directional chain rule of the explicit gradient. -/
+theorem gordonGradient_chain {I J : Type*} [Fintype I] [Fintype J]
+    [DecidableEq I] [DecidableEq J] (φ φ' φ'' : ℝ → ℝ)
+    (hφ : ∀ x, HasDerivAt φ (φ' x) x)
+    (hφ' : ∀ x, HasDerivAt φ' (φ'' x) x)
+    (a : I × J) (X : ℝ → (I × J) → ℝ) (u : ℝ) (v : (I × J) → ℝ)
+    (hX : ∀ b, HasDerivAt (fun t => X t b) (v b) u) :
+    HasDerivAt (fun t => gordonGradient φ φ' a (X t))
+      (∑ b, gordonHessian φ φ' φ'' a b (X u) * v b) u := by
+  rcases a with ⟨i, j⟩
+  let P : ℝ → ℝ := fun t => ∏ k ∈ Finset.univ.erase i,
+    gordonRowScore φ (fun l => X t (k, l))
+  let Q : ℝ → ℝ := fun t => ∏ l ∈ Finset.univ.erase j, (1 - φ (X t (i, l)))
+  let Pd : ℝ := ∑ k ∈ Finset.univ.erase i,
+    (∏ a ∈ (Finset.univ.erase i).erase k, gordonRowScore φ (fun l => X u (a, l))) *
+    ∑ l, (∏ b ∈ Finset.univ.erase l, (1 - φ (X u (k, b)))) *
+      (φ' (X u (k, l)) * v (k, l))
+  let Qd : ℝ := ∑ l ∈ Finset.univ.erase j,
+    (∏ b ∈ (Finset.univ.erase j).erase l, (1 - φ (X u (i, b)))) *
+      (-(φ' (X u (i, l)) * v (i, l)))
+  have hp : HasDerivAt P Pd u := by
+    unfold P Pd
+    simpa only [smul_eq_mul] using
+      (HasDerivAt.fun_finsetProd (u := Finset.univ.erase i)
+        (fun k _ => gordonRowScore_chain φ φ' hφ (fun t l => X t (k,l))
+          u (fun l => v (k,l)) (fun l => hX (k,l))))
+  have hq : HasDerivAt Q Qd u := by
+    unfold Q Qd
+    simpa only [smul_eq_mul] using
+      (HasDerivAt.fun_finsetProd (u := Finset.univ.erase j)
+        (fun l _ => ((hφ (X u (i,l))).comp u (hX (i,l))).const_sub 1))
+  have hlast := (hφ' (X u (i,j))).comp u (hX (i,j))
+  have hd := (hp.mul hq).mul hlast
+  change HasDerivAt (fun t => P t * Q t * φ' (X t (i,j))) _ u
+  convert hd using 1
+  rw [Fintype.sum_prod_type]
+  have hcross (k : I) (hk : k ∈ Finset.univ.erase i) :
+      (∑ l : J, gordonHessian φ φ' φ'' (i,j) (k,l) (X u) * v (k,l)) =
+      ((∏ a ∈ (Finset.univ.erase i).erase k, gordonRowScore φ (fun l => X u (a,l))) *
+      ∑ l, (∏ b ∈ Finset.univ.erase l, (1 - φ (X u (k,b)))) *
+        (φ' (X u (k,l)) * v (k,l))) * Q u * φ' (X u (i,j)) := by
+    have hki := Finset.ne_of_mem_erase hk
+    simp only [gordonHessian, Prod.fst, Prod.snd, hki, if_false, Q,
+      Finset.mul_sum, Finset.sum_mul]
+    apply Finset.sum_congr rfl
+    intro l _
+    ring
+  have hsame :
+      (∑ l : J, gordonHessian φ φ' φ'' (i,j) (i,l) (X u) * v (i,l)) =
+        P u * Qd * φ' (X u (i,j)) +
+          P u * Q u * (φ'' (X u (i,j)) * v (i,j)) := by
+    rw [← Finset.sum_erase_add Finset.univ _ (Finset.mem_univ j)]
+    have hdiff (l : J) (hl : l ∈ Finset.univ.erase j) :
+        gordonHessian φ φ' φ'' (i,j) (i,l) (X u) * v (i,l) =
+          P u * ((∏ b ∈ (Finset.univ.erase j).erase l, (1 - φ (X u (i,b)))) *
+            (-(φ' (X u (i,l)) * v (i,l)))) * φ' (X u (i,j)) := by
+      simp only [gordonHessian, Prod.fst, Prod.snd, if_true,
+        Finset.ne_of_mem_erase hl, if_false, P]
+      ring
+    rw [show (∑ l ∈ Finset.univ.erase j,
+        gordonHessian φ φ' φ'' (i,j) (i,l) (X u) * v (i,l)) =
+        P u * Qd * φ' (X u (i,j)) by
+      unfold Qd
+      simp only [Finset.mul_sum, Finset.sum_mul]
+      exact Finset.sum_congr rfl hdiff]
+    simp only [gordonHessian, Prod.fst, Prod.snd, if_true, P, Q]
+    ring
+  rw [← Finset.sum_erase_add Finset.univ _ (Finset.mem_univ i), hsame]
+  rw [show (∑ k ∈ Finset.univ.erase i, ∑ l : J,
+      gordonHessian φ φ' φ'' (i,j) (k,l) (X u) * v (k,l)) =
+      Pd * Q u * φ' (X u (i,j)) by
+    unfold Pd
+    simp only [Finset.sum_mul]
+    exact Finset.sum_congr rfl hcross]
+  ring
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -1419,5 +1590,11 @@ theorem gordonGradient_bound {I J : Type*} [Fintype I] [Fintype J]
 #print axioms gordonEventScore_chain
 #print axioms gordonGradient_continuous
 #print axioms gordonGradient_bound
+
+#print axioms gordonHessian_continuous
+#print axioms gordonHessian_cross_nonneg
+#print axioms gordonEventScore_bound
+#print axioms gordonHessian_bound
+#print axioms gordonGradient_chain
 
 end PC830Aux
