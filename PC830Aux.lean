@@ -833,6 +833,55 @@ theorem gordonEventScore_cross_row_derivative {I J : Type*}
   rw [heq]
   exact hd
 
+
+/-- Product law of independent standard Gaussian coordinates. -/
+noncomputable def standardGaussianPi (d : ℕ) : Measure (Fin d → ℝ) :=
+  Measure.pi (fun _ : Fin d => gaussianReal 0 1)
+
+/-- Coordinatewise Gaussian integration by parts on the finite product
+space, with bounded C1 coordinate sections. The two product integrability
+hypotheses are ordinary analytic conditions, not new axioms.
+This reduces multivariate Gaussian interpolation to the scalar identity
+and Fubini's theorem. -/
+theorem standardGaussianPi_integration_by_parts
+    (d : ℕ) (i : Fin (d + 1))
+    (f df : (Fin (d + 1) → ℝ) → ℝ)
+    (hderiv : ∀ (y : Fin d → ℝ) (t : ℝ),
+      HasDerivAt (fun s : ℝ => f (i.insertNth s y)) (df (i.insertNth t y)) t)
+    (hcont : ∀ y : Fin d → ℝ, Continuous (fun t : ℝ => df (i.insertNth t y)))
+    (B D : ℝ) (hB : ∀ x, ‖f x‖ ≤ B) (hD : ∀ x, ‖df x‖ ≤ D)
+    (hdf : Integrable df (standardGaussianPi (d + 1)))
+    (hxf : Integrable (fun x => x i * f x) (standardGaussianPi (d + 1))) :
+    (∫ x, df x ∂standardGaussianPi (d + 1)) =
+      ∫ x, x i * f x ∂standardGaussianPi (d + 1) := by
+  let γ : Measure ℝ := gaussianReal 0 1
+  let ν : Measure (Fin d → ℝ) := standardGaussianPi d
+  let e := MeasurableEquiv.piFinSuccAbove (fun _ : Fin (d + 1) => ℝ) i
+  have hm : MeasurePreserving e.symm (γ.prod ν) (standardGaussianPi (d + 1)) :=
+    (measurePreserving_piFinSuccAbove (fun _ : Fin (d + 1) => γ) i).symm
+  have hdf' : Integrable (fun z : ℝ × (Fin d → ℝ) => df (e.symm z)) (γ.prod ν) :=
+    (hm.integrable_comp_emb e.symm.measurableEmbedding).mpr hdf
+  have hxf' : Integrable (fun z : ℝ × (Fin d → ℝ) => (e.symm z) i * f (e.symm z))
+      (γ.prod ν) :=
+    (hm.integrable_comp_emb e.symm.measurableEmbedding).mpr hxf
+  have he (t : ℝ) (y : Fin d → ℝ) : e.symm (t, y) = i.insertNth t y := rfl
+  calc
+    (∫ x, df x ∂standardGaussianPi (d + 1)) =
+        ∫ z, df (e.symm z) ∂γ.prod ν := by
+          rw [hm.integral_comp']
+    _ = ∫ y, ∫ t, df (e.symm (t, y)) ∂γ ∂ν := integral_prod_symm _ hdf'
+    _ = ∫ y, ∫ t, (e.symm (t, y)) i * f (e.symm (t, y)) ∂γ ∂ν := by
+      apply integral_congr_ae
+      filter_upwards [] with y
+      simp only [he, Fin.insertNth_apply_same]
+      exact standardGaussian_integration_by_parts
+        (fun t => f (i.insertNth t y)) (fun t => df (i.insertNth t y))
+        (hderiv y) (hcont y) B D (fun t => hB _) (fun t => hD _)
+    _ = ∫ z, (e.symm z) i * f (e.symm z) ∂γ.prod ν :=
+      (integral_prod_symm _ hxf').symm
+    _ = ∫ x, x i * f x ∂standardGaussianPi (d + 1) := by
+      rw [hm.integral_comp']
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -869,5 +918,7 @@ theorem gordonEventScore_cross_row_derivative {I J : Type*}
 
 #print axioms gordonEventScore_update_two
 #print axioms gordonEventScore_cross_row_derivative
+
+#print axioms standardGaussianPi_integration_by_parts
 
 end PC830Aux
