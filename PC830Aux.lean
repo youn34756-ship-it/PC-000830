@@ -11756,6 +11756,236 @@ theorem packing_close_of_two_cutoffs {M : ℕ} (hM : 0 < M)
   obtain ⟨hlo,hhi⟩ := normalized_support_sandwich hM n s δ hδ hcomp
   exact abs_lt.mpr ⟨by linarith only [hlo,hn],by linarith only [hhi,hs]⟩
 
+
+/-- The Euclidean norm is sqrt(M) times the normalized empirical norm. -/
+theorem euclidean_norm_eq_empirical {M : ℕ} (hM : 0 < M)
+    (x : Fin M → ℝ) :
+    ‖(WithLp.toLp 2 x : EuclideanSpace ℝ (Fin M))‖ =
+      Real.sqrt M * empiricalNorm x := by
+  have hMr : (0:ℝ) < M := by exact_mod_cast hM
+  have h0 : 0 ≤ coordinateNormSq x := Finset.sum_nonneg (fun i _ => sq_nonneg (x i))
+  have hnorm : ‖(WithLp.toLp 2 x : EuclideanSpace ℝ (Fin M))‖ =
+      Real.sqrt (coordinateNormSq x) := by
+    rw [PiLp.norm_eq_of_L2]
+    simp only [coordinateNormSq, PiLp.toLp_apply, Real.norm_eq_abs, sq_abs]
+  have hemp : empiricalNorm x = Real.sqrt (coordinateNormSq x/(M:ℝ)) := by
+    simp only [empiricalNorm,empiricalInner,coordinateNormSq,pow_two]
+  rw [hnorm,hemp,← Real.sqrt_mul hMr.le]
+  congr 1
+  field_simp [hMr.ne']
+
+/-- The exact normalized finite matrix perturbation. -/
+noncomputable def normalizedMatrixNoise {M : ℕ} (σ : ℝ)
+    (Z : Fin M × Fin M → ℝ) (r n : Fin M → ℝ) : ℝ :=
+  (σ/Real.sqrt M/(M:ℝ))*(∑ i,∑ j,n i*Z (i,j)*r j)
+
+/-- The corresponding two-field Gordon auxiliary perturbation. -/
+noncomputable def normalizedFieldNoise {M : ℕ} (σ : ℝ)
+    (z : Fin M ⊕ Fin M → ℝ) (r n : Fin M → ℝ) : ℝ :=
+  σ*empiricalNorm r*empiricalInner (fun i => z (.inl i)) n+
+  σ*empiricalNorm n*empiricalInner (fun i => z (.inr i)) r
+
+/-- Gordon's lower-tail comparison with precisely the normalization of
+the PC-830 preference matrix. It applies to arbitrary compact domains,
+including the deterministic restricted outer domains. -/
+theorem normalizedGordon_forward {X Y : Type*} {M : ℕ}
+    [MetricSpace X] [MetricSpace Y] [CompactSpace X] [CompactSpace Y]
+    [Nonempty X] [Nonempty Y] (hM : 0 < M) (σ : ℝ) (hσ : 0 ≤ σ)
+    (r : X → Fin M → ℝ) (n : Y → Fin M → ℝ)
+    (hr : Continuous r) (hn : Continuous n)
+    (S : X → Y → ℝ) (hS : Continuous (fun xy : X × Y => S xy.1 xy.2))
+    (c : ℝ) :
+    gaussianProduct (Fin M × Fin M)
+      {Z | compactMinmaxValue (fun x y => normalizedMatrixNoise σ Z (r x) (n y)+S x y) < c} ≤
+    2 * gaussianProduct (Fin M ⊕ Fin M)
+      {z | compactMinmaxValue (fun x y => normalizedFieldNoise σ z (r x) (n y)+S x y) ≤ c} := by
+  have hMr : (0:ℝ) < M := by exact_mod_cast hM
+  have hsq : 0 < Real.sqrt (M:ℝ) := Real.sqrt_pos.2 hMr
+  let a := σ/Real.sqrt M/(M:ℝ)
+  have ha : 0 ≤ a := by unfold a; positivity
+  let R : X → EuclideanSpace ℝ (Fin M) := fun x => a • WithLp.toLp 2 (r x)
+  let N : Y → EuclideanSpace ℝ (Fin M) := fun y => WithLp.toLp 2 (n y)
+  have hR : Continuous R := continuous_const.smul ((PiLp.continuous_toLp 2 _).comp hr)
+  have hN : Continuous N := (PiLp.continuous_toLp 2 _).comp hn
+  have hRc (x : X) (j : Fin M) : R x j=a*r x j := rfl
+  have hNc (y : Y) (i : Fin M) : N y i=n y i := rfl
+  have hRn (x : X) : ‖R x‖=a*(Real.sqrt M*empiricalNorm (r x)) := by
+    unfold R
+    rw [norm_smul,Real.norm_of_nonneg ha,euclidean_norm_eq_empirical hM]
+  have hNn (y : Y) : ‖N y‖=Real.sqrt M*empiricalNorm (n y) :=
+    euclidean_norm_eq_empirical hM (n y)
+  have hP (Z : Fin M × Fin M → ℝ) (x : X) (y : Y) :
+      (∑ i,∑ j,N y i*Z (i,j)*R x j)+S x y =
+      normalizedMatrixNoise σ Z (r x) (n y)+S x y := by
+    unfold normalizedMatrixNoise
+    simp only [hRc,hNc]
+    change (∑ i,∑ j,n y i*Z (i,j)*(a*r x j))+S x y =
+      a*(∑ i,∑ j,n y i*Z (i,j)*r x j)+S x y
+    rw [Finset.mul_sum]
+    congr 1
+    apply Finset.sum_congr rfl
+    intro i _
+    rw [Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro j _
+    ring
+  have hQ (z : Fin M ⊕ Fin M → ℝ) (x : X) (y : Y) :
+      ‖R x‖*(∑ i,z (.inl i)*N y i)+‖N y‖*(∑ j,z (.inr j)*R x j)+S x y =
+      normalizedFieldNoise σ z (r x) (n y)+S x y := by
+    rw [hRn,hNn]
+    simp only [hRc,hNc]
+    have hsum : (∑ j,z (.inr j)*(a*r x j))=a*(∑ j,z (.inr j)*r x j) := by
+      rw [Finset.mul_sum]
+      apply Finset.sum_congr rfl
+      intro j _
+      ring
+    rw [hsum]
+    unfold normalizedFieldNoise empiricalInner a
+    field_simp [hMr.ne',hsq.ne']
+    <;> ring
+  have h := gordonMatrixLowerTailComparison R N hR hN S hS c
+  simpa only [hP,hQ] using h
+
+/-- Independent standard normal coordinates are invariant under
+simultaneous negation. -/
+theorem gaussianProduct_neg_law (K : Type*) [Fintype K] :
+    MeasurePreserving (fun z : K → ℝ => fun i => -z i)
+      (gaussianProduct K) (gaussianProduct K) := by
+  unfold gaussianProduct
+  apply measurePreserving_pi (fun _ : K => gaussianReal 0 1)
+    (fun _ : K => gaussianReal 0 1)
+  intro i
+  refine ⟨by fun_prop,?_⟩
+  simpa only [neg_zero] using (gaussianReal_map_neg (μ := 0) (v := 1))
+
+/-- The law of an independent standard Gaussian array is preserved
+under coordinate permutation and negation, for arbitrary events.
+This is an actual measurable equivalence, so no measurability of the
+event needs to be assumed in this equality. -/
+theorem gaussianProduct_neg_reindex_event {K L : Type*}
+    [Fintype K] [Fintype L] (e : K ≃ L) (A : Set (K → ℝ)) :
+    gaussianProduct L {z | (fun i => -z (e i)) ∈ A} = gaussianProduct K A := by
+  let E : (L → ℝ) ≃ᵐ (K → ℝ) :=
+    { toFun := fun z i => -z (e i)
+      invFun := fun z i => -z (e.symm i)
+      left_inv := by intro z; funext i; simp
+      right_inv := by intro z; funext i; simp
+      measurable_toFun := by fun_prop
+      measurable_invFun := by fun_prop }
+  have hp : MeasurePreserving
+      (MeasurableEquiv.piCongrLeft (fun _ : K => ℝ) e.symm)
+      (gaussianProduct L) (gaussianProduct K) :=
+    measurePreserving_piCongrLeft (fun _ : K => gaussianReal 0 1) e.symm
+  have h := (gaussianProduct_neg_law K).comp hp
+  have hE : (E : (L → ℝ) → (K → ℝ)) =
+      (fun z : K → ℝ => fun i => -z i) ∘
+        (MeasurableEquiv.piCongrLeft (fun _ : K => ℝ) e.symm) := by
+    funext z i
+    simp [E,Function.comp_def]
+  have hm : MeasurePreserving E (gaussianProduct L) (gaussianProduct K) := by
+    rw [hE]
+    exact h
+  calc
+    _ = gaussianProduct L (E ⁻¹' A) := rfl
+    _ = (gaussianProduct L).map E A := (E.map_apply _ _).symm
+    _ = gaussianProduct K A := by rw [hm.map_eq]
+
+/-- The reversed comparison is obtained by transposing and negating
+the Gaussian matrix, and exchanging and negating the two Gaussian
+fields. The exact joint laws are invariant under these operations. -/
+theorem normalizedGordon_reverse {X Y : Type*} {M : ℕ}
+    [MetricSpace X] [MetricSpace Y] [CompactSpace X] [CompactSpace Y]
+    [Nonempty X] [Nonempty Y] (hM : 0 < M) (σ : ℝ) (hσ : 0 ≤ σ)
+    (r : X → Fin M → ℝ) (n : Y → Fin M → ℝ)
+    (hr : Continuous r) (hn : Continuous n)
+    (S : X → Y → ℝ) (hS : Continuous (fun xy : X × Y => S xy.1 xy.2))
+    (c : ℝ) :
+    gaussianProduct (Fin M × Fin M)
+      {Z | compactMinmaxValue (fun y x => -(normalizedMatrixNoise σ Z (r x) (n y)+S x y)) < c} ≤
+    2 * gaussianProduct (Fin M ⊕ Fin M)
+      {z | compactMinmaxValue (fun y x => -(normalizedFieldNoise σ z (r x) (n y)+S x y)) ≤ c} := by
+  let P : Set (Fin M × Fin M → ℝ) := {Z |
+    compactMinmaxValue (fun y x => normalizedMatrixNoise σ Z (n y) (r x)-S x y) < c}
+  let Q : Set (Fin M ⊕ Fin M → ℝ) := {z |
+    compactMinmaxValue (fun y x => normalizedFieldNoise σ z (n y) (r x)-S x y) ≤ c}
+  have hc : Continuous (fun yx : Y × X => -S yx.2 yx.1) :=
+    (hS.comp (continuous_snd.prodMk continuous_fst)).neg
+  have h := normalizedGordon_forward hM σ hσ n r hn hr (fun y x => -S x y) hc c
+  have h' : gaussianProduct (Fin M × Fin M) P ≤ 2*gaussianProduct (Fin M ⊕ Fin M) Q := by
+    simpa only [P,Q,sub_eq_add_neg] using h
+  have hP := gaussianProduct_neg_reindex_event
+    (Equiv.prodComm (Fin M) (Fin M)) P
+  have hQ := gaussianProduct_neg_reindex_event
+    (Equiv.sumComm (Fin M) (Fin M)) Q
+  rw [← hP,← hQ] at h'
+  have hPe (Z : Fin M × Fin M → ℝ) (x : X) (y : Y) :
+      normalizedMatrixNoise σ (fun i => -Z (Equiv.prodComm _ _ i)) (n y) (r x)-S x y =
+      -(normalizedMatrixNoise σ Z (r x) (n y)+S x y) := by
+    unfold normalizedMatrixNoise
+    have he : (∑ i,∑ j,r x i * (-Z (j,i)) * n y j)=
+        -(∑ i,∑ j,n y i*Z (i,j)*r x j) := by
+      rw [Finset.sum_comm,← Finset.sum_neg_distrib]
+      apply Finset.sum_congr rfl
+      intro i _
+      rw [← Finset.sum_neg_distrib]
+      apply Finset.sum_congr rfl
+      intro j _
+      ring
+    change (σ/Real.sqrt M/(M:ℝ))*(∑ i,∑ j,r x i*(-Z (j,i))*n y j)-S x y = _
+    rw [he]
+    ring
+  have hQe (z : Fin M ⊕ Fin M → ℝ) (x : X) (y : Y) :
+      normalizedFieldNoise σ (fun i => -z (Equiv.sumComm _ _ i)) (n y) (r x)-S x y =
+      -(normalizedFieldNoise σ z (r x) (n y)+S x y) := by
+    unfold normalizedFieldNoise empiricalInner
+    change σ*empiricalNorm (n y)*((∑ i,(-z (.inr i))*r x i)/(M:ℝ))+
+      σ*empiricalNorm (r x)*((∑ i,(-z (.inl i))*n y i)/(M:ℝ))-S x y = _
+    simp only [neg_mul,Finset.sum_neg_distrib,neg_div]
+    ring
+  simpa only [P,Q,Set.mem_setOf_eq,hPe,hQe] using h'
+
+/-- The deterministic mean preference is exactly the identity plus the
+normalized all-ones matrix, giving the required empirical shift. -/
+theorem finitePrimaryPayoff_mean_eq {M : ℕ}
+    (r s n : Fin M → ℝ) (m : ℝ) :
+    finitePrimaryPayoff (finiteMeanPreference M) r s n m =
+      flooredResourceEnergy r+empiricalInner n r+
+        (empiricalMean r-m)*empiricalMean n+empiricalInner n s := by
+  classical
+  have hrow (i : Fin M) : (∑ j,finiteMeanPreference M i j*r j)=
+      r i+empiricalMean r := by
+    unfold finiteMeanPreference empiricalMean
+    simp only [add_mul,Finset.sum_add_distrib,Finset.sum_ite_eq',Finset.mem_univ,if_true,
+      ite_mul,one_mul,zero_mul]
+    rw [← Finset.mul_sum]
+    ring
+  have he : (∑ i,n i*(r i+empiricalMean r+s i-m))=
+      (∑ i,n i*r i)+(empiricalMean r-m)*(∑ i,n i)+(∑ i,n i*s i) := by
+    simp only [Finset.mul_sum,← Finset.sum_add_distrib]
+    apply Finset.sum_congr rfl
+    intro i _
+    ring
+  unfold finitePrimaryPayoff
+  simp only [hrow]
+  rw [he]
+  unfold empiricalInner empiricalMean
+  ring
+
+theorem finitePrimaryPayoff_noise_eq {M : ℕ} (σ : ℝ)
+    (Z : Fin M × Fin M → ℝ) (r s n : Fin M → ℝ) (m : ℝ) :
+    finitePrimaryPayoff (finitePreference σ Z) r s n m =
+      normalizedMatrixNoise σ Z r n+finitePrimaryPayoff (finiteMeanPreference M) r s n m := by
+  exact finitePrimaryPayoff_affine (finiteMeanPreference M) (σ/Real.sqrt M) Z r s n m
+
+theorem empiricalAuxiliaryPayoff_noise_eq {M : ℕ} (KR σ : ℝ)
+    (z : Fin M ⊕ Fin M → ℝ) (r s n : Fin M → ℝ) (m : ℝ)
+    (hr : r ∈ empiricalResourceSet M KR) :
+    empiricalAuxiliaryPayoff r s n (fun i => z (.inl i)) (fun i => z (.inr i)) m σ =
+      normalizedFieldNoise σ z r n+finitePrimaryPayoff (finiteMeanPreference M) r s n m := by
+  rw [finitePrimaryPayoff_mean_eq,flooredResourceEnergy_eq KR r hr]
+  unfold normalizedFieldNoise empiricalAuxiliaryPayoff
+  ring
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -12307,6 +12537,16 @@ theorem packing_close_of_two_cutoffs {M : ℕ} (hM : 0 < M)
 #print axioms gaussianPrefix_event_tendsto_zero
 #print axioms finitePrimary_floor_inactive_of_value
 #print axioms packing_close_of_two_cutoffs
+
+
+#print axioms euclidean_norm_eq_empirical
+#print axioms normalizedGordon_forward
+#print axioms gaussianProduct_neg_law
+#print axioms gaussianProduct_neg_reindex_event
+#print axioms normalizedGordon_reverse
+#print axioms finitePrimaryPayoff_mean_eq
+#print axioms finitePrimaryPayoff_noise_eq
+#print axioms empiricalAuxiliaryPayoff_noise_eq
 
 
 end PC830Aux
