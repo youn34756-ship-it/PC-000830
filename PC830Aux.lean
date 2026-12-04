@@ -9998,6 +9998,157 @@ theorem GaussianPopulationSampleApprox.scaled_resource_feasible
   exact ⟨hj,hj'⟩
 
 
+
+/-- Scalar form of the exact forward inner maximum. -/
+noncomputable def empiricalForwardValue {M : ℕ}
+    (r s g h : Fin M → ℝ) (m σ K : ℝ) : ℝ :=
+  empiricalResourceEnergy r+
+    K*max 0 (empiricalNorm (empiricalSlackCoeff r s g m σ)+σ*empiricalInner h r)
+
+/-- Population version of the same forward inner maximum. -/
+noncomputable def populationForwardValue
+    (r s : Lp ℝ 2 populationGaussianLaw) (m σ K : ℝ) : ℝ :=
+  (populationResourceEnergy populationGaussianLaw r).toReal+
+    K*max 0 (‖populationSlackCoeff r m σ+s‖+σ*⟪populationGaussianH,r⟫_ℝ)
+
+/-- The empirical coefficient embeds as the corresponding linear
+combination of the common step functions. -/
+theorem GaussianEqualMassPartition.step_slack_coeff {M : ℕ}
+    (P : GaussianEqualMassPartition M) (r s g : Fin M → ℝ) (m σ : ℝ) :
+    P.step (empiricalSlackCoeff r s g m σ)=
+      P.step r+P.step s+(empiricalMean r-m) • populationGaussianOne+
+        (σ*empiricalNorm r) • P.step g := by
+  let a := empiricalMean r-m
+  let b := σ*empiricalNorm r
+  let R := P.step r
+  let S := P.step s
+  let G := P.step g
+  let E := populationGaussianOne
+  change P.step (empiricalSlackCoeff r s g m σ)=R+S+a • E+b • G
+  apply Lp.ext
+  filter_upwards [P.step_ae (empiricalSlackCoeff r s g m σ),P.step_ae r,
+    P.step_ae s,P.step_ae g,populationGaussianOne_ae,
+    Lp.coeFn_add R S,Lp.coeFn_add (R+S) (a • E),
+    Lp.coeFn_add (R+S+a • E) (b • G),Lp.coeFn_smul a E,Lp.coeFn_smul b G]
+    with z hC hR hS hG hE h1 h2 h3 h4 h5
+  change P.step (empiricalSlackCoeff r s g m σ) z =
+    (R+S+a • E+b • G : Lp ℝ 2 populationGaussianLaw) z
+  rw [hC,h3]
+  change empiricalSlackCoeff r s g m σ (P.index z)=
+    (R+S+a • E : Lp ℝ 2 populationGaussianLaw) z+(b • G : Lp ℝ 2 populationGaussianLaw) z
+  rw [h2,h5]
+  change _=(R+S : Lp ℝ 2 populationGaussianLaw) z+
+    (a • E : Lp ℝ 2 populationGaussianLaw) z+b*G z
+  rw [h1,h4]
+  change _=R z+S z+a*E z+b*G z
+  change R z=r (P.index z) at hR
+  change S z=s (P.index z) at hS
+  change G z=g (P.index z) at hG
+  change E z=1 at hE
+  rw [hR,hS,hG,hE]
+  unfold empiricalSlackCoeff a b
+  ring
+
+theorem GaussianEqualMassPartition.slack_coeff_error {M : ℕ}
+    (P : GaussianEqualMassPartition M) (r s g : Fin M → ℝ) (m σ : ℝ)
+    (hσ : 0≤σ) :
+    ‖P.step (empiricalSlackCoeff r s g m σ)-
+      (populationSlackCoeff (P.step r) m σ+P.step s)‖=
+      σ*empiricalNorm r*‖P.step g-populationGaussianG‖ := by
+  have he : P.step (empiricalSlackCoeff r s g m σ)-
+      (populationSlackCoeff (P.step r) m σ+P.step s)=
+      (σ*empiricalNorm r) • (P.step g-populationGaussianG) := by
+    rw [P.step_slack_coeff,populationSlackCoeff,P.mean_step,P.norm_step]
+    module
+  rw [he,norm_smul,Real.norm_of_nonneg]
+  exact mul_nonneg hσ (Real.sqrt_nonneg _)
+
+private theorem abs_positive_part_sub (a b : ℝ) :
+    |max 0 a-max 0 b|≤|a-b| := by
+  by_cases ha : 0≤a <;> by_cases hb : 0≤b
+  · rw [max_eq_right ha,max_eq_right hb]
+  · rw [max_eq_right ha,max_eq_left (le_of_not_ge hb)]
+    rw [sub_zero,abs_of_nonneg ha,abs_of_nonneg (by linarith : 0≤a-b)]
+    linarith
+  · rw [max_eq_left (le_of_not_ge ha),max_eq_right hb]
+    rw [zero_sub,abs_neg,abs_of_nonneg hb,abs_of_nonpos (by linarith : a-b≤0)]
+    linarith
+  · rw [max_eq_left (le_of_not_ge ha),max_eq_left (le_of_not_ge hb),sub_self,abs_zero]
+    exact abs_nonneg _
+
+/-- Equation (26) differs from its population counterpart only by the
+uniform Gaussian field replacement error. In particular this controls
+the exact inner maximum, not just the payoff at one test multiplier. -/
+theorem GaussianEqualMassPartition.forward_value_error {M : ℕ}
+    (P : GaussianEqualMassPartition M) (r s g h : Fin M → ℝ)
+    (m σ K : ℝ) (hσ : 0≤σ) (hK : 0≤K) (hr : ∀ i, 0<r i) :
+    |empiricalForwardValue r s g h m σ K-
+      populationForwardValue (P.step r) (P.step s) m σ K|≤
+      σ*empiricalNorm r*K*
+        (‖P.step g-populationGaussianG‖+‖P.step h-populationGaussianH‖) := by
+  let c := empiricalSlackCoeff r s g m σ
+  let d := populationSlackCoeff (P.step r) m σ+P.step s
+  let A := empiricalNorm c+σ*empiricalInner h r
+  let B := ‖d‖+σ*⟪populationGaussianH,P.step r⟫_ℝ
+  have hc : |empiricalNorm c-‖d‖|≤σ*empiricalNorm r*‖P.step g-populationGaussianG‖ := by
+    rw [← P.norm_step c,← P.slack_coeff_error r s g m σ hσ]
+    exact abs_norm_sub_norm_le _ _
+  have hh : |empiricalInner h r-⟪populationGaussianH,P.step r⟫_ℝ|≤
+      ‖P.step h-populationGaussianH‖*empiricalNorm r := by
+    rw [← P.inner_step h r,← inner_sub_left,← P.norm_step r]
+    exact abs_real_inner_le_norm _ _
+  have hAB : |A-B|≤σ*empiricalNorm r*
+      (‖P.step g-populationGaussianG‖+‖P.step h-populationGaussianH‖) := by
+    have he : A-B=(empiricalNorm c-‖d‖)+
+        σ*(empiricalInner h r-⟪populationGaussianH,P.step r⟫_ℝ) := by
+      unfold A B
+      ring
+    rw [he]
+    calc
+      _ ≤ |empiricalNorm c-‖d‖|+
+          |σ*(empiricalInner h r-⟪populationGaussianH,P.step r⟫_ℝ)| := abs_add_le _ _
+      _ ≤ σ*empiricalNorm r*‖P.step g-populationGaussianG‖+
+          σ*(‖P.step h-populationGaussianH‖*empiricalNorm r) := by
+        rw [abs_mul,abs_of_nonneg hσ]
+        exact add_le_add hc (mul_le_mul_of_nonneg_left hh hσ)
+      _ = _ := by ring
+  have he : empiricalForwardValue r s g h m σ K-
+      populationForwardValue (P.step r) (P.step s) m σ K=
+      K*(max 0 A-max 0 B) := by
+    unfold empiricalForwardValue populationForwardValue A B c d
+    rw [(P.energy_step r hr).2]
+    ring
+  rw [he,abs_mul,abs_of_nonneg hK]
+  calc
+    _ ≤ K*|A-B| := mul_le_mul_of_nonneg_left (abs_positive_part_sub A B) hK
+    _ ≤ K*(σ*empiricalNorm r*
+        (‖P.step g-populationGaussianG‖+‖P.step h-populationGaussianH‖)) :=
+      mul_le_mul_of_nonneg_left hAB hK
+    _ = _ := by ring
+
+/-- The population forward row is bounded below by the population
+saddle value, and attains it at the true resource and slack. -/
+theorem GaussianPopulationSolution.forward_value_min {m σ : ℝ}
+    (p : GaussianPopulationSolution m σ) (K : ℝ) (hK : 0≤K)
+    (hn : ‖p.n‖≤K) :
+    (∀ r s : Lp ℝ 2 populationGaussianLaw,
+      populationResourceEnergy populationGaussianLaw r≠⊤ →
+      s ∈ populationPositiveCone populationGaussianLaw →
+      populationSignedSlackPayoff p.r p.s p.n m σ≤populationForwardValue r s m σ K) ∧
+    populationForwardValue p.r p.s m σ K=
+      populationSignedSlackPayoff p.r p.s p.n m σ := by
+  constructor
+  · intro r s hr hs
+    exact (p.min_resource r s hr hs).trans
+      ((populationSignedSlackPayoff_ball r s m σ K hK).1 p.n hn)
+  · have hball := populationSignedSlackPayoff_ball p.r p.s m σ K hK
+    obtain ⟨n,_,hn'⟩ := hball.2
+    apply le_antisymm
+    · rw [← hn']
+      exact p.max_signed n
+    · exact hball.1 p.n hn
+
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -10469,5 +10620,10 @@ theorem GaussianPopulationSampleApprox.scaled_resource_feasible
 #print axioms empirical_resource_floor_of_energy_tendsto
 #print axioms GaussianPopulationSolution.sample_approximation
 #print axioms GaussianPopulationSampleApprox.scaled_resource_feasible
+
+#print axioms GaussianEqualMassPartition.step_slack_coeff
+#print axioms GaussianEqualMassPartition.slack_coeff_error
+#print axioms GaussianEqualMassPartition.forward_value_error
+#print axioms GaussianPopulationSolution.forward_value_min
 
 end PC830Aux
