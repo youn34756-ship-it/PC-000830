@@ -2537,6 +2537,163 @@ theorem gordonAugmentedMatrixComparison {X Y I J : Type*}
     (fun x y x' y' => gordonActualCovariance_order (r x) (r x') (n y) (n y')) c
   simpa only [A, B, gordonMatrixCoeff_expand, gordonVectorCoeff_expand] using h
 
+
+/-- Splitting the standard Gaussian product over a disjoint union
+of coordinate types preserves the actual probability measure. -/
+theorem gaussianProduct_sum_rectangle {K L : Type*} [Fintype K] [Fintype L]
+    (S : Set (K → ℝ)) (T : Set (L → ℝ)) :
+    gaussianProduct (K ⊕ L)
+      {z | (fun k : K => z (.inl k)) ∈ S ∧ (fun l : L => z (.inr l)) ∈ T} =
+      gaussianProduct K S * gaussianProduct L T := by
+  letI : IsProbabilityMeasure (gaussianProduct K) := by
+    unfold gaussianProduct
+    infer_instance
+  letI : IsProbabilityMeasure (gaussianProduct L) := by
+    unfold gaussianProduct
+    infer_instance
+  let e := MeasurableEquiv.sumPiEquivProdPi (fun _ : K ⊕ L => ℝ)
+  have hm : MeasurePreserving e (gaussianProduct (K ⊕ L))
+      ((gaussianProduct K).prod (gaussianProduct L)) :=
+    measurePreserving_sumPiEquivProdPi (fun _ : K ⊕ L => gaussianReal 0 1)
+  have he :
+      {z : K ⊕ L → ℝ | (fun k : K => z (.inl k)) ∈ S ∧
+        (fun l : L => z (.inr l)) ∈ T} = e ⁻¹' (S ×ˢ T) := by
+    rfl
+  rw [he, ← e.map_apply, hm.map_eq, Measure.prod_prod]
+
+theorem gaussianProduct_sum_left_event {K L : Type*} [Fintype K] [Fintype L]
+    (S : Set (K → ℝ)) :
+    gaussianProduct (K ⊕ L) {z | (fun k : K => z (.inl k)) ∈ S} =
+      gaussianProduct K S := by
+  letI : IsProbabilityMeasure (gaussianProduct L) := by
+    unfold gaussianProduct
+    infer_instance
+  simpa only [Set.mem_univ, and_true, measure_univ, mul_one] using
+    gaussianProduct_sum_rectangle (L := L) S Set.univ
+
+theorem gaussianProduct_sum_right_event {K L : Type*} [Fintype K] [Fintype L]
+    (T : Set (L → ℝ)) :
+    gaussianProduct (K ⊕ L) {z | (fun l : L => z (.inr l)) ∈ T} =
+      gaussianProduct L T := by
+  letI : IsProbabilityMeasure (gaussianProduct K) := by
+    unfold gaussianProduct
+    infer_instance
+  simpa only [Set.mem_univ, true_and, measure_univ, one_mul] using
+    gaussianProduct_sum_rectangle (K := K) Set.univ T
+
+theorem gaussianProduct_unit_nonpositive :
+    (1 : ℝ≥0∞) / 2 ≤ gaussianProduct Unit {z | z () ≤ 0} := by
+  let e := MeasurableEquiv.funUnique Unit ℝ
+  have hm : MeasurePreserving e (gaussianProduct Unit) (gaussianReal 0 1) :=
+    measurePreserving_funUnique (gaussianReal 0 1) Unit
+  have he : {z : Unit → ℝ | z () ≤ 0} = e ⁻¹' Set.Iic (0 : ℝ) := by rfl
+  rw [he, ← e.map_apply, hm.map_eq]
+  exact standardGaussian_nonpositive_half
+
+/-- Pointwise order of continuous payoffs passes to attained compact
+min-max values, including the restriction to nonpositive scalar noise. -/
+theorem compactMinmaxValue_mono {X Y : Type*}
+    [MetricSpace X] [MetricSpace Y] [CompactSpace X] [CompactSpace Y]
+    [Nonempty X] [Nonempty Y] (p q : X → Y → ℝ)
+    (hp : Continuous (fun xy : X × Y => p xy.1 xy.2))
+    (hq : Continuous (fun xy : X × Y => q xy.1 xy.2))
+    (hle : ∀ x y, p x y ≤ q x y) :
+    compactMinmaxValue p ≤ compactMinmaxValue q := by
+  obtain ⟨r,V,_,hr,hm,hl,ha⟩ := compactMinmax_attainment p hp
+  obtain ⟨s,W,_,hs,hms,hls,hb⟩ := compactMinmax_attainment q hq
+  obtain ⟨x,hx⟩ := hb
+  obtain ⟨y,hy⟩ := hm x
+  have hV := compactMinmaxValue_eq_of_attainment p r V hr hm hl ha
+  have hW := compactMinmaxValue_eq_of_attainment q s W hs hms hls hb
+  rw [hV,hW]
+  exact (hl x).trans (by rw [← hy, ← hx]; exact (hle x y).trans (hs x y))
+
+/-- Complete one-sided Gaussian matrix min-max inequality on the
+actual independent matrix and vector probability laws. The scalar
+Gaussian has been removed with the factor two, rather than assuming
+the comparison as an additional axiom. -/
+theorem gordonMatrixLowerTailComparison {X Y I J : Type*}
+    [MetricSpace X] [MetricSpace Y] [CompactSpace X] [CompactSpace Y]
+    [Nonempty X] [Nonempty Y] [Fintype I] [Fintype J]
+    (r : X → EuclideanSpace ℝ J) (n : Y → EuclideanSpace ℝ I)
+    (hr : Continuous r) (hn : Continuous n)
+    (shift : X → Y → ℝ)
+    (hs : Continuous (fun xy : X × Y => shift xy.1 xy.2))
+    (c : ℝ) :
+    gaussianProduct (I × J)
+      {Z | compactMinmaxValue (fun x y =>
+        (∑ i : I, ∑ j : J, n y i * Z (i,j) * r x j) + shift x y) < c} ≤
+    2 * gaussianProduct (I ⊕ J)
+      {z | compactMinmaxValue (fun x y =>
+        ‖r x‖ * (∑ i : I, z (.inl i) * n y i) +
+        ‖n y‖ * (∑ j : J, z (.inr j) * r x j) + shift x y) ≤ c} := by
+  classical
+  let P (Z : I × J → ℝ) (x : X) (y : Y) :=
+    (∑ i : I, ∑ j : J, n y i * Z (i,j) * r x j) + shift x y
+  let U (z : (I × J) ⊕ Unit → ℝ) (x : X) (y : Y) :=
+    (∑ i : I, ∑ j : J, n y i * z (.inl (i,j)) * r x j) +
+      ‖r x‖ * ‖n y‖ * z (.inr ()) + shift x y
+  let Q (z : I ⊕ J → ℝ) (x : X) (y : Y) :=
+    ‖r x‖ * (∑ i : I, z (.inl i) * n y i) +
+      ‖n y‖ * (∑ j : J, z (.inr j) * r x j) + shift x y
+  let S : Set (I × J → ℝ) := {Z | compactMinmaxValue (P Z) < c}
+  let T : Set (Unit → ℝ) := {z | z () ≤ 0}
+  let SU : Set (((I × J) ⊕ Unit) → ℝ) := {z | compactMinmaxValue (U z) < c}
+  let SQ : Set (I ⊕ J → ℝ) := {z | compactMinmaxValue (Q z) ≤ c}
+  have hcmp : gaussianProduct ((I × J) ⊕ Unit) SU ≤ gaussianProduct (I ⊕ J) SQ := by
+    have h := gordonAugmentedMatrixComparison r n hr hn shift hs c
+    change gaussianProduct (GordonCoordinates I J)
+      {z | (fun k : (I × J) ⊕ Unit => z (.inl k)) ∈ SU} ≤
+      gaussianProduct (GordonCoordinates I J)
+      {z | (fun k : I ⊕ J => z (.inr k)) ∈ SQ} at h
+    rwa [gaussianProduct_sum_left_event, gaussianProduct_sum_right_event] at h
+  have hrc (j : J) : Continuous (fun xy : X × Y => r xy.1 j) :=
+    (PiLp.continuous_apply j).comp (hr.comp continuous_fst)
+  have hnc (i : I) : Continuous (fun xy : X × Y => n xy.2 i) :=
+    (PiLp.continuous_apply i).comp (hn.comp continuous_snd)
+  have hP (Z : I × J → ℝ) : Continuous (fun xy : X × Y => P Z xy.1 xy.2) := by
+    unfold P
+    apply Continuous.add _ hs
+    apply continuous_finset_sum
+    intro i _
+    apply continuous_finset_sum
+    intro j _
+    exact ((hnc i).mul continuous_const).mul (hrc j)
+  have hU (z : (I × J) ⊕ Unit → ℝ) : Continuous (fun xy : X × Y => U z xy.1 xy.2) := by
+    unfold U
+    apply Continuous.add _ hs
+    apply Continuous.add
+    · apply continuous_finset_sum
+      intro i _
+      apply continuous_finset_sum
+      intro j _
+      exact ((hnc i).mul continuous_const).mul (hrc j)
+    · exact (((hr.comp continuous_fst).norm).mul ((hn.comp continuous_snd).norm)).mul continuous_const
+  have hsub :
+      {z : (I × J) ⊕ Unit → ℝ | (fun k : I × J => z (.inl k)) ∈ S ∧
+        (fun l : Unit => z (.inr l)) ∈ T} ⊆ SU := by
+    intro z hz
+    change compactMinmaxValue (P (fun k => z (.inl k))) < c ∧ z (.inr ()) ≤ 0 at hz
+    change compactMinmaxValue (U z) < c
+    apply (compactMinmaxValue_mono (U z) (P (fun k => z (.inl k))) (hU z) (hP _) ?_).trans_lt hz.1
+    intro x y
+    have hnoise : ‖r x‖ * ‖n y‖ * z (.inr ()) ≤ 0 :=
+      mul_nonpos_of_nonneg_of_nonpos (mul_nonneg (norm_nonneg _) (norm_nonneg _)) hz.2
+    unfold U P
+    linarith
+  have hprod : gaussianProduct (I × J) S * gaussianProduct Unit T ≤ gaussianProduct (I ⊕ J) SQ := by
+    rw [← gaussianProduct_sum_rectangle S T]
+    exact (measure_mono hsub).trans hcmp
+  have hh : gaussianProduct (I × J) S / 2 ≤ gaussianProduct (I ⊕ J) SQ := by
+    calc
+      gaussianProduct (I × J) S / 2 = gaussianProduct (I × J) S * (1 / 2) := by
+        simp [div_eq_mul_inv]
+      _ ≤ gaussianProduct (I × J) S * gaussianProduct Unit T := by
+        gcongr
+        exact gaussianProduct_unit_nonpositive
+      _ ≤ _ := hprod
+  exact (ENNReal.div_le_iff' (by norm_num) (by norm_num)).mp hh
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -2638,5 +2795,12 @@ theorem gordonAugmentedMatrixComparison {X Y I J : Type*}
 
 #print axioms gordonCompactComparison_reindex
 #print axioms gordonAugmentedMatrixComparison
+
+#print axioms gaussianProduct_sum_rectangle
+#print axioms gaussianProduct_sum_left_event
+#print axioms gaussianProduct_sum_right_event
+#print axioms gaussianProduct_unit_nonpositive
+#print axioms compactMinmaxValue_mono
+#print axioms gordonMatrixLowerTailComparison
 
 end PC830Aux
