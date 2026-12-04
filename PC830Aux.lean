@@ -4292,7 +4292,7 @@ theorem gaussianPopulation_exists_saddle (m σ KR KN : ℝ)
 
 
 /-- Explicit real sign, including its value zero at the origin. -/
-def populationSign (x : ℝ) : ℝ :=
+noncomputable def populationSign (x : ℝ) : ℝ :=
   if x < 0 then -1 else if 0 < x then 1 else 0
 
 theorem populationSign_measurable : Measurable populationSign := by
@@ -4302,7 +4302,11 @@ theorem populationSign_measurable : Measurable populationSign := by
 
 theorem populationSign_bounds (x : ℝ) : -1 ≤ populationSign x ∧ populationSign x ≤ 1 := by
   unfold populationSign
-  split <;> try split <;> norm_num
+  by_cases hx : x < 0
+  · rw [if_pos hx]
+    norm_num
+  · rw [if_neg hx]
+    by_cases hp : 0 < x <;> simp [hp]
 
 theorem populationSign_mul (x : ℝ) : x*populationSign x = |x| := by
   unfold populationSign
@@ -4317,7 +4321,7 @@ theorem populationSign_mul (x : ℝ) : x*populationSign x = |x| := by
 
 /-- The strict reference resource from the mathematical proof, with
 the exact sign convention and scale m/8. -/
-def populationReferenceFn (m : ℝ) (z : ℝ × ℝ) : ℝ :=
+noncomputable def populationReferenceFn (m : ℝ) (z : ℝ × ℝ) : ℝ :=
   (m/8)*(1-(1/2)*populationSign z.2)
 
 theorem populationReferenceFn_measurable (m : ℝ) : Measurable (populationReferenceFn m) := by
