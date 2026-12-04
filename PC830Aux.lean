@@ -368,6 +368,129 @@ theorem equilibrium_unique_of_injective {M : ℕ} (C : Fin M → Fin M → ℝ)
   change (∑ i, N i * C i j) = ∑ i, N' i * C i j
   rw [equilibrium_load h j, equilibrium_load h' j, hr]
 
+
+open scoped InnerProductSpace
+
+/-- Covariance difference of the scalar-augmented primary Gaussian
+process and the auxiliary process in Section 2 of PROOF.md. This is
+the algebraic identity used in Gordon's comparison argument; it
+does not yet establish the Gaussian comparison theorem. -/
+theorem gordon_covariance_factorization {E F : Type*}
+    [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    [NormedAddCommGroup F] [InnerProductSpace ℝ F]
+    (r r' : E) (n n' : F) :
+    ⟪r, r'⟫_ℝ * ⟪n, n'⟫_ℝ +
+      (‖r‖ * ‖r'‖) * (‖n‖ * ‖n'‖) -
+      ((‖r‖ * ‖r'‖) * ⟪n, n'⟫_ℝ +
+        (‖n‖ * ‖n'‖) * ⟪r, r'⟫_ℝ) =
+    (‖r‖ * ‖r'‖ - ⟪r, r'⟫_ℝ) *
+      (‖n‖ * ‖n'‖ - ⟪n, n'⟫_ℝ) := by
+  ring
+
+theorem gordon_covariance_nonneg {E F : Type*}
+    [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    [NormedAddCommGroup F] [InnerProductSpace ℝ F]
+    (r r' : E) (n n' : F) :
+    0 ≤ ⟪r, r'⟫_ℝ * ⟪n, n'⟫_ℝ +
+      (‖r‖ * ‖r'‖) * (‖n‖ * ‖n'‖) -
+      ((‖r‖ * ‖r'‖) * ⟪n, n'⟫_ℝ +
+        (‖n‖ * ‖n'‖) * ⟪r, r'⟫_ℝ) := by
+  rw [gordon_covariance_factorization]
+  exact mul_nonneg (sub_nonneg.mpr (real_inner_le_norm r r'))
+    (sub_nonneg.mpr (real_inner_le_norm n n'))
+
+/-- The same covariance difference vanishes if either vector index
+is fixed. This is also valid if deterministic slack coordinates
+are attached to either index. -/
+theorem gordon_covariance_same_left {E F : Type*}
+    [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    [NormedAddCommGroup F] [InnerProductSpace ℝ F]
+    (r : E) (n n' : F) :
+    ⟪r, r⟫_ℝ * ⟪n, n'⟫_ℝ +
+      (‖r‖ * ‖r‖) * (‖n‖ * ‖n'‖) -
+      ((‖r‖ * ‖r‖) * ⟪n, n'⟫_ℝ +
+        (‖n‖ * ‖n'‖) * ⟪r, r⟫_ℝ) = 0 := by
+  rw [gordon_covariance_factorization, real_inner_self_eq_norm_sq, pow_two,
+    sub_self, zero_mul]
+
+theorem gordon_covariance_same_right {E F : Type*}
+    [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    [NormedAddCommGroup F] [InnerProductSpace ℝ F]
+    (r r' : E) (n : F) :
+    ⟪r, r'⟫_ℝ * ⟪n, n⟫_ℝ +
+      (‖r‖ * ‖r'‖) * (‖n‖ * ‖n‖) -
+      ((‖r‖ * ‖r'‖) * ⟪n, n⟫_ℝ +
+        (‖n‖ * ‖n‖) * ⟪r, r'⟫_ℝ) = 0 := by
+  rw [gordon_covariance_factorization, real_inner_self_eq_norm_sq, pow_two,
+    sub_self, mul_zero]
+
+/-- The squared distance to the matching-norm point on a nonnegative
+ray is controlled exactly by the Cauchy--Schwarz deficit. This is the
+Hilbert-space identity underlying the reversed saddle localization
+in Sections 3.4 and 4.2. -/
+theorem ray_distance_sq {E : Type*}
+    [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    (n x : E) (hp : 0 < ‖n‖) :
+    ‖x - (‖x‖ / ‖n‖) • n‖ ^ 2 =
+      2 * ‖x‖ * (‖x‖ - ⟪n, x⟫_ℝ / ‖n‖) := by
+  rw [norm_sub_sq_real, norm_smul, Real.norm_eq_abs,
+    abs_of_nonneg (div_nonneg (norm_nonneg _) hp.le),
+    real_inner_smul_right, real_inner_comm x n]
+  field_simp [hp.ne'] <;> ring
+
+/-- Probability-transfer part of the restricted min-max argument,
+Section 4.3. A positive restricted auxiliary gap and a one-sided
+comparison imply that primary optimizers are not in the bad set
+with probability tending to one, provided the unrestricted primary
+value converges. The one-sided comparison and the auxiliary gap
+are explicit hypotheses and are NOT asserted as proven here. -/
+theorem restricted_minmax_localization
+    {Ω Ξ ι : Type*} [MeasurableSpace Ω] [MeasurableSpace Ξ]
+    (μ : Measure Ω) (ν : Measure Ξ) (l : Filter ι)
+    (P Pbad : ι → Ω → ℝ) (Abad : ι → Ξ → ℝ)
+    (bad : ι → Ω → Prop) (V gap : ℝ) (hg : 0 < gap)
+    (hP : TendstoInMeasure μ P l (fun _ => V))
+    (hEq : ∀ i ω, bad i ω → Pbad i ω = P i ω)
+    (hCompare : ∀ i,
+      μ {ω | Pbad i ω < V + gap} ≤
+        2 * ν {ξ | Abad i ξ ≤ V + gap})
+    (hGap : Tendsto (fun i => ν {ξ | Abad i ξ ≤ V + gap}) l (𝓝 0)) :
+    Tendsto (fun i => μ {ω | bad i ω}) l (𝓝 0) := by
+  have htail := (tendstoInMeasure_iff_dist.1 hP) gap hg
+  have hlim : Tendsto (fun i =>
+      (ν {ξ | Abad i ξ ≤ V + gap} + ν {ξ | Abad i ξ ≤ V + gap}) +
+        μ {ω | gap ≤ dist (P i ω) V}) l (𝓝 0) := by
+    simpa using (hGap.add hGap).add htail
+  apply tendsto_of_tendsto_of_tendsto_of_le_of_le
+    tendsto_const_nhds hlim (fun _ => zero_le)
+  intro i
+  calc
+    μ {ω | bad i ω} ≤
+      μ ({ω | Pbad i ω < V + gap} ∪ {ω | gap ≤ dist (P i ω) V}) := by
+        apply measure_mono
+        intro ω hω
+        change bad i ω at hω
+        change Pbad i ω < V + gap ∨ gap ≤ dist (P i ω) V
+        by_cases h : Pbad i ω < V + gap
+        · exact Or.inl h
+        · right
+          have hp : V + gap ≤ P i ω := by
+            simpa [hEq i ω hω] using le_of_not_gt h
+          rw [Real.dist_eq, abs_of_nonneg (by linarith : 0 ≤ P i ω - V)]
+          linarith
+    _ ≤ μ {ω | Pbad i ω < V + gap} +
+        μ {ω | gap ≤ dist (P i ω) V} := measure_union_le _ _
+    _ ≤ _ := add_le_add_right (by simpa only [two_mul] using hCompare i) _
+
+/-- Explicit numerical inequality used in Section 6; the analytic
+Gaussian-tail and variational bounds leading to these constants
+remain separate obligations. -/
+theorem weak_disorder_error_margin (σ : ℝ)
+    (hσ : σ ≤ 1 / 10000000) :
+    (19 / 2 : ℝ) * 12 * σ + (3 / 40) *
+      (100 * σ + 2500 * (1 / 1000000000)) < 1 / 51200 := by
+  linarith only [hσ]
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -380,5 +503,13 @@ theorem equilibrium_unique_of_injective {M : ℕ} (C : Fin M → Fin M → ℝ)
 #print axioms equilibrium_load
 #print axioms equilibrium_resource_unique
 #print axioms equilibrium_unique_of_injective
+
+#print axioms gordon_covariance_factorization
+#print axioms gordon_covariance_nonneg
+#print axioms gordon_covariance_same_left
+#print axioms gordon_covariance_same_right
+#print axioms ray_distance_sq
+#print axioms restricted_minmax_localization
+#print axioms weak_disorder_error_margin
 
 end PC830Aux
