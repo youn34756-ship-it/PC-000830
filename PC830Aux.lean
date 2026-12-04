@@ -11472,6 +11472,7 @@ theorem GaussianPopulationSolution.reverse_deterministic_gap
       intro j
       have hh := p.reverse_ray_distance_bound hσ (y j) KN (hy j)
       change ‖e j‖^2 ≤ 2*KN*(V-populationSignedSlackPayoff p.r p.s (y j) m σ)/D at hh
+      change ‖e j‖ ≤ Real.sqrt (2*KN*(V-populationSignedSlackPayoff p.r p.s (y j) m σ)/D)
       rw [← Real.sqrt_sq (norm_nonneg (e j))]
       exact Real.sqrt_le_sqrt hh
     have hErr : Tendsto e atTop (𝓝 0) := by
@@ -11497,8 +11498,8 @@ theorem GaussianPopulationSolution.reverse_deterministic_gap
     have haFar : α ≤ |a-1| := by
       by_contra! hh
       have hm' := mul_lt_mul_of_pos_right hh hN
-      change |a-1|*N<α*N at hm'
-      change ε≤|a-1|*N at hfar'
+      change |a-1| * N<α*N at hm'
+      change ε≤|a-1| * N at hfar'
       linarith only [hm',hfar',hαN,hε]
     have hPay (t : ℝ) : Tendsto (fun j =>
       populationSignedSlackPayoff ((1+t) • p.r) p.s (y (φ j)) m σ)
