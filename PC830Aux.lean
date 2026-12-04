@@ -1,5 +1,40 @@
 import Mathlib
 
+section
+open scoped BigOperators Topology
+open Filter MeasureTheory ProbabilityTheory
+
+-- Original checker-facing definitions, kept definitionally identical.
+namespace PC000830
+
+noncomputable def gaussianMatrixLaw (M : ℕ) : Measure ((Fin M × Fin M) → ℝ) :=
+  Measure.pi (fun _ => gaussianReal 0 1)
+
+noncomputable def preferenceMatrix {M : ℕ} (σ : ℝ) (z : (Fin M × Fin M) → ℝ) :
+    Matrix (Fin M) (Fin M) ℝ :=
+  fun i α => (if i = α then 1 else 0) + 1 / (M : ℝ) + σ / Real.sqrt M * z (i, α)
+
+noncomputable def growthRate {M : ℕ} (C : Matrix (Fin M) (Fin M) ℝ)
+    (R : Fin M → ℝ) (i : Fin M) : ℝ :=
+  (∑ α, C i α * R α) - 1 / 10
+
+def UninvadableEquilibrium {M : ℕ} (C : Matrix (Fin M) (Fin M) ℝ)
+    (N R : Fin M → ℝ) : Prop :=
+  (∀ α, 0 < R α ∧ R α * (1 + ∑ i, N i * C i α) = 1) ∧
+  (∀ i, 0 ≤ N i ∧ growthRate C R i ≤ 0 ∧ N i * growthRate C R i = 0)
+
+noncomputable def packingRatio {M : ℕ} (N : Fin M → ℝ) : ℝ := by
+  classical
+  exact ((Finset.univ.filter (fun i => 0 < N i)).card : ℝ) / (M : ℝ)
+
+def packingEvent (M : ℕ) (σ ρ ε : ℝ) : Set ((Fin M × Fin M) → ℝ) :=
+  {z | let C := preferenceMatrix σ z
+       C.det ≠ 0 ∧
+         ∃ N R, UninvadableEquilibrium C N R ∧ |packingRatio N - ρ| < ε}
+
+end PC000830
+end
+
 open scoped BigOperators
 
 namespace PC830Aux
@@ -13407,35 +13442,6 @@ end PC830Aux
 open scoped BigOperators Topology
 open Filter MeasureTheory ProbabilityTheory
 
--- Original checker-facing definitions, kept definitionally identical.
-namespace PC000830
-
-noncomputable def gaussianMatrixLaw (M : ℕ) : Measure ((Fin M × Fin M) → ℝ) :=
-  Measure.pi (fun _ => gaussianReal 0 1)
-
-noncomputable def preferenceMatrix {M : ℕ} (σ : ℝ) (z : (Fin M × Fin M) → ℝ) :
-    Matrix (Fin M) (Fin M) ℝ :=
-  fun i α => (if i = α then 1 else 0) + 1 / (M : ℝ) + σ / Real.sqrt M * z (i, α)
-
-noncomputable def growthRate {M : ℕ} (C : Matrix (Fin M) (Fin M) ℝ)
-    (R : Fin M → ℝ) (i : Fin M) : ℝ :=
-  (∑ α, C i α * R α) - 1 / 10
-
-def UninvadableEquilibrium {M : ℕ} (C : Matrix (Fin M) (Fin M) ℝ)
-    (N R : Fin M → ℝ) : Prop :=
-  (∀ α, 0 < R α ∧ R α * (1 + ∑ i, N i * C i α) = 1) ∧
-  (∀ i, 0 ≤ N i ∧ growthRate C R i ≤ 0 ∧ N i * growthRate C R i = 0)
-
-noncomputable def packingRatio {M : ℕ} (N : Fin M → ℝ) : ℝ := by
-  classical
-  exact ((Finset.univ.filter (fun i => 0 < N i)).card : ℝ) / (M : ℝ)
-
-def packingEvent (M : ℕ) (σ ρ ε : ℝ) : Set ((Fin M × Fin M) → ℝ) :=
-  {z | let C := preferenceMatrix σ z
-       C.det ≠ 0 ∧
-         ∃ N R, UninvadableEquilibrium C N R ∧ |packingRatio N - ρ| < ε}
-
-end PC000830
 
 /-- Checker-facing theorem with the original name, statement and definitions. -/
 theorem pc000830_weak_disorder_packing :
