@@ -2983,6 +2983,137 @@ theorem equilibrium_exists_signed (M : ℕ) (C : Fin M → Fin M → ℝ) :
   obtain ⟨N,hn,hp,hm⟩ := dualLog_exists_maximizer C (1/10) (by norm_num)
   exact ⟨N,fun j => (dualLoad C N j)⁻¹,dualLog_maximizer_equilibrium C N hn hp hm⟩
 
+
+/-! Exact equivalence of finite equilibria and the slack Lagrangian. -/
+
+noncomputable def resourceCost (x : ℝ) : ℝ := x - Real.log x
+
+noncomputable def resourceObjective {J : Type*} [Fintype J] (r : J → ℝ) : ℝ :=
+  ∑ j, resourceCost (r j)
+
+def invasionSlack {I J : Type*} [Fintype J] (C : I → J → ℝ)
+    (m : ℝ) (r : J → ℝ) (i : I) : ℝ :=
+  m - ∑ j, C i j * r j
+
+noncomputable def slackLagrangian {I J : Type*} [Fintype I] [Fintype J]
+    (C : I → J → ℝ) (m : ℝ) (r : J → ℝ) (s n : I → ℝ) : ℝ :=
+  resourceObjective r + ∑ i, n i * ((∑ j, C i j * r j) + s i - m)
+
+theorem resourceCost_ge_one (x : ℝ) (hx : 0 < x) : 1 ≤ resourceCost x := by
+  unfold resourceCost
+  linarith [Real.log_le_sub_one_of_pos hx]
+
+/-- Global supporting line of x-log x at a positive resource. -/
+theorem resourceCost_tangent (x y : ℝ) (hx : 0 < x) (hy : 0 < y) :
+    resourceCost x ≥ resourceCost y + (1-y⁻¹)*(x-y) := by
+  have h := Real.log_le_sub_one_of_pos (div_pos hx hy)
+  rw [Real.log_div hx.ne' hy.ne'] at h
+  have he : y⁻¹ * y = 1 := inv_mul_cancel₀ hy.ne'
+  unfold resourceCost
+  rw [div_eq_mul_inv] at h
+  nlinarith only [h,he]
+
+theorem slackLagrangian_expand {I J : Type*} [Fintype I] [Fintype J]
+    (C : I → J → ℝ) (m : ℝ) (r : J → ℝ) (s n : I → ℝ) :
+    slackLagrangian C m r s n =
+      (∑ j, resourceCost (r j) + r j * (∑ i, n i * C i j)) +
+      ∑ i, n i * (s i-m) := by
+  have hsplit (i : I) :
+      n i * ((∑ j, C i j * r j)+s i-m) =
+        (∑ j, n i * (C i j*r j))+n i*(s i-m) := by
+    rw [← Finset.mul_sum]
+    ring
+  have hswap :
+      (∑ i, ∑ j, n i*(C i j*r j)) =
+      ∑ j, r j*(∑ i, n i*C i j) := by
+    rw [Finset.sum_comm]
+    apply Finset.sum_congr rfl
+    intro j _
+    rw [Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro i _
+    ring
+  unfold slackLagrangian resourceObjective
+  simp_rw [hsplit,Finset.sum_add_distrib,hswap]
+  ring
+
+theorem slackLagrangian_at_feasible {I J : Type*} [Fintype I] [Fintype J]
+    (C : I → J → ℝ) (m : ℝ) (r : J → ℝ) (n : I → ℝ) :
+    slackLagrangian C m r (invasionSlack C m r) n = resourceObjective r := by
+  unfold slackLagrangian
+  have hz (i : I) : n i * ((∑ j, C i j*r j) + invasionSlack C m r i - m) = 0 := by
+    unfold invasionSlack
+    ring
+  simp [hz]
+
+/-- A true equilibrium is a saddle of the untruncated equality-slack
+Lagrangian, with an unrestricted signed multiplier in the max variable.
+This is the direction needed to identify primary optimizers whenever
+the equilibrium lies in the chosen compact sets. -/
+theorem equilibrium_slack_saddle {M : ℕ}
+    (C : Fin M → Fin M → ℝ) (N R : Fin M → ℝ)
+    (h : Equilibrium C N R) :
+    (∀ i, 0 ≤ invasionSlack C (1/10) R i) ∧
+    (∀ n : Fin M → ℝ,
+      slackLagrangian C (1/10) R (invasionSlack C (1/10) R) n = resourceObjective R) ∧
+    (∀ r s : Fin M → ℝ, (∀ j, 0 < r j) → (∀ i, 0 ≤ s i) →
+      resourceObjective R ≤ slackLagrangian C (1/10) r s N) := by
+  have hs (i : Fin M) : 0 ≤ invasionSlack C (1/10) R i := by
+    unfold invasionSlack
+    linarith [(h.2 i).2.1]
+  have hc (i : Fin M) : N i*invasionSlack C (1/10) R i = 0 := by
+    unfold invasionSlack
+    nlinarith only [(h.2 i).2.2]
+  refine ⟨hs,fun n => slackLagrangian_at_feasible C (1/10) R n,?_⟩
+  intro r s hr hs'
+  have hload (j : Fin M) : (∑ i, N i*C i j) = (R j)⁻¹ - 1 := by
+    simpa only [one_div] using equilibrium_load h j
+  have hpt (j : Fin M) :
+      resourceCost (R j) + R j*(∑ i,N i*C i j) ≤
+      resourceCost (r j) + r j*(∑ i,N i*C i j) := by
+    rw [hload]
+    linarith only [resourceCost_tangent (r j) (R j) (hr j) (h.1 j).1]
+  have hsum := Finset.sum_le_sum (fun j (_ : j ∈ Finset.univ) => hpt j)
+  have hslack (i : Fin M) :
+      N i*(invasionSlack C (1/10) R i-1/10) ≤ N i*(s i-1/10) := by
+    have hnon := mul_nonneg (h.2 i).1 (hs' i)
+    nlinarith only [hc i,hnon]
+  have hsum' := Finset.sum_le_sum (fun i (_ : i ∈ Finset.univ) => hslack i)
+  rw [← slackLagrangian_at_feasible C (1/10) R N,
+    slackLagrangian_expand, slackLagrangian_expand]
+  exact add_le_add hsum hsum'
+
+/-- In particular, equilibrium resources globally minimize the actual
+constrained resource objective. No convexity or KKT axiom is assumed. -/
+theorem equilibrium_resource_optimal {M : ℕ}
+    (C : Fin M → Fin M → ℝ) (N R : Fin M → ℝ)
+    (h : Equilibrium C N R)
+    (r : Fin M → ℝ) (hr : ∀ j, 0 < r j)
+    (hf : ∀ i, ∑ j, C i j*r j ≤ 1/10) :
+    resourceObjective R ≤ resourceObjective r := by
+  have hs (i : Fin M) : 0 ≤ invasionSlack C (1/10) r i :=
+    sub_nonneg.mpr (hf i)
+  have hle := (equilibrium_slack_saddle C N R h).2.2 r
+    (invasionSlack C (1/10) r) hr hs
+  rwa [slackLagrangian_at_feasible] at hle
+
+/-- The resource floor in the compact primary problem cannot bind
+when the unnormalized objective is less than M². -/
+theorem resource_floor_inactive {M : ℕ} (hM : 0 < M)
+    (r : Fin M → ℝ) (hr : ∀ j, 0 < r j)
+    (hF : resourceObjective r < (M : ℝ)^2) :
+    ∀ j, Real.exp (-(M : ℝ)^2) < r j := by
+  intro j
+  have hnon (k : Fin M) : 0 ≤ resourceCost (r k) :=
+    (by norm_num : (0 : ℝ) ≤ 1).trans (resourceCost_ge_one (r k) (hr k))
+  have hsingle : resourceCost (r j) ≤ resourceObjective r :=
+    Finset.single_le_sum (fun k _ => hnon k) (Finset.mem_univ j)
+  by_contra! h
+  have hl := Real.log_le_log (hr j) h
+  rw [Real.log_exp] at hl
+  unfold resourceCost at hsingle
+  linarith only [hl,hsingle,hF,hr j]
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -3102,5 +3233,13 @@ theorem equilibrium_exists_signed (M : ℕ) (C : Fin M → Fin M → ℝ) :
 #print axioms dualLog_coordinate_derivative
 #print axioms dualLog_maximizer_equilibrium
 #print axioms equilibrium_exists_signed
+
+#print axioms resourceCost_ge_one
+#print axioms resourceCost_tangent
+#print axioms slackLagrangian_expand
+#print axioms slackLagrangian_at_feasible
+#print axioms equilibrium_slack_saddle
+#print axioms equilibrium_resource_optimal
+#print axioms resource_floor_inactive
 
 end PC830Aux
