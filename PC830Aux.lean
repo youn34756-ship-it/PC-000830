@@ -6605,6 +6605,92 @@ theorem gaussianPopulation_zero_boundary_null
   rw [← hroot]
   linarith only [hpol]
 
+
+/-- The mean of an actual Gaussian L2 vector, expressed by its
+inner product with the constant-one vector. -/
+theorem populationGaussian_mean_integral (x : Lp ℝ 2 populationGaussianLaw) :
+    ⟪populationGaussianOne,x⟫_ℝ=∫ z,x z ∂populationGaussianLaw := by
+  rw [population_inner_integral_mul]
+  apply integral_congr_ae
+  filter_upwards [populationGaussianOne_ae] with z hz
+  rw [hz]
+  simp
+
+/-- Exact resource Euler equation integrated after multiplication by
+the resource. This avoids requiring any separate reciprocal moment. -/
+theorem gaussianPopulation_resource_inner_balance
+    (r n : Lp ℝ 2 populationGaussianLaw) (σ : ℝ)
+    (hr : populationResourceEnergy populationGaussianLaw r ≠ ⊤)
+    (he : ∀ᵐ z ∂populationGaussianLaw,
+      1-(r z)⁻¹+n z+⟪populationGaussianOne,n⟫_ℝ+
+        (σ*⟪populationGaussianG,n⟫_ℝ/‖r‖)*r z+σ*‖n‖*z.2=0) :
+    ⟪populationResourceGradient r n σ,r⟫_ℝ=1-⟪populationGaussianOne,r⟫_ℝ := by
+  have hi : Integrable r populationGaussianLaw := (Lp.memLp r).integrable (by norm_num)
+  rw [population_inner_integral_mul,populationGaussian_mean_integral]
+  have hpoint : (fun z => populationResourceGradient r n σ z*r z) =ᵐ[populationGaussianLaw]
+      (fun z => 1-r z) := by
+    filter_upwards [populationResourceGradient_ae r n σ he,
+      populationResourceEnergy_positive_ae populationGaussianLaw r hr] with z hz hp
+    have hi := inv_mul_cancel₀ hp.ne'
+    have h := congrArg (fun y : ℝ => y*r z) hz
+    dsimp at h
+    nlinarith only [h,hi]
+  rw [integral_congr_ae hpoint,integral_sub (integrable_const 1) hi,integral_const]
+  simp
+
+/-- The population mass balance (31), obtained from both actual
+Euler equations and complementarity, not assumed as a new constraint. -/
+theorem gaussianPopulation_mass_balance
+    (r n s : Lp ℝ 2 populationGaussianLaw) (m σ b : ℝ)
+    (hr : populationResourceEnergy populationGaussianLaw r ≠ ⊤)
+    (he : ∀ᵐ z ∂populationGaussianLaw,
+      1-(r z)⁻¹+n z+⟪populationGaussianOne,n⟫_ℝ+
+        (σ*⟪populationGaussianG,n⟫_ℝ/‖r‖)*r z+σ*‖n‖*z.2=0)
+    (hc : populationSlackCoeff r m σ+s=b • n)
+    (hzero : ⟪n,s⟫_ℝ=0)
+    (hd : -σ*⟪populationGaussianH,r⟫_ℝ=b*‖n‖) :
+    ⟪populationGaussianOne,r⟫_ℝ-1+m*⟪populationGaussianOne,n⟫_ℝ=0 := by
+  let e := populationGaussianOne
+  let g := populationGaussianG
+  let h := populationGaussianH
+  let a := σ*⟪g,n⟫_ℝ/‖r‖
+  have hq : 0 < ‖r‖ :=
+    norm_pos_iff.mpr (populationResourceEnergy_nonzero populationGaussianLaw r hr)
+  have hqa : a*‖r‖^2=σ*⟪g,n⟫_ℝ *‖r‖ := by
+    unfold a
+    field_simp [hq.ne']
+    <;> ring
+  have hR := gaussianPopulation_resource_inner_balance r n σ hr he
+  change ⟪n+⟪e,n⟫_ℝ • e+a • r+(σ*‖n‖) • h,r⟫_ℝ=1-⟪e,r⟫_ℝ at hR
+  simp only [inner_add_left,real_inner_smul_left,real_inner_self_eq_norm_sq] at hR
+  rw [hqa] at hR
+  have hN := congrArg (fun x : Lp ℝ 2 populationGaussianLaw => ⟪n,x⟫_ℝ) hc
+  change ⟪n,r+(⟪e,r⟫_ℝ-m) • e+(σ*‖r‖) • g+s⟫_ℝ=⟪n,b • n⟫_ℝ at hN
+  simp only [inner_add_right,real_inner_smul_right,real_inner_self_eq_norm_sq,hzero,add_zero] at hN
+  rw [real_inner_comm n e,real_inner_comm n g] at hN
+  change -σ*⟪h,r⟫_ℝ=b*‖n‖ at hd
+  have hD := congrArg (fun x : ℝ => x*‖n‖) hd
+  change ⟪e,r⟫_ℝ-1+m*⟪e,n⟫_ℝ=0
+  nlinarith only [hR,hN,hD]
+
+/-- The fixed-population limiting support is exactly complementary:
+both abundance and slack positive is impossible, and both zero is
+excluded by the Gaussian-null boundary theorem. -/
+theorem gaussianPopulation_support_complement
+    (n s : Lp ℝ 2 populationGaussianLaw)
+    (hn : n ∈ populationPositiveCone populationGaussianLaw)
+    (hs : s ∈ populationPositiveCone populationGaussianLaw)
+    (hcomp : ∀ᵐ z ∂populationGaussianLaw, n z*s z=0)
+    (hnull : ∀ᵐ z ∂populationGaussianLaw, ¬(n z=0 ∧ s z=0)) :
+    ∀ᵐ z ∂populationGaussianLaw, (0 < n z ↔ ¬ 0 < s z) := by
+  filter_upwards [hn,hs,hcomp,hnull] with z h1 h2 h3 h4
+  constructor
+  · intro hnz hsz
+    exact (ne_of_gt (mul_pos hnz hsz)) h3
+  · intro hsz
+    have hs0 : s z=0 := le_antisymm (le_of_not_gt hsz) h2
+    exact lt_of_le_of_ne h1 (Ne.symm (fun hn0 => h4 ⟨hn0,hs0⟩))
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -6908,5 +6994,10 @@ theorem gaussianPopulation_zero_boundary_null
 
 #print axioms populationGaussian_graph_null
 #print axioms gaussianPopulation_zero_boundary_null
+
+#print axioms populationGaussian_mean_integral
+#print axioms gaussianPopulation_resource_inner_balance
+#print axioms gaussianPopulation_mass_balance
+#print axioms gaussianPopulation_support_complement
 
 end PC830Aux
