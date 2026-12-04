@@ -8361,8 +8361,8 @@ theorem populationPayoff_noise_error
   calc
     _ ≤ |σ*‖r‖*⟪g'-g,n⟫_ℝ|+|σ*‖n‖*⟪h'-h,r⟫_ℝ| := abs_add_le _ _
     _ = σ*‖r‖*|⟪g'-g,n⟫_ℝ|+σ*‖n‖*|⟪h'-h,r⟫_ℝ| := by
-      rw [abs_mul,abs_mul,abs_of_nonneg (mul_nonneg hσ (norm_nonneg r)),
-        abs_of_nonneg (mul_nonneg hσ (norm_nonneg n))]
+      simp only [abs_mul,abs_of_nonneg hσ,abs_of_nonneg (norm_nonneg r),
+        abs_of_nonneg (norm_nonneg n)]
     _ ≤ σ*‖r‖*(‖g'-g‖*‖n‖)+σ*‖n‖*(‖h'-h‖*‖r‖) :=
       add_le_add (mul_le_mul_of_nonneg_left (abs_real_inner_le_norm _ _) (by positivity))
         (mul_le_mul_of_nonneg_left (abs_real_inner_le_norm _ _) (by positivity))
