@@ -7092,6 +7092,12 @@ theorem populationSignedSlackPayoff_ball
     (∃ n : Lp ℝ 2 populationGaussianLaw, ‖n‖≤K ∧
       populationSignedSlackPayoff r s n m σ=U) := by
   let c := populationSlackCoeff r m σ+s
+  have hOne : populationGaussianOne≠0 := by
+    intro hz
+    have hh := congrArg norm hz
+    rw [populationGaussianOne_norm,norm_zero] at hh
+    norm_num at hh
+  letI : Nontrivial (Lp ℝ 2 populationGaussianLaw) := nontrivial_of_ne populationGaussianOne 0 hOne
   have h := population_multiplier_ball_max c (σ*⟪populationGaussianH,r⟫_ℝ) K hK
   constructor
   · intro n hn
@@ -7155,8 +7161,8 @@ theorem populationResourceEnergy_scale_near
   have h := populationRelativeEnergy_formula μ r hr b hbmeas hb t ht
   have he : r+t • r=(1+t) • r := by module
   rw [hd,he] at h
-  simp [b,populationGaussian_mean_integral] at h
-  simpa [μ] using h
+  simp [b] at h
+  simpa [μ,populationGaussian_mean_integral] using h
 
 /-- A strict nonzero consumer abundance has positive mean under the
 actual probability law. -/
