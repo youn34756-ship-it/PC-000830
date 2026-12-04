@@ -3367,7 +3367,7 @@ theorem hilbert_bidual_surjective (E : Type*)
   have he : ⟪x,y⟫_ℝ = F (InnerProductSpace.toDual ℝ E y) := by
     have h := congrArg (fun l : StrongDual ℝ E => l y) hx
     exact h
-  exact (real_inner_comm y x).trans he
+  exact (real_inner_comm x y).trans he
 
 /-- Every closed bounded convex subset of a real Hilbert space becomes
 compact in its weak topology. This is the compactness needed for
@@ -3409,7 +3409,7 @@ theorem hilbert_weak_lsc_of_closed_convex_sublevels {E β : Type*}
     · intro hx
       exact ⟨(toWeakSpace ℝ E).symm x,hx,(toWeakSpace ℝ E).apply_symm_apply x⟩
     · rintro ⟨y,hy,rfl⟩
-      simpa only [Set.mem_preimage,Set.mem_Iic,LinearEquiv.symm_apply_apply] using hy
+      simpa only [Set.mem_preimage,Set.mem_Iic,Set.mem_setOf_eq,LinearEquiv.symm_apply_apply] using hy
   rw [he]
   have hclosure : closure (toWeakSpace ℝ E '' {x | F x ≤ t}) =
       toWeakSpace ℝ E '' {x | F x ≤ t} := by
