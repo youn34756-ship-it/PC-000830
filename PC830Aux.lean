@@ -9374,7 +9374,9 @@ theorem gaussianSample_strong_law_fin (f : ℝ × ℝ → ℝ)
       Tendsto (fun M : ℕ => (∑ i : Fin M,f (z i.val))/(M:ℝ))
         atTop (𝓝 (∫ w,f w ∂populationGaussianLaw)) := by
   filter_upwards [gaussianSample_strong_law f hf hi] with z hz
-  simpa only [Fin.sum_univ_eq_sum_range] using hz
+  have hsum (M : ℕ) : (∑ i : Fin M,f (z i.val)) = ∑ i ∈ Finset.range M,f (z i) :=
+    Fin.sum_univ_eq_sum_range (fun i : ℕ => f (z i)) M
+  simpa only [hsum] using hz
 
 /-- Empirical masses of each fixed joint simple-function label converge
 to the mass of the corresponding Gaussian cell. -/
@@ -9388,7 +9390,7 @@ theorem gaussianSample_label_strong_law {K : Type*} [Fintype K]
   let C : Set (ℝ × ℝ) := {w | populationSimpleLabel φ w=l}
   let f : ℝ × ℝ → ℝ := C.indicator (fun _ => 1)
   have hC : MeasurableSet C := populationSimpleLabel_fiber_measurable φ l
-  have hf : Measurable f := hC.indicator measurable_const
+  have hf : Measurable f := measurable_const.indicator hC
   have hi : Integrable f populationGaussianLaw := (integrable_const (1:ℝ)).indicator hC
   filter_upwards [gaussianSample_strong_law_fin f hf hi] with z hz
   have hsum (M : ℕ) : (∑ i : Fin M,f (z i.val))=
@@ -9476,6 +9478,9 @@ theorem gaussianSample_joint_approximation {K : Type*} [Fintype K]
     have hh := (tendsto_const_nhds :
       Tendsto (fun _ : ℕ => populationGaussianLaw.real (C l)) atTop
         (𝓝 (populationGaussianLaw.real (C l)))).sub (hzL j l)
+    change Tendsto (fun M : ℕ => populationGaussianLaw.real (C l) -
+      empiricalLabelCount (L M) l/(M:ℝ)) atTop
+      (𝓝 (populationGaussianLaw.real (C l)-populationGaussianLaw.real (C l))) at hh
     have ha := continuous_abs.continuousAt.tendsto.comp hh
     simpa only [Function.comp_def,sub_self,abs_zero] using ha
   have hlim (k : K) : Tendsto (fun M : ℕ => 3*(E k M+B k*D M+I k)) atTop
