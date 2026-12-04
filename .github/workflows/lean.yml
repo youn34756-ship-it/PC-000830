@@ -42,7 +42,8 @@ jobs:
           from pathlib import Path
           output = Path("lean-axioms.log").read_text()
           allowed = {"propext", "Classical.choice", "Quot.sound"}
-          names = ["total_balance","total_abundance_bound","zero_disorder_equilibrium","zero_disorder_packing","softSupport_nonneg","softSupport_le_indicator","support_sandwich","normalized_support_sandwich","packing_converges_in_measure_of_cutoffs","equilibrium_load","equilibrium_resource_unique","equilibrium_unique_of_injective"]
+          names = re.findall(r"^#print axioms ([A-Za-z0-9_]+)\s*$", Path("PC830Aux.lean").read_text(), re.M)
+          assert names, "No axiom audit targets found"
           for name in names:
               full = "PC830Aux." + name
               pattern = "'" + re.escape(full) + r"' depends on axioms: \[(.*?)\]"
