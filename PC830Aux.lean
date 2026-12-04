@@ -2089,6 +2089,96 @@ theorem gordon_remove_scalar_factor_two
       _ ≤ _ := hprod
   exact (ENNReal.div_le_iff' (by norm_num) (by norm_num)).mp hh
 
+
+/-- The compact metric index spaces admit nonempty finite nets at
+every positive resolution. -/
+theorem compact_finite_net {X : Type*} [MetricSpace X] [CompactSpace X]
+    [Nonempty X] (ε : ℝ) (hε : 0 < ε) :
+    ∃ t : Finset X, t.Nonempty ∧ ∀ x : X, ∃ y ∈ t, dist x y < ε := by
+  classical
+  obtain ⟨s, _, hs, hcover⟩ := finite_cover_balls_of_compact
+    (isCompact_univ : IsCompact (Set.univ : Set X)) hε
+  have hc (x : X) : ∃ y ∈ hs.toFinset, dist x y < ε := by
+    have hx := hcover (Set.mem_univ x)
+    obtain ⟨y, hy⟩ := Set.mem_iUnion.mp hx
+    obtain ⟨hys, hb⟩ := Set.mem_iUnion.mp hy
+    exact ⟨y, hs.mem_toFinset.mpr hys, hb⟩
+  obtain ⟨x⟩ := (inferInstance : Nonempty X)
+  obtain ⟨y, hy, _⟩ := hc x
+  exact ⟨hs.toFinset, ⟨y,hy⟩, hc⟩
+
+/-- Attainment of row maxima and of the minimizing row for a continuous
+payoff on a product of nonempty compact metric spaces. In addition
+the row maximum is continuous, by uniform continuity of the payoff. -/
+theorem compactMinmax_attainment {X Y : Type*}
+    [MetricSpace X] [MetricSpace Y] [CompactSpace X] [CompactSpace Y]
+    [Nonempty X] [Nonempty Y] (p : X → Y → ℝ)
+    (hp : Continuous (fun xy : X × Y => p xy.1 xy.2)) :
+    ∃ (r : X → ℝ) (V : ℝ), Continuous r ∧
+      (∀ x y, p x y ≤ r x) ∧
+      (∀ x, ∃ y, p x y = r x) ∧
+      (∀ x, V ≤ r x) ∧ (∃ x, r x = V) := by
+  classical
+  have hmax (x : X) : ∃ y : Y, ∀ z : Y, p x z ≤ p x y := by
+    have hc : Continuous (p x) := hp.comp (continuous_const.prodMk continuous_id)
+    obtain ⟨y, _, hy⟩ := (isCompact_univ : IsCompact (Set.univ : Set Y)).exists_isMaxOn
+      Set.univ_nonempty hc.continuousOn
+    exact ⟨y, fun z => isMaxOn_iff.mp hy z (Set.mem_univ z)⟩
+  choose row hrow using hmax
+  let r : X → ℝ := fun x => p x (row x)
+  have hu : UniformContinuous (fun xy : X × Y => p xy.1 xy.2) :=
+    CompactSpace.uniformContinuous_of_continuous hp
+  have hr : UniformContinuous r := by
+    apply Metric.uniformContinuous_iff.mpr
+    intro ε hε
+    obtain ⟨δ,hδ,hclose⟩ := Metric.uniformContinuous_iff.mp hu ε hε
+    refine ⟨δ,hδ,?_⟩
+    intro x x' hx
+    have h1 := hclose (x,row x) (x',row x) (by simpa using hx)
+    have h2 := hclose (x,row x') (x',row x') (by simpa using hx)
+    rw [Real.dist_eq] at h1 h2 ⊢
+    change |p x (row x) - p x' (row x')| < ε
+    exact abs_lt.mpr ⟨by linarith only [(abs_lt.mp h2).1, hrow x (row x')],
+      by linarith only [(abs_lt.mp h1).2, hrow x' (row x)]⟩
+  obtain ⟨x, _, hx⟩ := (isCompact_univ : IsCompact (Set.univ : Set X)).exists_isMinOn
+    Set.univ_nonempty hr.continuous.continuousOn
+  exact ⟨r,r x,hr.continuous,hrow,fun y => ⟨row y,rfl⟩,
+    fun y => isMinOn_iff.mp hx y (Set.mem_univ y), ⟨x,rfl⟩⟩
+
+/-- Uniform continuity converts sufficiently fine finite metric nets
+into a uniform approximation of the min-max value. -/
+theorem compactMinmax_net_convergence {X Y : Type*}
+    [MetricSpace X] [MetricSpace Y] [CompactSpace X] [CompactSpace Y]
+    {I J : ℕ → Type*} [∀ n, Fintype (I n)] [∀ n, Fintype (J n)]
+    [∀ n, Nonempty (I n)] [∀ n, Nonempty (J n)]
+    (p : X → Y → ℝ) (hp : Continuous (fun xy : X × Y => p xy.1 xy.2))
+    (r : X → ℝ) (V : ℝ)
+    (hrow : ∀ x y, p x y ≤ r x) (hmax : ∀ x, ∃ y, p x y = r x)
+    (hmin : ∀ x, V ≤ r x) (hatt : ∃ x, r x = V)
+    (xs : ∀ n, I n → X) (ys : ∀ n, J n → Y)
+    (hx : ∀ δ > 0, ∀ᶠ n : ℕ in atTop, ∀ x, ∃ i, dist (xs n i) x < δ)
+    (hy : ∀ δ > 0, ∀ᶠ n : ℕ in atTop, ∀ y, ∃ j, dist (ys n j) y < δ) :
+    Tendsto (fun n => finiteMinmax (fun i j => p (xs n i) (ys n j))) atTop (𝓝 V) := by
+  apply Metric.tendsto_nhds.mpr
+  intro ε hε
+  have he : 0 < ε / 2 := by positivity
+  have hu := CompactSpace.uniformContinuous_of_continuous hp
+  obtain ⟨δ,hδ,hclose⟩ := Metric.uniformContinuous_iff.mp hu (ε/2) he
+  filter_upwards [hx δ hδ,hy δ hδ] with n hn hm
+  have hX (x : X) : ∃ i, ∀ y, |p (xs n i) y - p x y| ≤ ε/2 := by
+    obtain ⟨i,hi⟩ := hn x
+    refine ⟨i,fun y => ?_⟩
+    have h := hclose (xs n i,y) (x,y) (by simpa using hi)
+    exact (by simpa only [Real.dist_eq] using h.le)
+  have hY (y : Y) : ∃ j, ∀ x, |p x (ys n j) - p x y| ≤ ε/2 := by
+    obtain ⟨j,hj⟩ := hm y
+    refine ⟨j,fun x => ?_⟩
+    have h := hclose (x,ys n j) (x,y) (by simpa using hj)
+    exact (by simpa only [Real.dist_eq] using h.le)
+  rw [Real.dist_eq]
+  exact (finiteMinmax_net_error p r V (ε/2) (xs n) (ys n)
+    hrow hmax hmin hatt hX hY).trans_lt (by linarith)
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -2171,5 +2261,9 @@ theorem gordon_remove_scalar_factor_two
 
 #print axioms standardGaussian_nonpositive_half
 #print axioms gordon_remove_scalar_factor_two
+
+#print axioms compact_finite_net
+#print axioms compactMinmax_attainment
+#print axioms compactMinmax_net_convergence
 
 end PC830Aux
