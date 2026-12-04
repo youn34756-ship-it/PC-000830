@@ -3471,6 +3471,99 @@ theorem hilbert_population_saddle_of_sublevels (E : Type*)
     simpa only [f,LinearEquiv.symm_apply_apply] using
       hab (e r') ⟨r',hr',rfl⟩ (e n) ⟨n,hn,rfl⟩
 
+
+/-- Exact maximization of the signed-multiplier part of the population
+auxiliary objective over a Hilbert norm ball (PROOF.md, equation 22).
+This is valid in infinite dimension and includes the zero-vector and
+negative-coefficient cases. -/
+theorem population_multiplier_ball_max {E : Type*}
+    [NormedAddCommGroup E] [InnerProductSpace ℝ E] [Nontrivial E]
+    (c : E) (a K : ℝ) (hK : 0 ≤ K) :
+    (∀ n : E, ‖n‖ ≤ K →
+      ⟪n,c⟫_ℝ + a*‖n‖ ≤ K*max 0 (‖c‖+a)) ∧
+    (∃ n : E, ‖n‖ ≤ K ∧ ⟪n,c⟫_ℝ + a*‖n‖ = K*max 0 (‖c‖+a)) := by
+  have hupper (n : E) (hn : ‖n‖ ≤ K) :
+      ⟪n,c⟫_ℝ + a*‖n‖ ≤ K*max 0 (‖c‖+a) := by
+    calc
+      _ ≤ ‖n‖*(‖c‖+a) := by linarith only [real_inner_le_norm n c]
+      _ ≤ ‖n‖*max 0 (‖c‖+a) :=
+        mul_le_mul_of_nonneg_left (le_max_right _ _) (norm_nonneg _)
+      _ ≤ K*max 0 (‖c‖+a) :=
+        mul_le_mul_of_nonneg_right hn (le_max_left _ _)
+  refine ⟨hupper,?_⟩
+  by_cases ha : ‖c‖+a ≤ 0
+  · refine ⟨0,by simpa using hK,?_⟩
+    simp [max_eq_left ha]
+  by_cases hc : c = 0
+  · subst c
+    have hp : 0 < a := by simpa using lt_of_not_ge ha
+    obtain ⟨v,hv⟩ := exists_ne (0 : E)
+    have hv' : 0 < ‖v‖ := norm_pos_iff.mpr hv
+    let n : E := (K/‖v‖) • v
+    have hn : ‖n‖ = K := by
+      unfold n
+      rw [norm_smul,Real.norm_of_nonneg (div_nonneg hK hv'.le)]
+      exact div_mul_cancel₀ _ hv'.ne'
+    refine ⟨n,hn.le,?_⟩
+    simp [hn,max_eq_right hp.le,mul_comm]
+  · have hc' : 0 < ‖c‖ := norm_pos_iff.mpr hc
+    let n : E := (K/‖c‖) • c
+    have hn : ‖n‖ = K := by
+      unfold n
+      rw [norm_smul,Real.norm_of_nonneg (div_nonneg hK hc'.le)]
+      exact div_mul_cancel₀ _ hc'.ne'
+    have hinner : ⟪n,c⟫_ℝ = K*‖c‖ := by
+      unfold n
+      rw [real_inner_smul_left,real_inner_self_eq_norm_sq]
+      field_simp [hc'.ne'] <;> ring
+    refine ⟨n,hn.le,?_⟩
+    rw [hn,hinner,max_eq_right (le_of_not_ge ha)]
+    ring
+
+
+/-- At the proposed population saddle, the signed multiplier objective
+cannot exceed the resource cost. The equality at the saddle multiplier
+follows from its norm and the exact coefficient identity. -/
+theorem population_multiplier_saddle {E : Type*}
+    [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    (c nstar : E) (b d F : ℝ)
+    (hb : 0 ≤ b) (hd : d=b*‖nstar‖) (hc : c=b • nstar) :
+    (∀ n : E, F+⟪n,c⟫_ℝ-d*‖n‖ ≤ F) ∧
+      F+⟪nstar,c⟫_ℝ-d*‖nstar‖ = F := by
+  refine ⟨fun n => ?_,?_⟩
+  · rw [hc,real_inner_smul_right,hd]
+    have hi := mul_le_mul_of_nonneg_left (real_inner_le_norm n nstar) hb
+    nlinarith only [hi]
+  · rw [hc,real_inner_smul_right,real_inner_self_eq_norm_sq,hd]
+    ring
+
+/-- Explicit strict norm bounds for the population saddle once the
+reference-test and resource-test estimates (11)--(12) have been
+established. This arithmetic lemma does not claim to establish those
+estimates or the existence of a Gaussian population saddle. -/
+theorem population_saddle_norm_bounds
+    (V Fref FR q p σ d0 m KR KN : ℝ)
+    (hσ : 0 < σ) (hσsmall : σ < 1/6) (hd : 0 < d0)
+    (hq : 0 ≤ q) (hp : 0 ≤ p)
+    (hF : 1 ≤ FR) (hFV : FR ≤ V)
+    (href : V ≤ Fref-σ*d0*p/2)
+    (htest : FR+(1-3*σ)*q-3*m ≤ V)
+    (hKR : 2*(Fref-1+3*m) < KR)
+    (hKN : 2*(Fref-1)/(σ*d0) < KN) :
+    q < KR ∧ p < KN := by
+  have hsd : 0 < σ*d0 := mul_pos hσ hd
+  have hV : V ≤ Fref := by
+    have hnon : 0 ≤ σ*d0*p := mul_nonneg hsd.le hp
+    linarith only [href,hnon]
+  have hhalf : (1/2 : ℝ)*q ≤ (1-3*σ)*q := by
+    apply mul_le_mul_of_nonneg_right _ hq
+    linarith only [hσsmall]
+  have hq' : q ≤ 2*(Fref-1+3*m) := by linarith only [hhalf,hF,htest,hV]
+  have hp' : p ≤ 2*(Fref-1)/(σ*d0) := by
+    apply (le_div_iff₀ hsd).mpr
+    nlinarith only [hF,hFV,href]
+  exact ⟨hq'.trans_lt hKR,hp'.trans_lt hKN⟩
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -3614,5 +3707,9 @@ theorem hilbert_population_saddle_of_sublevels (E : Type*)
 #print axioms hilbert_weakCompact_of_closed_bounded_convex
 #print axioms hilbert_weak_lsc_of_closed_convex_sublevels
 #print axioms hilbert_population_saddle_of_sublevels
+
+#print axioms population_multiplier_ball_max
+#print axioms population_multiplier_saddle
+#print axioms population_saddle_norm_bounds
 
 end PC830Aux
