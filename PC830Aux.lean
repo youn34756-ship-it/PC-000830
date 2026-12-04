@@ -7554,6 +7554,161 @@ theorem GaussianPopulationSolution.reverse_localization_sequence {m σ : ℝ}
   exact (not_lt_of_ge (hfar (χ j))) hj
 
 
+
+/-- Scalar cutoff continuity and its exact uniform bound. -/
+theorem softSupport_continuous (δ : ℝ) : Continuous (softSupport δ) := by
+  unfold softSupport
+  fun_prop
+
+theorem softSupport_le_one (δ x : ℝ) : softSupport δ x ≤ 1 :=
+  min_le_left _ _
+
+theorem softSupport_ordered_gap (δ x y : ℝ) (hδ : 0 < δ) (hxy : x ≤ y) :
+    0 ≤ softSupport δ y-softSupport δ x ∧
+    softSupport δ y-softSupport δ x ≤ (y-x)/δ := by
+  let a := x/δ
+  let b := y/δ
+  have hab : a ≤ b := div_le_div_of_nonneg_right hxy hδ.le
+  have hm : max 0 a ≤ max 0 b := max_le_max le_rfl hab
+  have hmax : max 0 b-max 0 a ≤ b-a := by
+    by_cases ha : 0 ≤ a
+    · rw [max_eq_right ha,max_eq_right (ha.trans hab)]
+    · by_cases hb : 0 ≤ b
+      · rw [max_eq_left (le_of_not_ge ha),max_eq_right hb]
+        linarith
+      · rw [max_eq_left (le_of_not_ge ha),max_eq_left (le_of_not_ge hb)]
+        linarith
+  have hmin : min 1 (max 0 b)-min 1 (max 0 a) ≤ max 0 b-max 0 a := by
+    by_cases hb : max 0 b ≤ 1
+    · rw [min_eq_right hb,min_eq_right (hm.trans hb)]
+    · by_cases ha : max 0 a ≤ 1
+      · rw [min_eq_left (le_of_not_ge hb),min_eq_right ha]
+        linarith
+      · rw [min_eq_left (le_of_not_ge hb),min_eq_left (le_of_not_ge ha)]
+        linarith
+  change 0 ≤ min 1 (max 0 b)-min 1 (max 0 a) ∧
+    min 1 (max 0 b)-min 1 (max 0 a) ≤ (y-x)/δ
+  refine ⟨sub_nonneg.mpr (min_le_min le_rfl hm),?_⟩
+  calc
+    _ ≤ b-a := hmin.trans hmax
+    _ = _ := by unfold a b; rw [sub_div]
+
+/-- The cutoff is genuinely Lipschitz, including at its two corners. -/
+theorem softSupport_abs_gap (δ x y : ℝ) (hδ : 0 < δ) :
+    |softSupport δ x-softSupport δ y| ≤ |x-y|/δ := by
+  rcases le_total y x with h | h
+  · obtain ⟨h1,h2⟩ := softSupport_ordered_gap δ y x hδ h
+    rwa [abs_of_nonneg h1,abs_of_nonneg (sub_nonneg.mpr h)]
+  · rw [abs_sub_comm (softSupport δ x),abs_sub_comm x]
+    obtain ⟨h1,h2⟩ := softSupport_ordered_gap δ x y hδ h
+    rwa [abs_of_nonneg h1,abs_of_nonneg (sub_nonneg.mpr h)]
+
+/-- A fixed positive number eventually passes the shrinking cutoff. -/
+theorem softSupport_nat_pointwise (x : ℝ) :
+    Tendsto (fun j : ℕ => softSupport (1/((j : ℝ)+1)) x) atTop
+      (𝓝 (positiveIndicator x)) := by
+  apply tendsto_nhds_of_eventually_eq
+  by_cases hx : 0 < x
+  · obtain ⟨N,hN⟩ := exists_nat_gt (1/x)
+    filter_upwards [eventually_ge_atTop N] with j hj
+    have hnj : (N : ℝ) ≤ (j : ℝ) := by exact_mod_cast hj
+    have hjp : 0 < (j : ℝ)+1 := by positivity
+    have hmul : 1 ≤ x*((j : ℝ)+1) := by
+      have hh := (div_lt_iff₀ hx).mp hN
+      have hmul := mul_le_mul_of_nonneg_right hnj hx.le
+      nlinarith only [hh,hmul,hx]
+    have heq : x/(1/((j : ℝ)+1))=x*((j : ℝ)+1) := by
+      field_simp [hjp.ne']
+    simp [softSupport,positiveIndicator,hx,heq,max_eq_right (by linarith only [hmul] : 0≤x*((j : ℝ)+1)),min_eq_left hmul]
+  · apply Eventually.of_forall
+    intro j
+    have hδ : 0 < (1:ℝ)/((j : ℝ)+1) := by positivity
+    have hnon := div_nonpos_of_nonpos_of_nonneg (le_of_not_gt hx) hδ.le
+    simp [softSupport,positiveIndicator,hx,max_eq_left hnon]
+
+/-- Exact support probability of the chosen measurable L2 representative.
+It is invariant under almost-everywhere equality. -/
+noncomputable def populationPacking (x : Lp ℝ 2 populationGaussianLaw) : ℝ :=
+    populationGaussianLaw.real {z | 0 < x z}
+
+theorem populationPacking_integral (x : Lp ℝ 2 populationGaussianLaw) :
+    populationPacking x=∫ z,positiveIndicator (x z) ∂populationGaussianLaw := by
+  let S : Set (ℝ × ℝ) := {z | 0 < x z}
+  have hm : MeasurableSet S := measurableSet_lt measurable_const x.stronglyMeasurable.measurable
+  have he : (fun z => positiveIndicator (x z)) = S.indicator (fun _ => (1:ℝ)) := by
+    funext z
+    by_cases hz : 0 < x z <;> simp [S,positiveIndicator,hz,Set.indicator]
+  rw [he,integral_indicator_const 1 hm,smul_eq_mul,mul_one]
+  rfl
+
+theorem populationPositiveIndicator_integrable (x : Lp ℝ 2 populationGaussianLaw) :
+    Integrable (fun z => positiveIndicator (x z)) populationGaussianLaw := by
+  have hm : MeasurableSet {z | 0 < x z} :=
+    measurableSet_lt measurable_const x.stronglyMeasurable.measurable
+  have hmeas : Measurable (fun z => positiveIndicator (x z)) := by
+    exact measurable_const.piecewise hm measurable_const
+  apply (integrable_const (1:ℝ)).mono' hmeas.aestronglyMeasurable
+  apply ae_of_all
+  intro z
+  by_cases hz : 0 < x z <;> simp [positiveIndicator,hz]
+
+/-- Dominated convergence for the actual Gaussian population cutoff,
+with its limit identified as the strict support probability. -/
+theorem populationSoftSupport_tendsto (x : Lp ℝ 2 populationGaussianLaw) :
+    Tendsto (fun j : ℕ => ∫ z,softSupport (1/((j : ℝ)+1)) (x z) ∂populationGaussianLaw)
+      atTop (𝓝 (populationPacking x)) := by
+  rw [populationPacking_integral]
+  apply tendsto_integral_of_dominated_convergence (fun _ => (1 : ℝ))
+    (fun j => (softSupport_continuous _).comp_aestronglyMeasurable x.aestronglyMeasurable)
+    (integrable_const _)
+  · intro j
+    apply ae_of_all
+    intro z
+    rw [Real.norm_of_nonneg (softSupport_nonneg _ _)]
+    exact softSupport_le_one _ _
+  · exact ae_of_all _ (fun z => softSupport_nat_pointwise (x z))
+
+/-- The true population packing and positive-slack probabilities sum
+to one. This invokes the previously established Gaussian-null boundary. -/
+theorem GaussianPopulationSolution.packing_complement {m σ : ℝ}
+    (p : GaussianPopulationSolution m σ) (hσ : 0 < σ) :
+    populationPacking p.n+populationPacking p.s=1 := by
+  rw [populationPacking_integral p.n,populationPacking_integral p.s,
+    ← integral_add (populationPositiveIndicator_integrable p.n)
+      (populationPositiveIndicator_integrable p.s)]
+  have he : (fun z => positiveIndicator (p.n z)+positiveIndicator (p.s z)) =ᵐ[populationGaussianLaw]
+      (fun _ => (1 : ℝ)) := by
+    filter_upwards [gaussianPopulation_support_complement p.n p.s p.consumer_pos p.slack_pos
+      p.complementary (p.zero_boundary_null hσ)] with z hz
+    by_cases hn : 0 < p.n z
+    · simp [positiveIndicator,hn,hz.mp hn]
+    · have hs : 0 < p.s z := by
+        by_contra h
+        exact hn (hz.mpr h)
+      simp [positiveIndicator,hn,hs]
+  rw [integral_congr_ae he]
+  simp
+
+/-- The exact cutoff approximation hypothesis required by the support
+squeeze is now proved for the actual Gaussian solution. -/
+theorem GaussianPopulationSolution.packing_cutoffs_close {m σ : ℝ}
+    (p : GaussianPopulationSolution m σ) (hσ : 0 < σ) :
+    ∀ ε > 0, ∃ δ > 0,
+      populationPacking p.n-ε < (∫ z,softSupport δ (p.n z) ∂populationGaussianLaw) ∧
+      1-populationPacking p.n-ε < (∫ z,softSupport δ (p.s z) ∂populationGaussianLaw) := by
+  intro ε hε
+  have hn := (populationSoftSupport_tendsto p.n).eventually
+    (eventually_gt_nhds (by linarith : populationPacking p.n-ε < populationPacking p.n))
+  have hs := (populationSoftSupport_tendsto p.s).eventually
+    (eventually_gt_nhds (by linarith : populationPacking p.s-ε < populationPacking p.s))
+  obtain ⟨j,hj,hsj⟩ := (hn.and hs).exists
+  refine ⟨1/((j : ℝ)+1),by positivity,hj,?_⟩
+  have he := p.packing_complement hσ
+  have ht : 1-populationPacking p.n-ε=populationPacking p.s-ε := by linarith
+  rw [ht]
+  exact hsj
+
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -7894,5 +8049,16 @@ theorem GaussianPopulationSolution.reverse_localization_sequence {m σ : ℝ}
 
 #print axioms populationSignedSlackPayoff_continuous_multiplier
 #print axioms GaussianPopulationSolution.reverse_localization_sequence
+
+#print axioms softSupport_continuous
+#print axioms softSupport_le_one
+#print axioms softSupport_ordered_gap
+#print axioms softSupport_abs_gap
+#print axioms softSupport_nat_pointwise
+#print axioms populationPacking_integral
+#print axioms populationPositiveIndicator_integrable
+#print axioms populationSoftSupport_tendsto
+#print axioms GaussianPopulationSolution.packing_complement
+#print axioms GaussianPopulationSolution.packing_cutoffs_close
 
 end PC830Aux
