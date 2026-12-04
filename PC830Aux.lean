@@ -1186,6 +1186,95 @@ theorem gaussian_interpolation_covariance {I : Type*} {d : ℕ}
     hAB, hBA, mul_zero, add_zero, sub_zero]
   ring
 
+
+/-- Gaussian interpolation comparison for a bounded smooth observable.
+The coefficient matrices have orthogonal coordinate blocks, and the
+covariance difference times each Hessian entry is pointwise nonnegative.
+Both derivative identities are established by the preceding theorems.
+This still needs instantiation with the specific smooth min-max event
+score and the limit from smooth scores to event probabilities. -/
+theorem gaussianSmoothComparison {I : Type*} [Fintype I] {d : ℕ}
+    (A B : I → Fin (d + 1) → ℝ)
+    (hAB : ∀ a b, (∑ i, A a i * B b i) = 0)
+    (hBA : ∀ a b, (∑ i, B a i * A b i) = 0)
+    (f : (I → ℝ) → ℝ) (G : I → (I → ℝ) → ℝ)
+    (H : I → I → (I → ℝ) → ℝ)
+    (hf : Continuous f) (hG : ∀ a, Continuous (G a))
+    (hH : ∀ a b, Continuous (H a b))
+    (B0 D E : ℝ) (hD0 : 0 ≤ D)
+    (hB0 : ∀ x, ‖f x‖ ≤ B0)
+    (hD : ∀ a x, ‖G a x‖ ≤ D) (hE : ∀ a b x, ‖H a b x‖ ≤ E)
+    (hchain : ∀ (x : ℝ → I → ℝ) (u : ℝ) (v : I → ℝ),
+      (∀ a, HasDerivAt (fun s => x s a) (v a) u) →
+      HasDerivAt (fun s => f (x s)) (∑ a, G a (x u) * v a) u)
+    (hchainG : ∀ (a : I) (x : ℝ → I → ℝ) (u : ℝ) (v : I → ℝ),
+      (∀ b, HasDerivAt (fun s => x s b) (v b) u) →
+      HasDerivAt (fun s => G a (x s)) (∑ b, H a b (x u) * v b) u)
+    (hweighted : ∀ a b x,
+      0 ≤ ((∑ i, A a i * A b i) - (∑ i, B a i * B b i)) * H a b x) :
+    (∫ z, f (gaussianLinearImage B z) ∂standardGaussianPi (d + 1)) ≤
+      ∫ z, f (gaussianLinearImage A z) ∂standardGaussianPi (d + 1) := by
+  let μ := standardGaussianPi (d + 1)
+  let K : ℝ → I → Fin (d + 1) → ℝ :=
+    fun u a i => Real.sin u * A a i + Real.cos u * B a i
+  let T : ℝ → I → Fin (d + 1) → ℝ :=
+    fun u a i => Real.cos u * A a i - Real.sin u * B a i
+  let W : I → Fin (d + 1) → ℝ := fun a i => ‖A a i‖ + ‖B a i‖
+  let Ψ : ℝ → ℝ := fun u => ∫ z, f (gaussianLinearImage (K u) z) ∂μ
+  have hK (u : ℝ) (a : I) (i : Fin (d + 1)) :
+      HasDerivAt (fun t => K t a i) (T u a i) u := by
+    unfold K T
+    convert ((Real.hasDerivAt_sin u).mul_const (A a i)).add
+      ((Real.hasDerivAt_cos u).mul_const (B a i)) using 1 <;> ring
+  have hW (u : ℝ) (a : I) (i : Fin (d + 1)) : ‖T u a i‖ ≤ W a i := by
+    unfold T W
+    calc
+      ‖Real.cos u * A a i - Real.sin u * B a i‖ ≤
+        ‖Real.cos u * A a i‖ + ‖Real.sin u * B a i‖ := norm_sub_le _ _
+      _ ≤ _ := by
+        simp only [norm_mul]
+        apply add_le_add
+        · have hc : ‖Real.cos u‖ ≤ 1 := by
+            simpa only [Real.norm_eq_abs] using Real.abs_cos_le_one u
+          simpa using mul_le_mul_of_nonneg_right hc (norm_nonneg (A a i))
+        · have hs : ‖Real.sin u‖ ≤ 1 := by
+            simpa only [Real.norm_eq_abs] using Real.abs_sin_le_one u
+          simpa using mul_le_mul_of_nonneg_right hs (norm_nonneg (B a i))
+  have hd (u : ℝ) : HasDerivAt Ψ
+      (∑ a, ∑ b, (∑ i, T u a i * K u b i) *
+        (∫ z, H a b (gaussianLinearImage (K u) z) ∂μ)) u := by
+    rw [← gaussianLinear_expectation_contraction (K u) (T u) G H
+      hG hH D E hD hE hchainG]
+    exact gaussianLinear_expectation_hasDerivAt K T W hK hW f G hf hG
+      B0 D hD0 hB0 hD hchain u
+  have hderivNonneg (u : ℝ) (hu : u ∈ Set.Icc (0 : ℝ) (Real.pi / 2)) :
+      0 ≤ deriv Ψ u := by
+    rw [(hd u).deriv]
+    apply Finset.sum_nonneg
+    intro a _
+    apply Finset.sum_nonneg
+    intro b _
+    change 0 ≤ (∑ i, (Real.cos u * A a i - Real.sin u * B a i) *
+      (Real.sin u * A b i + Real.cos u * B b i)) *
+      (∫ z, H a b (gaussianLinearImage (K u) z) ∂μ)
+    rw [gaussian_interpolation_covariance A B hAB hBA a b u]
+    have hs := Real.sin_nonneg_of_nonneg_of_le_pi hu.1 (by linarith [hu.2, Real.pi_pos])
+    have hc := Real.cos_nonneg_of_neg_pi_div_two_le_of_le
+      (by linarith [hu.1, Real.pi_pos]) hu.2
+    have hpos : 0 ≤ ((∑ i, A a i * A b i) - (∑ i, B a i * B b i)) *
+        (∫ z, H a b (gaussianLinearImage (K u) z) ∂μ) := by
+      rw [← integral_const_mul]
+      exact integral_nonneg (fun z => hweighted a b _)
+    rw [mul_assoc]
+    exact mul_nonneg (mul_nonneg hs hc) hpos
+  have hdiff : Differentiable ℝ Ψ := fun u => (hd u).differentiableAt
+  have hmono : MonotoneOn Ψ (Set.Icc (0 : ℝ) (Real.pi / 2)) :=
+    monotoneOn_of_deriv_nonneg (convex_Icc _ _) hdiff.continuous.continuousOn
+      hdiff.differentiableOn (fun u hu => hderivNonneg u (interior_subset hu))
+  have hp : (0 : ℝ) ≤ Real.pi / 2 := by positivity
+  have hle := hmono (a := 0) (b := Real.pi / 2) ⟨le_rfl, hp⟩ ⟨hp, le_rfl⟩ hp
+  simpa [Ψ, K, μ, Real.sin_pi_div_two, Real.cos_pi_div_two] using hle
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -1235,5 +1324,7 @@ theorem gaussian_interpolation_covariance {I : Type*} {d : ℕ}
 
 #print axioms gaussianLinear_expectation_hasDerivAt
 #print axioms gaussian_interpolation_covariance
+
+#print axioms gaussianSmoothComparison
 
 end PC830Aux
