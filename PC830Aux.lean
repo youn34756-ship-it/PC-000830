@@ -11070,6 +11070,139 @@ theorem finitePrimary_saddle_exists (M : ℕ) (hM : 0<M)
     exact EReal.coe_le_coe_iff.mp (hs y hy n hn)
 
 
+
+/-- Strong population localization yields a deterministic positive
+forward gap outside any fixed neighborhood, uniform over all finite
+embeddings. This avoids choosing a random limiting gap. -/
+theorem GaussianPopulationSolution.forward_deterministic_gap
+    {m σ : ℝ} (p : GaussianPopulationSolution m σ) (hσ : 0 < σ)
+    (KR KN : ℝ) (hKN : 0 < KN) (hnK : ‖p.n‖ ≤ KN)
+    (ε : ℝ) (hε : 0 < ε) :
+    ∃ d > 0, ∀ x s : Lp ℝ 2 populationGaussianLaw,
+      ‖x‖ ≤ KR → populationResourceEnergy populationGaussianLaw x ≠ ⊤ →
+      s ∈ populationPositiveCone populationGaussianLaw →
+      (ε ≤ ‖x-p.r‖ ∨ ε ≤ ‖s-p.s‖) →
+      populationSignedSlackPayoff p.r p.s p.n m σ+d ≤ populationForwardValue x s m σ KN := by
+  classical
+  by_contra! h
+  let V := populationSignedSlackPayoff p.r p.s p.n m σ
+  let d := fun j : ℕ => 1/((j:ℝ)+1)
+  have hd (j : ℕ) : 0 < d j := by unfold d; positivity
+  choose x s hB hF hS hbad hval using fun j => h (d j) (hd j)
+  have hD : Tendsto d atTop (𝓝 0) := by
+    unfold d
+    exact tendsto_one_div_add_atTop_nhds_zero_nat
+  have hU : Tendsto (fun j => populationForwardValue (x j) (s j) m σ KN-V)
+      atTop (𝓝 0) := by
+    apply tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds hD
+    · intro j
+      exact sub_nonneg.mpr ((p.forward_value_min KN hKN.le hnK).1 (x j) (s j) (hF j) (hS j))
+    · intro j
+      have hh := hval j
+      change populationForwardValue (x j) (s j) m σ KN < V+d j at hh
+      linarith only [hh]
+  obtain ⟨hx,hs⟩ := p.forward_localization_sequence hσ KR KN hKN hnK x s hB hF hS hU
+  have h1 := (Metric.tendsto_nhds.mp hx) ε hε
+  have h2 := (Metric.tendsto_nhds.mp hs) ε hε
+  obtain ⟨j,hj,hj'⟩ := (h1.and h2).exists
+  rw [dist_eq_norm] at hj hj'
+  exact (hbad j).elim (fun h => (not_lt_of_ge h) hj) (fun h => (not_lt_of_ge h) hj')
+
+/-- Transfer the deterministic gap to empirical forward rows; only
+the two Gaussian field errors are used for this uniform transfer. -/
+theorem GaussianPopulationSampleApprox.forward_gap
+    {m σ : ℝ} {p : GaussianPopulationSolution m σ} {z : ℕ → ℝ × ℝ}
+    (w : GaussianPopulationSampleApprox p z) (hσ : 0 < σ)
+    (KR KN : ℝ) (hKR : 0 ≤ KR) (hKN : 0 < KN) (hnK : ‖p.n‖ ≤ KN)
+    (ε : ℝ) (hε : 0 < ε) :
+    ∃ d > 0, ∀ᶠ j : ℕ in atTop, ∀ r s : Fin (j+1) → ℝ,
+      (∀ i, 0 < r i) → (∀ i, 0 ≤ s i) → empiricalNorm r ≤ KR →
+      (ε ≤ ‖(w.partition j).step r-p.r‖ ∨ ε ≤ ‖(w.partition j).step s-p.s‖) →
+      populationSignedSlackPayoff p.r p.s p.n m σ+d ≤
+        empiricalForwardValue r s (fun i => (z i.val).1) (fun i => (z i.val).2) m σ KN := by
+  obtain ⟨d,hd,hgap⟩ := p.forward_deterministic_gap hσ KR KN hKN hnK ε hε
+  refine ⟨d/2,by positivity,?_⟩
+  let E := fun j =>
+    ‖(w.partition j).step (fun i => (z i.val).1)-populationGaussianG‖+
+    ‖(w.partition j).step (fun i => (z i.val).2)-populationGaussianH‖
+  have hE : Tendsto E atTop (𝓝 0) := w.field_error_tendsto
+  have hU : Tendsto (fun j => σ*KR*KN*E j) atTop (𝓝 0) := by
+    simpa only [mul_zero] using (tendsto_const_nhds :
+      Tendsto (fun _ : ℕ => σ*KR*KN) atTop (𝓝 (σ*KR*KN))).mul hE
+  filter_upwards [hU.eventually (eventually_lt_nhds (show 0<d/2 by positivity))] with j hj
+  intro r s hr hs hB hb
+  have hp := hgap ((w.partition j).step r) ((w.partition j).step s)
+    (by rw [(w.partition j).norm_step]; exact hB)
+    ((w.partition j).energy_step r hr).1 ((w.partition j).step_positive s hs) hb
+  have he := (w.partition j).forward_value_error r s
+    (fun i => (z i.val).1) (fun i => (z i.val).2) m σ KN hσ.le hKN.le hr
+  change |empiricalForwardValue r s (fun i => (z i.val).1)
+    (fun i => (z i.val).2) m σ KN-
+      populationForwardValue ((w.partition j).step r) ((w.partition j).step s) m σ KN|
+      ≤σ*empiricalNorm r*KN*E j at he
+  have hh := mul_le_mul_of_nonneg_right
+    (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hB hσ.le) hKN.le)
+    (show 0≤E j from add_nonneg (norm_nonneg _) (norm_nonneg _))
+  have hbound := (abs_le.mp (he.trans hh)).1
+  linarith only [hp,hbound,hj]
+
+/-- Uniformity of a fixed reverse scaled test, deduced from the
+already established convergence against every bounded sequence.
+The witness sequence is zero whenever no counterexample exists. -/
+theorem GaussianPopulationSampleApprox.reverse_scaled_test_uniform
+    {m σ : ℝ} {p : GaussianPopulationSolution m σ} {z : ℕ → ℝ × ℝ}
+    (w : GaussianPopulationSampleApprox p z) (hσ : 0 ≤ σ)
+    (KN t : ℝ) (hKN : 0 ≤ KN) (ht : |t| < 1/2) (ε : ℝ) (hε : 0 < ε) :
+    ∀ᶠ j : ℕ in atTop, ∀ n : Fin (j+1) → ℝ, empiricalNorm n ≤ KN →
+      |empiricalAuxiliaryPayoff (fun i => (1+t)*p.r (z i.val))
+        (fun i => p.s (z i.val)) n (fun i => (z i.val).1)
+        (fun i => (z i.val).2) m σ-
+      populationSignedSlackPayoff ((1+t) • p.r) p.s ((w.partition j).step n) m σ| < ε := by
+  classical
+  let D := fun (j : ℕ) (n : Fin (j+1) → ℝ) =>
+    empiricalAuxiliaryPayoff (fun i => (1+t)*p.r (z i.val))
+      (fun i => p.s (z i.val)) n (fun i => (z i.val).1)
+      (fun i => (z i.val).2) m σ-
+    populationSignedSlackPayoff ((1+t) • p.r) p.s ((w.partition j).step n) m σ
+  have hchoose (j : ℕ) : ∃ n : Fin (j+1) → ℝ, empiricalNorm n ≤ KN ∧
+      ((∃ v : Fin (j+1) → ℝ, empiricalNorm v ≤ KN ∧ ε ≤ |D j v|) → ε ≤ |D j n|) := by
+    by_cases h : ∃ v : Fin (j+1) → ℝ, empiricalNorm v ≤ KN ∧ ε ≤ |D j v|
+    · obtain ⟨v,hv,hv'⟩ := h
+      exact ⟨v,hv,fun _ => hv'⟩
+    · refine ⟨0,?_,fun hh => (h hh).elim⟩
+      simpa [empiricalNorm,empiricalInner] using hKN
+  choose n hn hbad using hchoose
+  have hlim : Tendsto (fun j => D j (n j)) atTop (𝓝 0) :=
+    w.reverse_scaled_test_close hσ KN t hKN ht n hn
+  have hnear := (Metric.tendsto_nhds.mp hlim) ε hε
+  filter_upwards [hnear] with j hj
+  intro v hv
+  change |D j v| < ε
+  by_contra! h
+  have hh := hbad j ⟨v,hv,h⟩
+  rw [Real.dist_eq,sub_zero] at hj
+  exact (not_lt_of_ge hh) hj
+
+/-- Every feasible reverse row has an eventual lower bound by the
+negative population saddle value, uniformly over the entire ball. -/
+theorem GaussianPopulationSampleApprox.reverse_uniform_lower
+    {m σ : ℝ} {p : GaussianPopulationSolution m σ} {z : ℕ → ℝ × ℝ}
+    (w : GaussianPopulationSampleApprox p z) (hσ : 0 ≤ σ)
+    (KN : ℝ) (hKN : 0 ≤ KN) (ε : ℝ) (hε : 0 < ε) :
+    ∀ᶠ j : ℕ in atTop, ∀ n : Fin (j+1) → ℝ, empiricalNorm n ≤ KN →
+      -populationSignedSlackPayoff p.r p.s p.n m σ-ε ≤
+      -empiricalAuxiliaryPayoff (fun i => p.r (z i.val))
+        (fun i => p.s (z i.val)) n (fun i => (z i.val).1)
+        (fun i => (z i.val).2) m σ := by
+  have h := w.reverse_scaled_test_uniform hσ KN 0 hKN (by norm_num) ε hε
+  filter_upwards [h] with j hj
+  intro n hn
+  have hh := hj n hn
+  simp only [zero_add,add_zero,one_mul,one_smul] at hh
+  have hmax := p.max_signed ((w.partition j).step n)
+  linarith only [(abs_lt.mp hh).2,hmax]
+
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -11593,5 +11726,10 @@ theorem finitePrimary_saddle_exists (M : ℕ) (hM : 0<M)
 #print axioms finitePrimaryPayoff_convex
 #print axioms finitePrimaryPayoff_concave
 #print axioms finitePrimary_saddle_exists
+
+#print axioms GaussianPopulationSolution.forward_deterministic_gap
+#print axioms GaussianPopulationSampleApprox.forward_gap
+#print axioms GaussianPopulationSampleApprox.reverse_scaled_test_uniform
+#print axioms GaussianPopulationSampleApprox.reverse_uniform_lower
 
 end PC830Aux
