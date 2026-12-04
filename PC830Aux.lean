@@ -11304,6 +11304,253 @@ theorem finitePrimaryPayoff_affine {M : ℕ} (A : Matrix (Fin M) (Fin M) ℝ)
 
 
 
+
+/-- Two fixed, feasible rescalings suffice to separate every distant point
+of the population multiplier ray. This is independent of the sampled fields. -/
+theorem GaussianPopulationSolution.reverse_two_ray_tests {m σ : ℝ}
+    (p : GaussianPopulationSolution m σ) (hm : 0 < m)
+    (KR : ℝ) (hKR : ‖p.r‖ < KR) (ε : ℝ) (hε : 0 < ε) :
+    ∃ tl tr : ℝ, |tl| < 1/2 ∧ |tr| < 1/2 ∧
+      ‖(1+tl) • p.r‖ < KR ∧ ‖(1+tr) • p.r‖ < KR ∧
+      ∀ k : ℝ, 0 ≤ k → ε ≤ ‖k • p.n-p.n‖ →
+        populationSignedSlackPayoff ((1+tl) • p.r) p.s (k • p.n) m σ <
+          populationSignedSlackPayoff p.r p.s p.n m σ ∨
+        populationSignedSlackPayoff ((1+tr) • p.r) p.s (k • p.n) m σ <
+          populationSignedSlackPayoff p.r p.s p.n m σ := by
+  let u := ⟪populationGaussianOne,p.r⟫_ℝ
+  let V := populationSignedSlackPayoff p.r p.s p.n m σ
+  let c := min (1/2 : ℝ) (ε/(2*‖p.n‖))
+  have hp : 0 < ‖p.n‖ := norm_pos_iff.mpr p.consumer_nonzero
+  have hu : 0 < 1-u := sub_pos.mpr (p.resource_mean_lt_one hm)
+  have hc : 0 < c := lt_min (by norm_num) (by positivity)
+  have hc' : c ≤ 1/2 := min_le_left _ _
+  have hcE : c*‖p.n‖ < ε := by
+    have h := mul_le_mul_of_nonneg_right
+      (min_le_right (1/2 : ℝ) (ε/(2*‖p.n‖))) hp.le
+    have he : ε/(2*‖p.n‖)*‖p.n‖=ε/2 := by
+      field_simp [hp.ne']
+    rw [he] at h
+    change c*‖p.n‖ ≤ ε/2 at h
+    linarith
+  have hl0 : 0 ≤ 1-c := by linarith
+  have hr0 : 0 ≤ 1+c := by linarith
+  obtain ⟨tl,htl,htlR,_,hL⟩ := p.reverse_ray_strict_test hm KR (1-c) hKR hl0 (by linarith)
+  obtain ⟨tr,htr,htrR,_,hR⟩ := p.reverse_ray_strict_test hm KR (1+c) hKR hr0 (by linarith)
+  rw [p.reverse_ray_test_formula (1-c) tl hl0 htl] at hL
+  rw [p.reverse_ray_test_formula (1+c) tr hr0 htr] at hR
+  change V+tl*(u+(1-c)*(1-u))-Real.log (1+tl) < V at hL
+  change V+tr*(u+(1+c)*(1-u))-Real.log (1+tr) < V at hR
+  have htlp : 0 < 1+tl := by have h := (abs_lt.mp htl).1; linarith
+  have htrp : 0 < 1+tr := by have h := (abs_lt.mp htr).1; linarith
+  have hlogL := Real.log_le_sub_one_of_pos htlp
+  have hlogR := Real.log_le_sub_one_of_pos htrp
+  have htl_sign : 0 < tl := by
+    have h : 0 < tl*(c*(1-u)) := by nlinarith only [hL,hlogL]
+    by_contra! hn
+    have hh := mul_nonpos_of_nonpos_of_nonneg hn (mul_nonneg hc.le hu.le)
+    linarith only [h,hh]
+  have htr_sign : tr < 0 := by
+    have h : tr*(c*(1-u)) < 0 := by nlinarith only [hR,hlogR]
+    by_contra! hn
+    have hh := mul_nonneg hn (mul_nonneg hc.le hu.le)
+    linarith only [h,hh]
+  refine ⟨tl,tr,htl,htr,htlR,htrR,?_⟩
+  intro k hk hfar
+  have he : ‖k • p.n-p.n‖=|k-1|*‖p.n‖ := by
+    rw [show k • p.n-p.n=(k-1) • p.n by rw [sub_smul,one_smul],
+      norm_smul,Real.norm_eq_abs]
+  have hside : k ≤ 1-c ∨ 1+c ≤ k := by
+    by_contra! h
+    have hsmall : |k-1|<c := abs_lt.mpr ⟨by linarith [h.1],by linarith [h.2]⟩
+    have hh := mul_lt_mul_of_pos_right hsmall hp
+    rw [he] at hfar
+    linarith only [hh,hcE,hfar]
+  rcases hside with hkL|hkR
+  · left
+    rw [p.reverse_ray_test_formula k tl hk htl]
+    change V+tl*(u+k*(1-u))-Real.log (1+tl)<V
+    have hmono := mul_nonneg (mul_nonneg htl_sign.le hu.le) (sub_nonneg.mpr hkL)
+    nlinarith only [hmono,hL]
+  · right
+    rw [p.reverse_ray_test_formula k tr hk htr]
+    change V+tr*(u+k*(1-u))-Real.log (1+tr)<V
+    have hmono := mul_nonpos_of_nonpos_of_nonneg
+      (mul_nonpos_of_nonpos_of_nonneg htr_sign.le hu.le) (sub_nonneg.mpr hkR)
+    nlinarith only [hmono,hR]
+
+/-- The base test and two deterministic scaled tests give a positive uniform
+gap on the bounded multiplier domain outside a fixed norm neighborhood.
+No sample-dependent threshold is introduced. -/
+theorem GaussianPopulationSolution.reverse_deterministic_three_test_gap
+    {m σ : ℝ} (p : GaussianPopulationSolution m σ) (hm : 0 < m) (hσ : 0 < σ)
+    (KR KN : ℝ) (hKR : ‖p.r‖ < KR) (ε : ℝ) (hε : 0 < ε) :
+    ∃ tl tr : ℝ, |tl| < 1/2 ∧ |tr| < 1/2 ∧
+      ‖(1+tl) • p.r‖ < KR ∧ ‖(1+tr) • p.r‖ < KR ∧
+      ∃ d > 0, ∀ y : Lp ℝ 2 populationGaussianLaw,
+        ‖y‖ ≤ KN → ε ≤ ‖y-p.n‖ →
+        (populationSignedSlackPayoff p.r p.s y m σ <
+          populationSignedSlackPayoff p.r p.s p.n m σ-d) ∨
+        (populationSignedSlackPayoff ((1+tl) • p.r) p.s y m σ <
+          populationSignedSlackPayoff p.r p.s p.n m σ-d) ∨
+        (populationSignedSlackPayoff ((1+tr) • p.r) p.s y m σ <
+          populationSignedSlackPayoff p.r p.s p.n m σ-d) := by
+  obtain ⟨tl,tr,htl,htr,htlR,htrR,hRay⟩ := p.reverse_two_ray_tests hm KR hKR ε hε
+  refine ⟨tl,tr,htl,htr,htlR,htrR,?_⟩
+  by_contra! h
+  let V := populationSignedSlackPayoff p.r p.s p.n m σ
+  let d := fun j : ℕ => 1/((j:ℝ)+1)
+  have hd (j : ℕ) : 0 < d j := by unfold d; positivity
+  choose y hy hfar hB hL hR using fun j => h (d j) (hd j)
+  have hD : Tendsto d atTop (𝓝 0) := by
+    unfold d
+    exact tendsto_one_div_add_atTop_nhds_zero_nat
+  have hBase : Tendsto (fun j => V-populationSignedSlackPayoff p.r p.s (y j) m σ)
+      atTop (𝓝 0) := by
+    apply tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds hD
+    · intro j
+      exact sub_nonneg.mpr (p.max_signed (y j))
+    · intro j
+      have hh := hB j
+      change V-d j ≤ populationSignedSlackPayoff p.r p.s (y j) m σ at hh
+      linarith only [hh]
+  let k : ℕ → ℝ := fun j => ‖y j‖/‖p.n‖
+  let e : ℕ → Lp ℝ 2 populationGaussianLaw := fun j => y j-k j • p.n
+  let b := -σ*⟪populationGaussianH,p.r⟫_ℝ
+  have hp : 0 < ‖p.n‖ := norm_pos_iff.mpr p.consumer_nonzero
+  have hb : 0 < b := mul_pos_of_neg_of_neg (neg_neg_of_pos hσ) p.H_neg
+  have hUpper : Tendsto (fun j => Real.sqrt
+      (2*KN*(V-populationSignedSlackPayoff p.r p.s (y j) m σ)/b)) atTop (𝓝 0) := by
+    have hh := Real.continuous_sqrt.continuousAt.tendsto.comp
+      (((tendsto_const_nhds.mul hBase).div_const b) :
+        Tendsto (fun j => (2*KN)*(V-populationSignedSlackPayoff p.r p.s (y j) m σ)/b)
+          atTop (𝓝 ((2*KN)*0/b)))
+    simpa only [mul_zero,zero_div,Real.sqrt_zero,Function.comp_def] using hh
+  have hNorm : Tendsto (fun j => ‖e j‖) atTop (𝓝 0) := by
+    apply tendsto_of_tendsto_of_tendsto_of_le_of_le
+      tendsto_const_nhds hUpper (fun _ => norm_nonneg _)
+    intro j
+    have hh := p.reverse_ray_distance_bound hσ (y j) KN (hy j)
+    change ‖e j‖^2 ≤ 2*KN*(V-populationSignedSlackPayoff p.r p.s (y j) m σ)/b at hh
+    change ‖e j‖ ≤ Real.sqrt (2*KN*(V-populationSignedSlackPayoff p.r p.s (y j) m σ)/b)
+    rw [← Real.sqrt_sq (norm_nonneg (e j))]
+    exact Real.sqrt_le_sqrt hh
+  have hErr : Tendsto e atTop (𝓝 0) := by
+    apply Metric.tendsto_nhds.mpr
+    intro δ hδ
+    filter_upwards [hNorm.eventually (eventually_lt_nhds hδ)] with j hj
+    simpa [dist_eq_norm] using hj
+  have hk : ∀ j, k j ∈ Set.Icc 0 (KN/‖p.n‖) := by
+    intro j
+    exact ⟨div_nonneg (norm_nonneg _) hp.le,div_le_div_of_nonneg_right (hy j) hp.le⟩
+  obtain ⟨a,ha,χ,hχ,hlim⟩ := isCompact_Icc.tendsto_subseq hk
+  have hScale : Tendsto (fun j => k (χ j) • p.n) atTop (𝓝 (a • p.n)) :=
+    hlim.smul tendsto_const_nhds
+  have hNear : Tendsto (fun j => y (χ j)) atTop (𝓝 (a • p.n)) := by
+    have hh := (hErr.comp hχ.tendsto_atTop).add hScale
+    simpa [Function.comp_def,e,sub_add_cancel] using hh
+  have hfar' : ε ≤ ‖a • p.n-p.n‖ := by
+    have hh := (hNear.sub (tendsto_const_nhds :
+      Tendsto (fun _ : ℕ => p.n) atTop (𝓝 p.n))).norm
+    exact ge_of_tendsto hh (Eventually.of_forall (fun j => hfar (χ j)))
+  have hTest (t : ℝ)
+      (htest : ∀ j, V-d j ≤ populationSignedSlackPayoff ((1+t) • p.r) p.s (y j) m σ) :
+      V ≤ populationSignedSlackPayoff ((1+t) • p.r) p.s (a • p.n) m σ := by
+    have hPay : Tendsto (fun j => populationSignedSlackPayoff ((1+t) • p.r) p.s
+        (y (χ j)) m σ) atTop (𝓝 (populationSignedSlackPayoff ((1+t) • p.r) p.s (a • p.n) m σ)) :=
+      (populationSignedSlackPayoff_continuous_multiplier ((1+t) • p.r) p.s m σ).continuousAt.tendsto.comp hNear
+    have hD' : Tendsto (fun j => d (χ j)) atTop (𝓝 0) := hD.comp hχ.tendsto_atTop
+    have hLim := (hPay.add hD').sub (tendsto_const_nhds :
+      Tendsto (fun _ : ℕ => V) atTop (𝓝 V))
+    have hle := ge_of_tendsto hLim (Eventually.of_forall (fun j => by
+      have hh := htest (χ j)
+      change 0 ≤ populationSignedSlackPayoff ((1+t) • p.r) p.s (y (χ j)) m σ+d (χ j)-V
+      linarith only [hh]))
+    linarith only [hle]
+  exact (hRay a ha.1 hfar').elim
+    (fun h => (not_lt_of_ge (hTest tl hL)) h)
+    (fun h => (not_lt_of_ge (hTest tr hR)) h)
+
+/-- Transfer the deterministic three-test gap to feasible empirical reverse
+rows. The positive gap is fixed before the sample approximation is chosen. -/
+theorem GaussianPopulationSolution.reverse_empirical_gap
+    {m σ : ℝ} (p : GaussianPopulationSolution m σ) (hm : 0 < m) (hσ : 0 < σ)
+    (KR KS KN : ℝ) (hKR : ‖p.r‖ < KR) (hKS : ‖p.s‖ < KS) (hKN : 0 ≤ KN)
+    (ε : ℝ) (hε : 0 < ε) :
+    ∃ d > 0, ∀ {z : ℕ → ℝ × ℝ} (w : GaussianPopulationSampleApprox p z),
+      ∀ᶠ j : ℕ in atTop, ∀ n : Fin (j+1) → ℝ, empiricalNorm n ≤ KN →
+        ε ≤ ‖(w.partition j).step n-p.n‖ →
+        ∃ r s : Fin (j+1) → ℝ, r ∈ empiricalResourceSet (j+1) KR ∧
+          s ∈ empiricalSlackSet (j+1) KS ∧
+          -populationSignedSlackPayoff p.r p.s p.n m σ+d ≤
+            -empiricalAuxiliaryPayoff r s n (fun i => (z i.val).1)
+              (fun i => (z i.val).2) m σ := by
+  obtain ⟨tl,tr,htl,htr,htlR,htrR,d,hd,hgap⟩ :=
+    p.reverse_deterministic_three_test_gap hm hσ KR KN hKR ε hε
+  refine ⟨d/2,by positivity,?_⟩
+  intro z w
+  let V := populationSignedSlackPayoff p.r p.s p.n m σ
+  have hTest (t : ℝ) (ht : |t| < 1/2) (htR : ‖(1+t) • p.r‖ < KR) :
+      ∀ᶠ j : ℕ in atTop, ∀ n : Fin (j+1) → ℝ, empiricalNorm n ≤ KN →
+        populationSignedSlackPayoff ((1+t) • p.r) p.s ((w.partition j).step n) m σ < V-d →
+        ∃ r s : Fin (j+1) → ℝ, r ∈ empiricalResourceSet (j+1) KR ∧
+          s ∈ empiricalSlackSet (j+1) KS ∧
+          -V+d/2 ≤ -empiricalAuxiliaryPayoff r s n
+            (fun i => (z i.val).1) (fun i => (z i.val).2) m σ := by
+    filter_upwards [w.scaled_resource_feasible KR t ht htR,w.slack_feasible KS hKS,
+      w.reverse_scaled_test_uniform hσ.le KN t hKN ht (d/2) (by positivity)] with j hj hs he
+    intro n hn hpop
+    refine ⟨(fun i => (1+t)*p.r (z i.val)),(fun i => p.s (z i.val)),
+      ⟨hj.2.le,fun i => (hj.1 i).le⟩,⟨hs.le,fun i => w.slack_pos i.val⟩,?_⟩
+    have hh := (abs_lt.mp (he n hn)).2
+    linarith only [hh,hpop]
+  filter_upwards [hTest 0 (by norm_num) (by simpa using hKR),
+    hTest tl htl htlR,hTest tr htr htrR] with j h0 h1 h2
+  intro n hn hfar
+  have hN : ‖(w.partition j).step n‖ ≤ KN := by rw [(w.partition j).norm_step]; exact hn
+  rcases hgap ((w.partition j).step n) hN hfar with h|h|h
+  · apply h0 n hn
+    simpa only [add_zero,one_smul,V] using h
+  · exact h1 n hn h
+  · exact h2 n hn h
+
+/-- An interior normalized primary saddle satisfies the untruncated official
+equilibrium equations. The norm normalizations are accounted for exactly. -/
+theorem finitePrimary_interior_equilibrium {M : ℕ} (hM : 0 < M)
+    (C : Fin M → Fin M → ℝ) (KR KS KN : ℝ)
+    (hKR : 0 < KR) (hKS : 0 < KS) (hKN : 0 < KN)
+    (r s n : Fin M → ℝ)
+    (hr : ∀ i, Real.exp (-(M:ℝ)^2) < r i) (hs : ∀ i, 0 ≤ s i)
+    (hrB : empiricalNorm r < KR) (hsB : empiricalNorm s < KS)
+    (hnB : empiricalNorm n < KN)
+    (hmax : ∀ y ∈ empiricalBall M KN,
+      finitePrimaryPayoff C r s y (1/10) ≤ finitePrimaryPayoff C r s n (1/10))
+    (hmin : ∀ y ∈ empiricalPrimalSet M KR KS,
+      finitePrimaryPayoff C r s n (1/10) ≤ finitePrimaryPayoff C y.1 y.2 n (1/10)) :
+    Equilibrium C n r ∧ s = invasionSlack C (1/10) r := by
+  have hMr : (0:ℝ) < M := by exact_mod_cast hM
+  have hrset : r ∈ empiricalResourceSet M KR := ⟨hrB.le,fun i => (hr i).le⟩
+  apply interior_compact_slack_saddle_equilibrium C (Real.exp (-(M:ℝ)^2))
+    ((M:ℝ)*KR^2) ((M:ℝ)*KS^2) ((M:ℝ)*KN^2) (Real.exp_pos _) r s n hr hs
+    ((empiricalNorm_lt_iff hM r KR hKR).mp hrB)
+    ((empiricalNorm_lt_iff hM s KS hKS).mp hsB)
+    ((empiricalNorm_lt_iff hM n KN hKN).mp hnB)
+  · intro y hy
+    have hy' : y ∈ empiricalBall M KN := (empiricalNorm_le_iff hM y KN hKN.le).mpr hy
+    have h := hmax y hy'
+    rw [finitePrimaryPayoff_eq KR C r s y _ hrset,
+      finitePrimaryPayoff_eq KR C r s n _ hrset] at h
+    exact (div_le_div_iff_of_pos_right hMr).mp h
+  · intro r' s' hr' hs' hrB' hsB'
+    have hR : r' ∈ empiricalResourceSet M KR :=
+      ⟨(empiricalNorm_le_iff hM r' KR hKR.le).mpr hrB',hr'⟩
+    have hS : s' ∈ empiricalSlackSet M KS :=
+      ⟨(empiricalNorm_le_iff hM s' KS hKS.le).mpr hsB',hs'⟩
+    have h := hmin (r',s') (show (r',s') ∈ empiricalPrimalSet M KR KS from ⟨hR,hS⟩)
+    change finitePrimaryPayoff C r s n (1/10) ≤ finitePrimaryPayoff C r' s' n (1/10) at h
+    rw [finitePrimaryPayoff_eq KR C r s n _ hrset,
+      finitePrimaryPayoff_eq KR C r' s' n _ hR] at h
+    exact (div_le_div_iff_of_pos_right hMr).mp h
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -11838,6 +12085,12 @@ theorem finitePrimaryPayoff_affine {M : ℕ} (A : Matrix (Fin M) (Fin M) ℝ)
 
 #print axioms finitePreference_full_rank
 #print axioms finitePrimaryPayoff_affine
+
+
+#print axioms GaussianPopulationSolution.reverse_two_ray_tests
+#print axioms GaussianPopulationSolution.reverse_deterministic_three_test_gap
+#print axioms GaussianPopulationSolution.reverse_empirical_gap
+#print axioms finitePrimary_interior_equilibrium
 
 
 end PC830Aux
