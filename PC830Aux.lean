@@ -7831,6 +7831,157 @@ theorem population_square_tail (x : Lp ℝ 2 populationGaussianLaw)
   nlinarith only [hh,hMark]
 
 
+
+/-- The mass identity bounds the consumer mean uniformly, even though
+the L2 norm of the consumer need not have a uniform bound in sigma. -/
+theorem GaussianPopulationSolution.consumer_mean_bound {m σ : ℝ}
+    (p : GaussianPopulationSolution m σ) (hm : 0 < m) :
+    ⟪populationGaussianOne,p.n⟫_ℝ ≤ 1/m := by
+  have hu : 0 ≤ ⟪populationGaussianOne,p.r⟫_ℝ :=
+    populationGaussian_mean_nonneg p.r
+      ((populationResourceEnergy_positive_ae _ p.r p.energy_finite).mono (fun _ h => h.le))
+  have h := p.mass_balance
+  apply (le_div_iff₀ hm).mpr
+  nlinarith only [h,hu]
+
+/-- The reference resource controls sigma times the consumer norm for
+all genuine signed population saddles, uniformly at small disorder. -/
+theorem gaussianPopulation_signed_noise_norm_uniform (m : ℝ) (hm : 0 < m) :
+    ∃ T > 0, ∃ σ0 > 0, ∀ σ, 0 < σ → σ < σ0 →
+      ∀ p : GaussianPopulationSolution m σ, σ*‖p.n‖ ≤ T := by
+  let r := populationReference m hm
+  let F := (populationResourceEnergy populationGaussianLaw r).toReal
+  let d := populationReferenceD m hm
+  let T := max 1 (2*(F-1)/d)
+  have hd : 0 < d := populationReferenceD_pos m hm
+  have hT : 0 < T := (by norm_num : (0:ℝ) < 1).trans_le (le_max_left _ _)
+  obtain ⟨σ0,hσ0,hupper⟩ := populationReference_weakDisorder_upper m hm
+  refine ⟨T,hT,σ0,hσ0,?_⟩
+  intro σ hσ hs p
+  have hv := populationGaussian_mean_nonneg p.n p.consumer_pos
+  have hF := populationResourceEnergy_real_ge_one _ p.r p.energy_finite
+  have hmin := p.min_resource r 0 (populationReference_energy_finite m hm) (populationPositiveCone_zero _)
+  rw [populationSignedSlackPayoff_expand,inner_zero_right,add_zero] at hmin
+  have h := hupper σ hσ hs p.n p.consumer_pos
+  rw [populationPayoff_coe_real _ _ _ _ _ _ _ _ (populationReference_energy_finite m hm),
+    EReal.coe_le_coe_iff] at h
+  change populationRealPayoff populationGaussianLaw populationGaussianOne populationGaussianG
+    populationGaussianH m σ r p.n ≤ F-(m/4)*⟪populationGaussianOne,p.n⟫_ℝ-σ*d*‖p.n‖/2 at h
+  have hnon : 0 ≤ (m/4)*⟪populationGaussianOne,p.n⟫_ℝ := by positivity
+  have hb : σ*‖p.n‖ ≤ 2*(F-1)/d := by
+    apply (le_div_iff₀ hd).mpr
+    nlinarith only [hF,hmin,h,hnon]
+  exact hb.trans (le_max_right _ _)
+
+/-- Uniform vanishing of the positive noise correlation as sigma goes
+to zero, derived from the actual Gaussian L2 tail and mass identity. -/
+theorem gaussianPopulation_signed_noise_uniform (m : ℝ) (hm : 0 < m) :
+    ∀ ε > 0, ∃ σ0 > 0, ∀ σ, 0 < σ → σ < σ0 →
+      ∀ p : GaussianPopulationSolution m σ, σ*⟪populationGaussianG,p.n⟫_ℝ < ε := by
+  intro ε hε
+  obtain ⟨T,hT,σ1,hσ1,hNorm⟩ := gaussianPopulation_signed_noise_norm_uniform m hm
+  obtain ⟨A,hA,hTail⟩ := populationGaussianTail_small (ε/(2*T)) (by positivity)
+  let σ2 := ε*m/(2*(A+1))
+  have hσ2 : 0 < σ2 := by unfold σ2; positivity
+  refine ⟨min σ1 σ2,lt_min hσ1 hσ2,?_⟩
+  intro σ hσ hs p
+  have hN := hNorm σ hσ (hs.trans_le (min_le_left _ _)) p
+  have hv := p.consumer_mean_bound hm
+  have hv0 := populationGaussian_mean_nonneg p.n p.consumer_pos
+  have hs' : σ < σ2 := hs.trans_le (min_le_right _ _)
+  have hσA : σ*(A+1) < ε*m/2 := by
+    have h := (lt_div_iff₀ (by positivity : 0 < 2*(A+1))).mp hs'
+    change σ*(2*(A+1)) < ε*m at h
+    nlinarith only [h]
+  have hfirst : σ*A*⟪populationGaussianOne,p.n⟫_ℝ < ε/2 := by
+    have hh := mul_le_mul_of_nonneg_left hv (mul_nonneg hσ.le hA)
+    have hh' : σ*A/m < ε/2 := by
+      apply (div_lt_iff₀ hm).mpr
+      nlinarith only [hσA,hσ]
+    exact hh.trans_lt (by simpa [div_eq_mul_inv,mul_assoc] using hh')
+  have htail := hTail A le_rfl hA
+  have htailT : ‖populationGaussianTail A hA‖*T < ε/2 := by
+    have hh := (lt_div_iff₀ (by positivity : 0 < 2*T)).mp htail
+    nlinarith only [hh]
+  have hsecond : ‖populationGaussianTail A hA‖*(σ*‖p.n‖) < ε/2 :=
+    (mul_le_mul_of_nonneg_left hN (norm_nonneg _)).trans_lt htailT
+  have hsplit := populationGaussian_tail_split p.n p.consumer_pos A hA
+  have hh := mul_le_mul_of_nonneg_left hsplit hσ.le
+  nlinarith only [hh,hfirst,hsecond]
+
+/-- The actual L2 constant resource has the scalar logarithmic energy. -/
+theorem populationConstantResource_energy (c : ℝ) (hc : 0 < c) :
+    populationResourceEnergy populationGaussianLaw (c • populationGaussianOne) ≠ ⊤ ∧
+    (populationResourceEnergy populationGaussianLaw (c • populationGaussianOne)).toReal =
+      resourceCost c := by
+  have hAE : ∀ᵐ z ∂populationGaussianLaw, (c • populationGaussianOne :
+      Lp ℝ 2 populationGaussianLaw) z = c := by
+    filter_upwards [Lp.coeFn_smul c populationGaussianOne,populationGaussianOne_ae] with z hz he
+    rw [hz]
+    change c*populationGaussianOne z=c
+    rw [he,mul_one]
+  have he : populationResourceEnergy populationGaussianLaw (c • populationGaussianOne)=
+      ENNReal.ofReal (resourceCost c) := by
+    unfold populationResourceEnergy
+    calc
+      _ = ∫⁻ _ : ℝ × ℝ, ENNReal.ofReal (resourceCost c) ∂populationGaussianLaw := by
+        apply lintegral_congr_ae
+        filter_upwards [hAE] with z hz
+        rw [hz,extendedResourceCost,if_pos hc]
+      _ = _ := by simp
+  rw [he]
+  exact ⟨ENNReal.ofReal_ne_top,ENNReal.toReal_ofReal
+    ((by norm_num : (0:ℝ) ≤ 1).trans (resourceCost_ge_one c hc))⟩
+
+/-- Lower and upper saddle tests at the exact zero-disorder solution
+bound the logarithmic Bregman divergence of the true resource. -/
+theorem GaussianPopulationSolution.zero_disorder_energy_gap {σ : ℝ}
+    (p : GaussianPopulationSolution (1/10) σ) (hσ : 0 ≤ σ) :
+    (populationResourceEnergy populationGaussianLaw p.r).toReal-resourceCost (1/20)+
+      19*(⟪populationGaussianOne,p.r⟫_ℝ-1/20) ≤
+        σ*(19/2)*‖p.r‖+(σ*⟪populationGaussianG,p.n⟫_ℝ)/20 := by
+  let e := populationGaussianOne
+  let g := populationGaussianG
+  let h := populationGaussianH
+  let r0 := (1/20:ℝ) • e
+  let n0 := (19/2:ℝ) • e
+  have hr0 := populationConstantResource_energy (1/20) (by norm_num)
+  have hn0 : n0 ∈ populationPositiveCone populationGaussianLaw :=
+    populationPositiveCone_smul _ _ _ (by norm_num) populationGaussianOne_positive
+  have hslack := population_inner_nonneg _ n0 p.s hn0 p.slack_pos
+  have hmax := p.max_signed n0
+  rw [populationSignedSlackPayoff_expand] at hmax
+  have hmin := p.min_resource r0 0 hr0.1 (populationPositiveCone_zero _)
+  rw [p.value_eq,populationSignedSlackPayoff_expand,inner_zero_right,add_zero] at hmin
+  have he : ⟪e,e⟫_ℝ=1 := by rw [real_inner_self_eq_norm_sq]; simp [e,populationGaussianOne_norm]
+  have hg : ⟪g,e⟫_ℝ=0 := populationGaussianG_centered
+  have hh : ⟪h,e⟫_ℝ=0 := populationGaussianH_centered
+  have heN : ‖e‖=1 := populationGaussianOne_norm
+  have hcor : -‖p.r‖ ≤ ⟪h,p.r⟫_ℝ := by
+    have hh := abs_real_inner_le_norm h p.r
+    rw [show ‖h‖=1 from populationGaussianH_norm,one_mul] at hh
+    exact (abs_le.mp hh).1
+  have hcor' := mul_le_mul_of_nonneg_left hcor (show 0 ≤ σ*(19/2) by positivity)
+  change (populationRealPayoff populationGaussianLaw e g h (1/10) σ p.r n0+
+      ⟪n0,p.s⟫_ℝ) ≤ populationSignedSlackPayoff p.r p.s p.n (1/10) σ at hmax
+  -- The right hand side of the preceding display is the saddle energy;
+  -- the slack pairing remains nonnegative.
+  change populationSignedSlackPayoff p.r p.s p.n (1/10) σ ≤
+    populationRealPayoff populationGaussianLaw e g h (1/10) σ r0 p.n at hmin
+  unfold populationRealPayoff n0 at hmax
+  simp only [real_inner_smul_left,real_inner_smul_right,norm_smul,
+    Real.norm_of_nonneg (by norm_num : (0:ℝ)≤19/2),he,heN,hg,mul_zero,zero_mul,mul_one,add_zero] at hmax
+  unfold populationRealPayoff r0 at hmin
+  simp only [real_inner_smul_left,real_inner_smul_right,norm_smul,
+    Real.norm_of_nonneg (by norm_num : (0:ℝ)≤1/20),he,heN,hh,mul_zero,zero_mul,mul_one,add_zero] at hmin
+  have heR : (populationResourceEnergy populationGaussianLaw ((1/20:ℝ) • e)).toReal=
+    resourceCost (1/20) := hr0.2
+  rw [heR] at hmin
+  have hs0 : 0 ≤ ⟪(19/2:ℝ) • e,p.s⟫_ℝ := hslack
+  change _ ≤ σ*(19/2)*‖p.r‖+(σ*⟪g,p.n⟫_ℝ)/20
+  nlinarith only [hmax,hmin,hcor',hs0,real_inner_comm e p.r,real_inner_comm e p.n]
+
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -8188,5 +8339,11 @@ theorem population_square_tail (x : Lp ℝ 2 populationGaussianLaw)
 #print axioms populationGaussian_snd_measureReal
 #print axioms populationGaussian_extinction_smallball
 #print axioms population_square_tail
+
+#print axioms GaussianPopulationSolution.consumer_mean_bound
+#print axioms gaussianPopulation_signed_noise_norm_uniform
+#print axioms gaussianPopulation_signed_noise_uniform
+#print axioms populationConstantResource_energy
+#print axioms GaussianPopulationSolution.zero_disorder_energy_gap
 
 end PC830Aux
