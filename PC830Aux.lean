@@ -10572,6 +10572,334 @@ theorem GaussianPopulationSampleApprox.reverse_localization
   exact p.reverse_localization_sequence hm hσ KR KN hKR Y hY hBase hTest
 
 
+/-- A nonzero one-variable polynomial has only finitely many roots, and
+the scalar Gaussian law assigns zero mass to every finite set. -/
+theorem standardGaussian_polynomial_ne_zero (p : Polynomial ℝ) (hp : p ≠ 0) :
+    ∀ᵐ x ∂gaussianReal 0 1, p.eval x ≠ 0 := by
+  classical
+  letI : NullSingletonClass (gaussianReal 0 1) :=
+    nullSingletonClass_gaussianReal (by norm_num : (1 : NNReal) ≠ 0)
+  have h := p.roots.toFinset.finite_toSet.countable.ae_notMem (gaussianReal 0 1)
+  filter_upwards [h] with x hx
+  intro hx0
+  apply hx
+  exact Multiset.mem_toFinset.mpr ((Polynomial.mem_roots hp).mpr hx0)
+
+/-- A nonzero multivariate polynomial cannot vanish with positive
+probability under independent Gaussian coordinates. The induction uses
+a nonzero coefficient in the last polynomial representation and Fubini. -/
+theorem standardGaussianPi_mvPolynomial_ne_zero (d : ℕ)
+    (p : MvPolynomial (Fin d) ℝ) (hp : p ≠ 0) :
+    ∀ᵐ z ∂standardGaussianPi d, MvPolynomial.eval z p ≠ 0 := by
+  induction d with
+  | zero =>
+    filter_upwards [] with z
+    have hi : Function.Injective (MvPolynomial.aeval z : MvPolynomial (Fin 0) ℝ →ₐ[ℝ] ℝ) :=
+      MvPolynomial.aeval_injective_iff_of_isEmpty.mpr (by
+        simpa using (Function.injective_id : Function.Injective (id : ℝ → ℝ)))
+    intro hz
+    apply hp
+    apply hi
+    change MvPolynomial.eval z p = MvPolynomial.eval z 0
+    simpa using hz
+  | succ d ih =>
+    classical
+    let q := MvPolynomial.finSuccEquiv ℝ d p
+    have hq : q ≠ 0 := by
+      intro h
+      apply hp
+      apply (MvPolynomial.finSuccEquiv ℝ d).injective
+      simpa [q] using h
+    obtain ⟨k, hk⟩ := (Polynomial.support_nonempty.mpr hq).exists_mem
+    have hc : q.coeff k ≠ 0 := Polynomial.mem_support_iff.mp hk
+    let γ : Measure ℝ := gaussianReal 0 1
+    let ν : Measure (Fin d → ℝ) := standardGaussianPi d
+    letI : IsProbabilityMeasure ν := by
+      dsimp [ν, standardGaussianPi]
+      infer_instance
+    let e := MeasurableEquiv.piFinSuccAbove (fun _ : Fin (d+1) => ℝ) (0 : Fin (d+1))
+    have hm : MeasurePreserving e (standardGaussianPi (d+1)) (γ.prod ν) :=
+      measurePreserving_piFinSuccAbove (fun _ : Fin (d+1) => γ) (0 : Fin (d+1))
+    have he (t : ℝ) (y : Fin d → ℝ) : e.symm (t,y) = (Fin.cons t y : Fin (d+1) → ℝ) := by
+      change (0 : Fin (d+1)).insertNth t y = (Fin.cons t y : Fin (d+1) → ℝ)
+      funext i
+      refine Fin.cases ?_ (fun j => ?_) i
+      · simp [Fin.insertNth_apply_same]
+      · simpa using (Fin.insertNth_apply_succAbove (0 : Fin (d+1)) t y j)
+    have hs : ∀ᵐ y ∂ν, ∀ᵐ t ∂γ, MvPolynomial.eval (e.symm (t,y)) p ≠ 0 := by
+      filter_upwards [ih (q.coeff k) hc] with y hy
+      have hmap : q.map (MvPolynomial.eval y) ≠ 0 := by
+        intro h
+        have hh := congrArg (fun r : Polynomial ℝ => r.coeff k) h
+        rw [MvPolynomial.coeff_eval_eq_eval_coeff] at hh
+        exact hy (by simpa using hh)
+      filter_upwards [standardGaussian_polynomial_ne_zero _ hmap] with t ht
+      rw [he, MvPolynomial.eval_eq_eval_mv_eval']
+      exact ht
+    have hmeas : MeasurableSet {a : ℝ × (Fin d → ℝ) |
+        MvPolynomial.eval (e.symm a) p ≠ 0} :=
+      ((MvPolynomial.continuous_eval p).measurable.comp e.symm.measurable)
+        (measurableSet_singleton (0 : ℝ)).compl
+    have hprod : ∀ᵐ a ∂γ.prod ν, MvPolynomial.eval (e.symm a) p ≠ 0 :=
+      (Measure.ae_prod_iff_ae_ae hmeas).mpr ((Measure.ae_ae_comm hmeas).mpr hs)
+    have hmap : ∀ᵐ a ∂Measure.map e (standardGaussianPi (d+1)),
+        MvPolynomial.eval (e.symm a) p ≠ 0 := by
+      rw [hm.map_eq]
+      exact hprod
+    filter_upwards [ae_of_ae_map e.measurable.aemeasurable hmap] with z hz
+    simpa only [e.symm_apply_apply] using hz
+
+/-- The polynomial zero-set result is invariant under relabeling a finite
+collection of Gaussian coordinates. -/
+theorem gaussianProduct_mvPolynomial_ne_zero {K : Type*} [Fintype K]
+    (p : MvPolynomial K ℝ) (hp : p ≠ 0) :
+    ∀ᵐ z ∂gaussianProduct K, MvPolynomial.eval z p ≠ 0 := by
+  classical
+  let d := Fintype.card K
+  let e : K ≃ Fin d := Fintype.equivFin K
+  let q := MvPolynomial.renameEquiv ℝ e p
+  have hq : q ≠ 0 := by
+    intro h
+    apply hp
+    apply (MvPolynomial.renameEquiv ℝ e).injective
+    simpa only [q, map_zero] using h
+  let E := MeasurableEquiv.piCongrLeft (fun _ : Fin d => ℝ) e
+  have hm : MeasurePreserving E (gaussianProduct K) (standardGaussianPi d) :=
+    measurePreserving_piCongrLeft (fun _ : Fin d => gaussianReal 0 1) e
+  have h : ∀ᵐ z ∂Measure.map E (gaussianProduct K), MvPolynomial.eval z q ≠ 0 := by
+    rw [hm.map_eq]
+    exact standardGaussianPi_mvPolynomial_ne_zero d q hq
+  filter_upwards [ae_of_ae_map E.measurable.aemeasurable h] with z hz
+  change MvPolynomial.eval (E z) (MvPolynomial.rename e p) ≠ 0 at hz
+  rw [MvPolynomial.eval_rename] at hz
+  have he : E z ∘ e = z := by
+    funext i
+    change E z (e i) = z i
+    simp only [E, MeasurableEquiv.piCongrLeft_apply_apply, e.symm_apply_apply]
+  rwa [he] at hz
+
+/-- Every square matrix with independent nondegenerate Gaussian
+perturbations is nonsingular almost surely, even with an arbitrary
+deterministic mean matrix. -/
+theorem affine_gaussian_matrix_det_ne_zero (M : ℕ)
+    (A : Matrix (Fin M) (Fin M) ℝ) (a : ℝ) (ha : a ≠ 0) :
+    ∀ᵐ z ∂gaussianProduct (Fin M × Fin M),
+      Matrix.det (fun i j => A i j + a*z (i,j) : Matrix (Fin M) (Fin M) ℝ) ≠ 0 := by
+  classical
+  let B : Matrix (Fin M) (Fin M) (MvPolynomial (Fin M × Fin M) ℝ) :=
+    fun i j => MvPolynomial.C (A i j) + MvPolynomial.C a * MvPolynomial.X (i,j)
+  let p := B.det
+  have he (z : (Fin M × Fin M) → ℝ) :
+      MvPolynomial.eval z p =
+        Matrix.det (fun i j => A i j + a*z (i,j) : Matrix (Fin M) (Fin M) ℝ) := by
+    change (MvPolynomial.eval z) B.det = _
+    rw [RingHom.map_det]
+    congr 1
+    ext i j
+    change (MvPolynomial.eval z) (B i j) = _
+    simp [B]
+  let I : Matrix (Fin M) (Fin M) ℝ := 1
+  let z₀ : (Fin M × Fin M) → ℝ := fun ij =>
+    (I ij.1 ij.2 - A ij.1 ij.2)/a
+  have hz : (fun i j => A i j + a*z₀ (i,j) : Matrix (Fin M) (Fin M) ℝ) = I := by
+    ext i j
+    change A i j + a*((I i j - A i j)/a) = I i j
+    field_simp [ha]
+    <;> ring
+  have hp : p ≠ 0 := by
+    intro h
+    have hh := he z₀
+    rw [h, hz, map_zero] at hh
+    have hI : I.det = 1 := Matrix.det_one
+    exact zero_ne_one (hh.trans hI)
+  filter_upwards [gaussianProduct_mvPolynomial_ne_zero p hp] with z hz
+  rwa [he] at hz
+
+
+/-- The normalized Euclidean radius is equivalent to a sum-of-squares
+constraint, with the correct dimension factor. -/
+theorem empiricalNorm_le_iff {M : ℕ} (hM : 0 < M) (x : Fin M → ℝ)
+    (K : ℝ) (hK : 0 ≤ K) :
+    empiricalNorm x ≤ K ↔ coordinateNormSq x ≤ (M:ℝ)*K^2 := by
+  have hMr : (0:ℝ) < M := by exact_mod_cast hM
+  have h0 : 0 ≤ coordinateNormSq x := Finset.sum_nonneg (fun i _ => sq_nonneg (x i))
+  have he : empiricalNorm x = Real.sqrt (coordinateNormSq x/(M:ℝ)) := by
+    simp only [empiricalNorm,empiricalInner,coordinateNormSq,pow_two]
+  rw [he]
+  constructor
+  · intro hx
+    have hsq := Real.sq_sqrt (div_nonneg h0 hMr.le)
+    have hn := mul_nonneg (sub_nonneg.mpr hx)
+      (add_nonneg hK (Real.sqrt_nonneg (coordinateNormSq x/(M:ℝ))))
+    have hle : coordinateNormSq x/(M:ℝ) ≤ K^2 := by nlinarith only [hsq,hn]
+    exact (div_le_iff₀ hMr).mp hle |>.trans_eq (mul_comm _ _)
+  · intro hx
+    have hle : coordinateNormSq x/(M:ℝ) ≤ K^2 :=
+      (div_le_iff₀ hMr).mpr (by simpa only [mul_comm] using hx)
+    simpa only [Real.sqrt_sq hK] using Real.sqrt_le_sqrt hle
+
+theorem empiricalNorm_lt_iff {M : ℕ} (hM : 0 < M) (x : Fin M → ℝ)
+    (K : ℝ) (hK : 0 < K) :
+    empiricalNorm x < K ↔ coordinateNormSq x < (M:ℝ)*K^2 := by
+  have hMr : (0:ℝ)<M := by exact_mod_cast hM
+  have h0 : 0 ≤ coordinateNormSq x := Finset.sum_nonneg (fun i _ => sq_nonneg (x i))
+  have he : empiricalNorm x = Real.sqrt (coordinateNormSq x/(M:ℝ)) := by
+    simp only [empiricalNorm,empiricalInner,coordinateNormSq,pow_two]
+  rw [he]
+  have hs := Real.sq_sqrt (div_nonneg h0 hMr.le)
+  have hp : 0 < K+Real.sqrt (coordinateNormSq x/(M:ℝ)) :=
+    add_pos_of_pos_of_nonneg hK (Real.sqrt_nonneg _)
+  constructor
+  · intro hx
+    have hh := mul_pos (sub_pos.mpr hx) hp
+    have hle : coordinateNormSq x/(M:ℝ) < K^2 := by nlinarith only [hs,hh]
+    simpa only [mul_comm] using (div_lt_iff₀ hMr).mp hle
+  · intro hx
+    have hh : coordinateNormSq x/(M:ℝ) < K^2 :=
+      (div_lt_iff₀ hMr).mpr (by simpa only [mul_comm] using hx)
+    by_contra! h
+    have h' := mul_nonneg (sub_nonneg.mpr h) hp.le
+    nlinarith only [hh,hs,h']
+
+theorem empiricalNorm_continuous (M : ℕ) :
+    Continuous (empiricalNorm : (Fin M → ℝ) → ℝ) := by
+  unfold empiricalNorm empiricalInner
+  fun_prop
+
+def empiricalBall (M : ℕ) (K : ℝ) : Set (Fin M → ℝ) :=
+  {x | empiricalNorm x ≤ K}
+
+theorem empiricalBall_closed (M : ℕ) (K : ℝ) :
+    IsClosed (empiricalBall M K) :=
+  isClosed_le (empiricalNorm_continuous M) continuous_const
+
+theorem empiricalBall_compact (M : ℕ) (hM : 0<M) (K : ℝ) (hK : 0≤K) :
+    IsCompact (empiricalBall M K) := by
+  classical
+  let B : ℝ := (M:ℝ)*K^2+1
+  have hB : 0≤B := by unfold B; positivity
+  have hsub : empiricalBall M K ⊆ Set.Icc (fun _ => -B) (fun _ => B) := by
+    intro x hx
+    have hsq := (empiricalNorm_le_iff hM x K hK).mp hx
+    have hpt (i : Fin M) : |x i|≤B := by
+      have hi : (x i)^2 ≤ coordinateNormSq x := by
+        exact Finset.single_le_sum (fun j _ => sq_nonneg (x j)) (Finset.mem_univ i)
+      have hh := sq_nonneg (|x i|-1/2)
+      have he : |x i|^2=(x i)^2 := sq_abs _
+      unfold B
+      nlinarith only [hi,hsq,hh,he]
+    exact ⟨fun i => (abs_le.mp (hpt i)).1,fun i => (abs_le.mp (hpt i)).2⟩
+  exact isCompact_Icc.of_isClosed_subset (empiricalBall_closed M K) hsub
+
+theorem empiricalBall_convex (M : ℕ) (hM : 0<M) (K : ℝ) (hK : 0≤K) :
+    Convex ℝ (empiricalBall M K) := by
+  intro x hx y hy a b ha hb hab
+  change empiricalNorm x≤K at hx
+  change empiricalNorm y≤K at hy
+  change empiricalNorm (a • x+b • y)≤K
+  apply (empiricalNorm_le_iff hM _ K hK).mpr
+  have hx' := (empiricalNorm_le_iff hM x K hK).mp hx
+  have hy' := (empiricalNorm_le_iff hM y K hK).mp hy
+  have hpt (i : Fin M) : (a*x i+b*y i)^2≤a*(x i)^2+b*(y i)^2 := by
+    have hh := mul_nonneg (mul_nonneg ha hb) (sq_nonneg (x i-y i))
+    nlinarith only [hh, congrArg (fun t : ℝ => t*(a*(x i)^2+b*(y i)^2)) hab]
+  have hh : coordinateNormSq (a • x+b • y) ≤
+      a*coordinateNormSq x+b*coordinateNormSq y := by
+    unfold coordinateNormSq
+    simp only [Pi.add_apply,Pi.smul_apply,smul_eq_mul,Finset.mul_sum,← Finset.sum_add_distrib]
+    exact Finset.sum_le_sum (fun i _ => hpt i)
+  calc
+    _ ≤ a*coordinateNormSq x+b*coordinateNormSq y := hh
+    _ ≤ a*((M:ℝ)*K^2)+b*((M:ℝ)*K^2) :=
+      add_le_add (mul_le_mul_of_nonneg_left hx' ha) (mul_le_mul_of_nonneg_left hy' hb)
+    _ = _ := by rw [← add_mul,hab,one_mul]
+
+def empiricalResourceSet (M : ℕ) (KR : ℝ) : Set (Fin M → ℝ) :=
+  empiricalBall M KR ∩ {r | ∀ i, Real.exp (-(M:ℝ)^2) ≤ r i}
+
+def empiricalSlackSet (M : ℕ) (KS : ℝ) : Set (Fin M → ℝ) :=
+  empiricalBall M KS ∩ {s | ∀ i, 0 ≤ s i}
+
+theorem empiricalResourceSet_closed (M : ℕ) (KR : ℝ) :
+    IsClosed (empiricalResourceSet M KR) := by
+  apply (empiricalBall_closed M KR).inter
+  rw [show {r : Fin M → ℝ | ∀ i, Real.exp (-(M:ℝ)^2) ≤ r i} =
+    ⋂ i : Fin M, {r : Fin M → ℝ | Real.exp (-(M:ℝ)^2) ≤ r i} by ext r; simp]
+  exact isClosed_iInter (fun i => isClosed_le continuous_const (continuous_apply i))
+
+theorem empiricalSlackSet_closed (M : ℕ) (KS : ℝ) :
+    IsClosed (empiricalSlackSet M KS) := by
+  apply (empiricalBall_closed M KS).inter
+  rw [show {s : Fin M → ℝ | ∀ i, 0 ≤ s i} =
+    ⋂ i : Fin M, {s : Fin M → ℝ | 0 ≤ s i} by ext s; simp]
+  exact isClosed_iInter (fun i => isClosed_le continuous_const (continuous_apply i))
+
+theorem empiricalResourceSet_compact (M : ℕ) (hM : 0<M) (KR : ℝ) (hKR : 0≤KR) :
+    IsCompact (empiricalResourceSet M KR) :=
+  (empiricalBall_compact M hM KR hKR).of_isClosed_subset
+    (empiricalResourceSet_closed M KR) Set.inter_subset_left
+
+theorem empiricalSlackSet_compact (M : ℕ) (hM : 0<M) (KS : ℝ) (hKS : 0≤KS) :
+    IsCompact (empiricalSlackSet M KS) :=
+  (empiricalBall_compact M hM KS hKS).of_isClosed_subset
+    (empiricalSlackSet_closed M KS) Set.inter_subset_left
+
+theorem empiricalResourceSet_convex (M : ℕ) (hM : 0<M) (KR : ℝ) (hKR : 0≤KR) :
+    Convex ℝ (empiricalResourceSet M KR) := by
+  apply (empiricalBall_convex M hM KR hKR).inter
+  intro x hx y hy a b ha hb hab
+  intro i
+  change Real.exp (-(M:ℝ)^2) ≤ a*x i+b*y i
+  calc
+    _ = (a+b)*Real.exp (-(M:ℝ)^2) := by rw [hab,one_mul]
+    _ = a*Real.exp (-(M:ℝ)^2)+b*Real.exp (-(M:ℝ)^2) := add_mul _ _ _
+    _ ≤ _ := add_le_add (mul_le_mul_of_nonneg_left (hx i) ha)
+      (mul_le_mul_of_nonneg_left (hy i) hb)
+
+theorem empiricalSlackSet_convex (M : ℕ) (hM : 0<M) (KS : ℝ) (hKS : 0≤KS) :
+    Convex ℝ (empiricalSlackSet M KS) := by
+  apply (empiricalBall_convex M hM KS hKS).inter
+  intro x hx y hy a b ha hb hab
+  intro i
+  exact add_nonneg (mul_nonneg ha (hx i)) (mul_nonneg hb (hy i))
+
+theorem empiricalBall_nonempty (M : ℕ) (K : ℝ) (hK : 0≤K) :
+    (empiricalBall M K).Nonempty := by
+  refine ⟨0,?_⟩
+  simpa [empiricalBall,empiricalNorm,empiricalInner] using hK
+
+theorem empiricalSlackSet_nonempty (M : ℕ) (KS : ℝ) (hKS : 0≤KS) :
+    (empiricalSlackSet M KS).Nonempty := by
+  refine ⟨0,?_⟩
+  simp [empiricalSlackSet,empiricalBall,empiricalNorm,empiricalInner,hKS]
+
+theorem empiricalResourceSet_nonempty (M : ℕ) (hM : 0<M) (KR : ℝ) (hKR : 1≤KR) :
+    (empiricalResourceSet M KR).Nonempty := by
+  refine ⟨fun _ => 1,?_⟩
+  have hMr : (M:ℝ)≠0 := by exact_mod_cast hM.ne'
+  constructor
+  · change empiricalNorm (fun _ : Fin M => 1) ≤ KR
+    simpa [empiricalNorm,empiricalInner,hMr] using hKR
+  · intro i
+    exact Real.exp_le_one_iff.mpr (neg_nonpos.mpr (sq_nonneg _))
+
+def empiricalPrimalSet (M : ℕ) (KR KS : ℝ) : Set ((Fin M → ℝ) × (Fin M → ℝ)) :=
+  empiricalResourceSet M KR ×ˢ empiricalSlackSet M KS
+
+theorem empiricalPrimalSet_compact (M : ℕ) (hM : 0<M) (KR KS : ℝ)
+    (hKR : 0≤KR) (hKS : 0≤KS) : IsCompact (empiricalPrimalSet M KR KS) :=
+  (empiricalResourceSet_compact M hM KR hKR).prod (empiricalSlackSet_compact M hM KS hKS)
+
+theorem empiricalPrimalSet_convex (M : ℕ) (hM : 0<M) (KR KS : ℝ)
+    (hKR : 0≤KR) (hKS : 0≤KS) : Convex ℝ (empiricalPrimalSet M KR KS) :=
+  (empiricalResourceSet_convex M hM KR hKR).prod (empiricalSlackSet_convex M hM KS hKS)
+
+theorem empiricalPrimalSet_nonempty (M : ℕ) (hM : 0<M) (KR KS : ℝ)
+    (hKR : 1≤KR) (hKS : 0≤KS) : (empiricalPrimalSet M KR KS).Nonempty :=
+  (empiricalResourceSet_nonempty M hM KR hKR).prod (empiricalSlackSet_nonempty M KS hKS)
+
+
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -11062,5 +11390,30 @@ theorem GaussianPopulationSampleApprox.reverse_localization
 #print axioms GaussianPopulationSampleApprox.forward_uniform_lower
 #print axioms GaussianPopulationSampleApprox.slack_feasible
 #print axioms GaussianPopulationSampleApprox.reverse_localization
+
+#print axioms standardGaussian_polynomial_ne_zero
+#print axioms standardGaussianPi_mvPolynomial_ne_zero
+#print axioms gaussianProduct_mvPolynomial_ne_zero
+#print axioms affine_gaussian_matrix_det_ne_zero
+
+#print axioms empiricalNorm_le_iff
+#print axioms empiricalNorm_lt_iff
+#print axioms empiricalNorm_continuous
+#print axioms empiricalBall_closed
+#print axioms empiricalBall_compact
+#print axioms empiricalBall_convex
+#print axioms empiricalResourceSet_closed
+#print axioms empiricalSlackSet_closed
+#print axioms empiricalResourceSet_compact
+#print axioms empiricalSlackSet_compact
+#print axioms empiricalResourceSet_convex
+#print axioms empiricalSlackSet_convex
+#print axioms empiricalBall_nonempty
+#print axioms empiricalSlackSet_nonempty
+#print axioms empiricalResourceSet_nonempty
+#print axioms empiricalPrimalSet_compact
+#print axioms empiricalPrimalSet_convex
+#print axioms empiricalPrimalSet_nonempty
+
 
 end PC830Aux
