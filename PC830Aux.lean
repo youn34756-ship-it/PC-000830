@@ -8177,6 +8177,187 @@ theorem gaussianPopulation_exists_packing_majority :
   linarith only [hE,hD,hN]
 
 
+
+/-- A measurable equal-mass partition of the actual Gaussian law.
+The existence of sufficiently accurate partitions for Gaussian samples
+is a separate theorem; it is not assumed as a property of every array. -/
+structure GaussianEqualMassPartition (M : ℕ) where
+  index : ℝ × ℝ → Fin M
+  measurable_index : Measurable index
+  mass : ∀ i : Fin M, populationGaussianLaw.real (index ⁻¹' {i}) = 1/(M:ℝ)
+
+/-- Every finite array gives a square-integrable step function. -/
+theorem GaussianEqualMassPartition.step_memLp {M : ℕ}
+    (P : GaussianEqualMassPartition M) (x : Fin M → ℝ) :
+    MemLp (fun z => x (P.index z)) 2 populationGaussianLaw := by
+  classical
+  have hm : Measurable (fun z => x (P.index z)) :=
+    (measurable_of_finite x).comp P.measurable_index
+  apply (memLp_const (∑ i : Fin M, |x i|)).of_le hm.aestronglyMeasurable
+  apply ae_of_all
+  intro z
+  rw [Real.norm_eq_abs,Real.norm_of_nonneg (Finset.sum_nonneg (fun i _ => abs_nonneg (x i)))]
+  exact Finset.single_le_sum (fun i _ => abs_nonneg (x i)) (Finset.mem_univ (P.index z))
+
+noncomputable def GaussianEqualMassPartition.step {M : ℕ}
+    (P : GaussianEqualMassPartition M) (x : Fin M → ℝ) :
+    Lp ℝ 2 populationGaussianLaw :=
+  (P.step_memLp x).toLp (fun z => x (P.index z))
+
+theorem GaussianEqualMassPartition.step_ae {M : ℕ}
+    (P : GaussianEqualMassPartition M) (x : Fin M → ℝ) :
+    P.step x =ᵐ[populationGaussianLaw] (fun z => x (P.index z)) :=
+  MemLp.coeFn_toLp (P.step_memLp x)
+
+/-- Integration over the partition is exactly the normalized empirical
+sum, not an approximation. -/
+theorem GaussianEqualMassPartition.integral_array {M : ℕ}
+    (P : GaussianEqualMassPartition M) (x : Fin M → ℝ) :
+    (∫ z,x (P.index z) ∂populationGaussianLaw)=(∑ i,x i)/(M:ℝ) := by
+  classical
+  let S : Fin M → Set (ℝ × ℝ) := fun i => P.index ⁻¹' {i}
+  have hm (i : Fin M) : MeasurableSet (S i) :=
+    P.measurable_index (measurableSet_singleton i)
+  have he : (fun z => x (P.index z)) =
+      (fun z => ∑ i : Fin M,(S i).indicator (fun _ => x i) z) := by
+    funext z
+    simp [S,Set.indicator]
+  rw [he,integral_finsetSum Finset.univ (fun i _ =>
+    (integrable_const (x i)).indicator (hm i))]
+  calc
+    _ = ∑ i : Fin M,(1/(M:ℝ))*x i := by
+      apply Finset.sum_congr rfl
+      intro i _
+      rw [integral_indicator_const (x i) (hm i),smul_eq_mul]
+      change populationGaussianLaw.real (P.index ⁻¹' {i}) * x i = _
+      rw [P.mass i]
+    _ = _ := by rw [← Finset.mul_sum]; ring
+
+/-- Exact normalized finite inner product. -/
+noncomputable def empiricalInner {M : ℕ} (x y : Fin M → ℝ) : ℝ :=
+  (∑ i,x i*y i)/(M:ℝ)
+
+noncomputable def empiricalMean {M : ℕ} (x : Fin M → ℝ) : ℝ :=
+  (∑ i,x i)/(M:ℝ)
+
+noncomputable def empiricalNorm {M : ℕ} (x : Fin M → ℝ) : ℝ :=
+  Real.sqrt (empiricalInner x x)
+
+noncomputable def empiricalResourceEnergy {M : ℕ} (r : Fin M → ℝ) : ℝ :=
+  (∑ i,resourceCost (r i))/(M:ℝ)
+
+theorem GaussianEqualMassPartition.inner_step {M : ℕ}
+    (P : GaussianEqualMassPartition M) (x y : Fin M → ℝ) :
+    ⟪P.step x,P.step y⟫_ℝ=empiricalInner x y := by
+  rw [population_inner_integral_mul]
+  calc
+    _ = ∫ z,x (P.index z)*y (P.index z) ∂populationGaussianLaw := by
+      apply integral_congr_ae
+      filter_upwards [P.step_ae x,P.step_ae y] with z hx hy
+      rw [hx,hy]
+    _ = _ := P.integral_array (fun i => x i*y i)
+
+theorem GaussianEqualMassPartition.norm_step {M : ℕ}
+    (P : GaussianEqualMassPartition M) (x : Fin M → ℝ) :
+    ‖P.step x‖=empiricalNorm x := by
+  unfold empiricalNorm
+  rw [← P.inner_step x x,real_inner_self_eq_norm_sq,Real.sqrt_sq (norm_nonneg _)]
+
+theorem GaussianEqualMassPartition.mean_step {M : ℕ}
+    (P : GaussianEqualMassPartition M) (x : Fin M → ℝ) :
+    ⟪populationGaussianOne,P.step x⟫_ℝ=empiricalMean x := by
+  rw [populationGaussian_mean_integral]
+  calc
+    _ = ∫ z,x (P.index z) ∂populationGaussianLaw := integral_congr_ae (P.step_ae x)
+    _ = _ := P.integral_array x
+
+theorem GaussianEqualMassPartition.step_positive {M : ℕ}
+    (P : GaussianEqualMassPartition M) (x : Fin M → ℝ) (hx : ∀ i, 0 ≤ x i) :
+    P.step x ∈ populationPositiveCone populationGaussianLaw := by
+  change ∀ᵐ z ∂populationGaussianLaw, 0 ≤ P.step x z
+  filter_upwards [P.step_ae x] with z hz
+  rw [hz]
+  exact hx _
+
+theorem GaussianEqualMassPartition.integral_test {M : ℕ}
+    (P : GaussianEqualMassPartition M) (x : Fin M → ℝ) (ψ : ℝ → ℝ) :
+    (∫ z,ψ (P.step x z) ∂populationGaussianLaw)=(∑ i,ψ (x i))/(M:ℝ) := by
+  calc
+    _ = ∫ z,ψ (x (P.index z)) ∂populationGaussianLaw := by
+      apply integral_congr_ae
+      filter_upwards [P.step_ae x] with z hz
+      rw [hz]
+    _ = _ := P.integral_array (fun i => ψ (x i))
+
+theorem GaussianEqualMassPartition.energy_step {M : ℕ}
+    (P : GaussianEqualMassPartition M) (r : Fin M → ℝ) (hr : ∀ i, 0 < r i) :
+    populationResourceEnergy populationGaussianLaw (P.step r) ≠ ⊤ ∧
+      (populationResourceEnergy populationGaussianLaw (P.step r)).toReal=empiricalResourceEnergy r := by
+  have hp : ∀ᵐ z ∂populationGaussianLaw, 0 < P.step r z := by
+    filter_upwards [P.step_ae r] with z hz
+    rw [hz]
+    exact hr _
+  have hi : Integrable (fun z => resourceCost (P.step r z)) populationGaussianLaw := by
+    apply ((P.step_memLp (fun i => resourceCost (r i))).integrable (by norm_num)).congr
+    filter_upwards [P.step_ae r] with z hz
+    rw [hz]
+  have hn : ∀ᵐ z ∂populationGaussianLaw, 0 ≤ resourceCost (P.step r z) := by
+    filter_upwards [hp] with z hz
+    exact (by norm_num : (0:ℝ) ≤ 1).trans (resourceCost_ge_one _ hz)
+  have he : populationResourceEnergy populationGaussianLaw (P.step r)=
+      ENNReal.ofReal (∫ z,resourceCost (P.step r z) ∂populationGaussianLaw) := by
+    unfold populationResourceEnergy
+    calc
+      _ = ∫⁻ z,ENNReal.ofReal (resourceCost (P.step r z)) ∂populationGaussianLaw := by
+        apply lintegral_congr_ae
+        filter_upwards [hp] with z hz
+        rw [extendedResourceCost,if_pos hz]
+      _ = _ := (ofReal_integral_eq_lintegral_ofReal hi hn).symm
+  refine ⟨by rw [he]; exact ENNReal.ofReal_ne_top,?_⟩
+  rw [he,ENNReal.toReal_ofReal (integral_nonneg_of_ae hn),P.integral_test r resourceCost]
+  rfl
+
+/-- Equation (8) on the common probability space agrees exactly with
+the finite auxiliary objective with its own empirical Gaussian fields. -/
+theorem GaussianEqualMassPartition.auxiliary_payoff {M : ℕ}
+    (P : GaussianEqualMassPartition M) (r s n g h : Fin M → ℝ)
+    (m σ : ℝ) (hr : ∀ i, 0 < r i) :
+    populationRealPayoff populationGaussianLaw populationGaussianOne (P.step g) (P.step h)
+      m σ (P.step r) (P.step n)+⟪P.step n,P.step s⟫_ℝ =
+    empiricalResourceEnergy r+empiricalInner n r+
+      (empiricalMean r-m)*empiricalMean n+
+      σ*empiricalNorm r*empiricalInner g n+
+      σ*empiricalNorm n*empiricalInner h r+empiricalInner n s := by
+  unfold populationRealPayoff
+  rw [(P.energy_step r hr).2]
+  simp only [P.inner_step,P.mean_step,P.norm_step]
+
+/-- The uniform replacement error in equation (24), on the actual L2
+space and for any two pairs of Gaussian fields. -/
+theorem populationPayoff_noise_error
+    (r n g h g' h' : Lp ℝ 2 populationGaussianLaw) (m σ : ℝ)
+    (hσ : 0 ≤ σ) :
+    |populationRealPayoff populationGaussianLaw populationGaussianOne g' h' m σ r n-
+      populationRealPayoff populationGaussianLaw populationGaussianOne g h m σ r n| ≤
+        σ*‖r‖*‖n‖*(‖g'-g‖+‖h'-h‖) := by
+  have he : populationRealPayoff populationGaussianLaw populationGaussianOne g' h' m σ r n-
+      populationRealPayoff populationGaussianLaw populationGaussianOne g h m σ r n=
+      σ*‖r‖*⟪g'-g,n⟫_ℝ+σ*‖n‖*⟪h'-h,r⟫_ℝ := by
+    unfold populationRealPayoff
+    rw [inner_sub_left,inner_sub_left]
+    ring
+  rw [he]
+  calc
+    _ ≤ |σ*‖r‖*⟪g'-g,n⟫_ℝ|+|σ*‖n‖*⟪h'-h,r⟫_ℝ| := abs_add_le _ _
+    _ = σ*‖r‖*|⟪g'-g,n⟫_ℝ|+σ*‖n‖*|⟪h'-h,r⟫_ℝ| := by
+      rw [abs_mul,abs_mul,abs_of_nonneg (mul_nonneg hσ (norm_nonneg r)),
+        abs_of_nonneg (mul_nonneg hσ (norm_nonneg n))]
+    _ ≤ σ*‖r‖*(‖g'-g‖*‖n‖)+σ*‖n‖*(‖h'-h‖*‖r‖) :=
+      add_le_add (mul_le_mul_of_nonneg_left (abs_real_inner_le_norm _ _) (by positivity))
+        (mul_le_mul_of_nonneg_left (abs_real_inner_le_norm _ _) (by positivity))
+    _ = _ := by ring
+
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -8545,5 +8726,17 @@ theorem gaussianPopulation_exists_packing_majority :
 #print axioms population_zero_disorder_inverse_tail
 #print axioms GaussianPopulationSolution.extinction_bound
 #print axioms gaussianPopulation_exists_packing_majority
+
+#print axioms GaussianEqualMassPartition.step_memLp
+#print axioms GaussianEqualMassPartition.step_ae
+#print axioms GaussianEqualMassPartition.integral_array
+#print axioms GaussianEqualMassPartition.inner_step
+#print axioms GaussianEqualMassPartition.norm_step
+#print axioms GaussianEqualMassPartition.mean_step
+#print axioms GaussianEqualMassPartition.step_positive
+#print axioms GaussianEqualMassPartition.integral_test
+#print axioms GaussianEqualMassPartition.energy_step
+#print axioms GaussianEqualMassPartition.auxiliary_payoff
+#print axioms populationPayoff_noise_error
 
 end PC830Aux
