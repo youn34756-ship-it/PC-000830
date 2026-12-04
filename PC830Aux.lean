@@ -5447,7 +5447,7 @@ theorem hilbert_norm_affine_derivative {E : Type*} [NormedAddCommGroup E]
   have hquad : HasDerivAt (fun t : ℝ => t^2*‖d‖^2) 0 0 := by
     simpa using ((hasDerivAt_id' (0 : ℝ)).pow 2).mul_const (‖d‖^2)
   have hd : HasDerivAt f (2 * ⟪r,d⟫_ℝ) 0 := by
-    simpa [f] using hlin.add hquad
+    convert hlin.add hquad using 1 <;> simp [f,Pi.add_apply]
   have hp : 0 < ‖r‖ := norm_pos_iff.mpr hr
   have h0 : f 0=‖r‖^2 := by simp [f]
   have hder := hd.sqrt (by rw [h0]; positivity)
@@ -5608,7 +5608,7 @@ theorem gaussianPopulation_resource_euler
   rw [hA,hone,hsquare,hpair n,hpair populationGaussianH] at hstat
   have hI (f : ℝ × ℝ → ℝ) (hi : Integrable f μ) :
       Integrable (fun z => f z*b z) μ := by
-    apply hi.mono' (hi.aestronglyMeasurable.mul hbmeas)
+    apply hi.norm.mono' (hi.aestronglyMeasurable.mul hbmeas)
     filter_upwards [hb] with z hz
     change ‖f z*b z‖ ≤ ‖f z‖
     rw [norm_mul,Real.norm_eq_abs (b z)]
@@ -5631,9 +5631,14 @@ theorem gaussianPopulation_resource_euler
       funext z
       unfold F
       ring
-    rw [he,integral_add ((((hR.sub hB).add hNR).add (hR.const_mul v)).add (hSQ.const_mul a))
-      (hHH.const_mul t),integral_add (((hR.sub hB).add hNR).add (hR.const_mul v)) (hSQ.const_mul a),
-      integral_add ((hR.sub hB).add hNR) (hR.const_mul v),integral_add (hR.sub hB) hNR,
+    have h1 : Integrable (fun z => r z*b z-b z) μ := hR.sub hB
+    have h2 : Integrable (fun z => r z*b z-b z+(n z*r z)*b z) μ := h1.add hNR
+    have h3 : Integrable (fun z => r z*b z-b z+(n z*r z)*b z+v*(r z*b z)) μ :=
+      h2.add (hR.const_mul v)
+    have h4 : Integrable (fun z => r z*b z-b z+(n z*r z)*b z+
+        v*(r z*b z)+a*((r z)^2*b z)) μ := h3.add (hSQ.const_mul a)
+    rw [he,integral_add h4 (hHH.const_mul t),integral_add h3 (hSQ.const_mul a),
+      integral_add h2 (hR.const_mul v),integral_add h1 hNR,
       integral_sub hR hB,integral_const_mul,integral_const_mul,integral_const_mul]
     ring
   have hzero : (∫ z, |F z| ∂μ)=0 := by
