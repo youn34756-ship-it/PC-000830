@@ -7982,6 +7982,200 @@ theorem GaussianPopulationSolution.zero_disorder_energy_gap {σ : ℝ}
   nlinarith only [hmax,hmin,hcor',hs0,real_inner_comm e p.r,real_inner_comm e p.n]
 
 
+
+/-- Scalar zero-disorder Bregman divergence at the prescribed resource
+r0=1/20. A substantial reciprocal error has a strictly positive cost. -/
+theorem resourceCost_zeroDisorder_inverse_gap (x : ℝ) (hx : 0 < x) :
+    (1/8:ℝ) ≤ |x⁻¹-20| →
+      (1/1000000:ℝ) ≤ resourceCost x-resourceCost (1/20)+19*(x-1/20) := by
+  intro hbad
+  have hy : 0 < 20*x := by positivity
+  have hlog : Real.log (20*x)=Real.log x-Real.log (1/20) := by
+    have he : 20*x=x/(1/20) := by ring
+    rw [he,Real.log_div hx.ne' (by norm_num)]
+  have hg := resource_ratio_sqrt_gap (20*x) hy
+  have he : resourceCost x-resourceCost (1/20)+19*(x-1/20)=20*x-1-Real.log (20*x) := by
+    unfold resourceCost
+    rw [hlog]
+    ring
+  rw [he]
+  by_contra! hsmall
+  have hsq : (Real.sqrt (20*x)-1)^2 < (1/1000:ℝ)^2 := by
+    linarith only [hg,hsmall]
+  have habs : |Real.sqrt (20*x)-1| < (1/1000:ℝ) := by
+    by_contra! hh
+    have hh' := pow_le_pow_left₀ (by norm_num : (0:ℝ)≤1/1000) hh 2
+    rw [sq_abs] at hh'
+    exact (not_lt_of_ge hh') hsq
+  obtain ⟨hl,hu⟩ := abs_lt.mp habs
+  have hL : 0 < (Real.sqrt (20*x)-999/1000)*(Real.sqrt (20*x)+999/1000) :=
+    mul_pos (by linarith only [hl]) (by positivity)
+  have hU : 0 < (1001/1000-Real.sqrt (20*x))*(1001/1000+Real.sqrt (20*x)) :=
+    mul_pos (by linarith only [hu]) (by positivity)
+  have hs := Real.sq_sqrt hy.le
+  have hxL : (199:ℝ)/4000 < x := by nlinarith only [hL,hs]
+  have hxU : x < (201:ℝ)/4000 := by nlinarith only [hU,hs]
+  have hiU : 1/x < 20+1/8 := (div_lt_iff₀ hx).mpr (by linarith only [hxL])
+  have hiL : 20-1/8 < 1/x := (lt_div_iff₀ hx).mpr (by linarith only [hxU])
+  rw [one_div] at hiU hiL
+  have habs' : |x⁻¹-20| < 1/8 := abs_lt.mpr ⟨by linarith only [hiL],by linarith only [hiU]⟩
+  exact (not_lt_of_ge hbad) habs'
+
+/-- The integral Bregman cost controls the probability of a reciprocal
+resource error; the set inclusion uses only a.e. resource positivity. -/
+theorem population_zero_disorder_inverse_tail
+    (r : Lp ℝ 2 populationGaussianLaw)
+    (hr : populationResourceEnergy populationGaussianLaw r ≠ ⊤) :
+    populationGaussianLaw.real {z | (1/8:ℝ)≤|(r z)⁻¹-20|} ≤
+      1000000*((populationResourceEnergy populationGaussianLaw r).toReal-resourceCost (1/20)+
+        19*(⟪populationGaussianOne,r⟫_ℝ-1/20)) := by
+  let μ := populationGaussianLaw
+  let Q : ℝ × ℝ → ℝ := fun z => resourceCost (r z)-resourceCost (1/20)+19*(r z-1/20)
+  obtain ⟨hi,hI⟩ := populationResourceEnergy_integrable μ r hr
+  have hir : Integrable r μ := (Lp.memLp r).integrable (by norm_num)
+  have h1 : Integrable (fun z => resourceCost (r z)-resourceCost (1/20)) μ :=
+    hi.sub (integrable_const _)
+  have h2 : Integrable (fun z => r z-1/20) μ := hir.sub (integrable_const _)
+  have h3 : Integrable (fun z => 19*(r z-1/20)) μ := h2.const_mul 19
+  have hQ : Integrable Q μ := h1.add h3
+  have hQ0 : ∀ᵐ z ∂μ, 0 ≤ Q z := by
+    filter_upwards [populationResourceEnergy_positive_ae μ r hr] with z hz
+    have ht := resourceCost_tangent (r z) (1/20) hz (by norm_num)
+    norm_num at ht
+    change 0 ≤ resourceCost (r z)-resourceCost (1/20)+19*(r z-1/20)
+    linarith only [ht]
+  have hInt : (∫ z,Q z ∂μ)=
+      (populationResourceEnergy μ r).toReal-resourceCost (1/20)+
+        19*(⟪populationGaussianOne,r⟫_ℝ-1/20) := by
+    unfold Q
+    rw [integral_add h1 h3,integral_sub hi (integrable_const _),integral_const_mul,
+      integral_sub hir (integrable_const _),← hI]
+    change _=_
+    simp [μ,populationGaussian_mean_integral]
+  have hmark := mul_meas_ge_le_integral_of_nonneg hQ0 hQ (1/1000000:ℝ)
+  rw [hInt] at hmark
+  have hsub : {z | (1/8:ℝ)≤|(r z)⁻¹-20|} ≤ᵐ[μ] {z | (1/1000000:ℝ)≤Q z} := by
+    filter_upwards [populationResourceEnergy_positive_ae μ r hr] with z hz
+    intro h
+    exact resourceCost_zeroDisorder_inverse_gap (r z) hz h
+  have hle := ENNReal.toReal_mono (measure_ne_top μ _) (measure_mono_ae hsub)
+  change μ.real {z | (1/8:ℝ)≤|(r z)⁻¹-20|} ≤ μ.real {z | (1/1000000:ℝ)≤Q z} at hle
+  change μ.real {z | (1/8:ℝ)≤|(r z)⁻¹-20|} ≤ _
+  linarith only [hmark,hle]
+
+/-- A quantitative extinction bound for the genuine population solution
+at the official mortality 1/10. It follows from the Euler equation,
+the preceding anti-concentration lemma, and two controlled tails. -/
+theorem GaussianPopulationSolution.extinction_bound {σ : ℝ}
+    (p : GaussianPopulationSolution (1/10) σ) (hσ : 0 < σ) :
+    1-populationPacking p.n ≤ 1/5+
+      1000000*((populationResourceEnergy populationGaussianLaw p.r).toReal-resourceCost (1/20)+
+        19*(⟪populationGaussianOne,p.r⟫_ℝ-1/20))+
+      64*(σ*⟪populationGaussianG,p.n⟫_ℝ)^2 := by
+  let μ := populationGaussianLaw
+  let r := p.r
+  let n := p.n
+  let v := ⟪populationGaussianOne,n⟫_ℝ
+  let t := σ*‖n‖
+  let a := σ*⟪populationGaussianG,n⟫_ℝ/‖r‖
+  let w := a • r
+  let S : Set (ℝ × ℝ) := {z | |-19+v+t*z.2|≤1/4}
+  let A : Set (ℝ × ℝ) := {z | (1/8:ℝ)≤|(r z)⁻¹-20|}
+  let B : Set (ℝ × ℝ) := {z | (1/8:ℝ)≤|w z|}
+  let E : Set (ℝ × ℝ) := {z | ¬0<n z}
+  have hv : v ≤ 10 := by
+    have hh := p.consumer_mean_bound (by norm_num : (0:ℝ)<1/10)
+    norm_num at hh
+    exact hh
+  have ht : 0 ≤ t := by unfold t; positivity
+  have hS : μ.real S ≤ 1/5 := populationGaussian_extinction_smallball v t hv ht
+  have hA := population_zero_disorder_inverse_tail r p.energy_finite
+  have hB := population_square_tail w (1/8) (by norm_num)
+  have hq : 0 < ‖r‖ := norm_pos_iff.mpr
+    (populationResourceEnergy_nonzero _ r p.energy_finite)
+  have ha : 0 ≤ a := div_nonneg (mul_nonneg hσ.le p.G_pos.le) (norm_nonneg _)
+  have hw : ‖w‖=σ*⟪populationGaussianG,n⟫_ℝ := by
+    unfold w a
+    rw [norm_smul,Real.norm_of_nonneg ha]
+    field_simp [hq.ne']
+  rw [hw] at hB
+  have hsub : E ≤ᵐ[μ] S ∪ (A ∪ B) := by
+    filter_upwards [p.resource_euler,p.consumer_pos,Lp.coeFn_smul a r] with z he hn hwz
+    intro hz
+    change ¬0<n z at hz
+    have hn0 : n z=0 := le_antisymm (le_of_not_gt hz) hn
+    by_cases ha' : z ∈ A
+    · exact Or.inr (Or.inl ha')
+    by_cases hb' : z ∈ B
+    · exact Or.inr (Or.inr hb')
+    left
+    change |-19+v+t*z.2| ≤ 1/4
+    change ¬(1/8:ℝ)≤|(r z)⁻¹-20| at ha'
+    change ¬(1/8:ℝ)≤|w z| at hb'
+    change w z=a*r z at hwz
+    have ha'' := abs_lt.mp (lt_of_not_ge ha')
+    have hb'' := abs_lt.mp (lt_of_not_ge hb')
+    rw [hwz] at hb''
+    change 1-(r z)⁻¹+n z+v+a*r z+t*z.2=0 at he
+    rw [hn0] at he
+    exact abs_le.mpr ⟨by linarith only [he,ha''.1,hb''.2],by linarith only [he,ha''.2,hb''.1]⟩
+  have hle : μ.real E ≤ μ.real (S ∪ (A ∪ B)) :=
+    ENNReal.toReal_mono (measure_ne_top μ _) (measure_mono_ae hsub)
+  have hU := (measureReal_union_le (μ := μ) S (A ∪ B)).trans
+    (add_le_add le_rfl (measureReal_union_le (μ := μ) A B))
+  have hMeas : MeasurableSet {z | 0<n z} :=
+    measurableSet_lt measurable_const (Lp.stronglyMeasurable n).measurable
+  have hE : μ.real E=1-populationPacking n := by
+    change μ.real ({z | 0<n z} : Set (ℝ × ℝ))ᶜ = _
+    rw [measureReal_compl hMeas]
+    simp [μ,populationPacking]
+  change μ.real A ≤ _ at hA
+  change μ.real B ≤ (σ*⟪populationGaussianG,n⟫_ℝ)^2/(1/8:ℝ)^2 at hB
+  change 1-populationPacking n ≤ _
+  rw [← hE]
+  linarith only [hle,hU,hS,hA,hB]
+
+/-- The strict majority packing conclusion holds uniformly at
+sufficiently small positive disorder for the actual population saddle.
+This establishes the existence of a threshold, not its explicit value. -/
+theorem gaussianPopulation_exists_packing_majority :
+    ∃ KR ≥ 1, ∃ σ0 > 0, ∀ σ, 0 < σ → σ < σ0 →
+      ∃ KN > 0, ∃ KS > 0, ∃ p : GaussianPopulationSolution (1/10) σ,
+        ‖p.r‖ < KR ∧ ‖p.n‖ < KN ∧ ‖p.s‖ < KS ∧ 1/2 < populationPacking p.n := by
+  obtain ⟨KR,hKR,σ1,hσ1,hExist⟩ :=
+    gaussianPopulation_exists_signed_solution (1/10) (by norm_num) (by norm_num)
+  let ε : ℝ := 1/100000000
+  have hε : 0 < ε := by norm_num [ε]
+  obtain ⟨σ2,hσ2,hNoise⟩ := gaussianPopulation_signed_noise_uniform (1/10) (by norm_num) ε hε
+  let σ3 := ε/(KR+1)
+  have hσ3 : 0 < σ3 := by unfold σ3; apply div_pos hε; linarith
+  refine ⟨KR,hKR,min σ1 (min σ2 σ3),lt_min hσ1 (lt_min hσ2 hσ3),?_⟩
+  intro σ hσ hσlt
+  have h1 := hσlt.trans_le (min_le_left _ _)
+  have h2 := (hσlt.trans_le (min_le_right _ _)).trans_le (min_le_left _ _)
+  have h3 := (hσlt.trans_le (min_le_right _ _)).trans_le (min_le_right _ _)
+  obtain ⟨KN,hKN,KS,hKS,p,hr,hn,hs⟩ := hExist σ hσ h1
+  refine ⟨KN,hKN,KS,hKS,p,hr,hn,hs,?_⟩
+  have hnoise := hNoise σ hσ h2 p
+  have hnoise0 : 0 ≤ σ*⟪populationGaussianG,p.n⟫_ℝ := mul_nonneg hσ.le p.G_pos.le
+  have hσr : σ*‖p.r‖ < ε := by
+    have h := (lt_div_iff₀ (by linarith : 0<KR+1)).mp h3
+    change σ*(KR+1)<ε at h
+    have hh := mul_le_mul_of_nonneg_left hr.le hσ.le
+    nlinarith only [h,hh,hσ]
+  have hG := p.zero_disorder_energy_gap hσ.le
+  have hE := p.extinction_bound hσ
+  have hD : (populationResourceEnergy populationGaussianLaw p.r).toReal-resourceCost (1/20)+
+      19*(⟪populationGaussianOne,p.r⟫_ℝ-1/20) ≤ 1/8000000 := by
+    unfold ε at hnoise hσr
+    nlinarith only [hG,hσr,hnoise]
+  have hN : (σ*⟪populationGaussianG,p.n⟫_ℝ)^2 ≤ (1/32:ℝ)^2 := by
+    apply pow_le_pow_left₀ hnoise0
+    unfold ε at hnoise
+    linarith only [hnoise]
+  linarith only [hE,hD,hN]
+
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -8345,5 +8539,10 @@ theorem GaussianPopulationSolution.zero_disorder_energy_gap {σ : ℝ}
 #print axioms gaussianPopulation_signed_noise_uniform
 #print axioms populationConstantResource_energy
 #print axioms GaussianPopulationSolution.zero_disorder_energy_gap
+
+#print axioms resourceCost_zeroDisorder_inverse_gap
+#print axioms population_zero_disorder_inverse_tail
+#print axioms GaussianPopulationSolution.extinction_bound
+#print axioms gaussianPopulation_exists_packing_majority
 
 end PC830Aux
