@@ -11535,6 +11535,86 @@ theorem GaussianPopulationSolution.reverse_deterministic_gap
   exact ⟨d,ht₁,ht₂,hR₁,hR₂,hd,hh⟩
 
 
+
+/-- The compact min-max value is continuous in any continuous
+external parameter. This gives measurable finite-dimensional tail
+events even when the outer set is restricted to bad statistics. -/
+theorem compactMinmaxValue_continuous {X Y Z : Type*}
+    [TopologicalSpace X] [TopologicalSpace Y] [TopologicalSpace Z]
+    [CompactSpace X] [CompactSpace Y]
+    (p : Z → X → Y → ℝ)
+    (hp : Continuous (fun zxy : (Z × X) × Y =>
+      p zxy.1.1 zxy.1.2 zxy.2)) :
+    Continuous (fun z => compactMinmaxValue (p z)) := by
+  let R : Z × X → ℝ := fun zx => sSup (Set.range (p zx.1 zx.2))
+  have hR : Continuous R := by
+    simpa only [R,Set.image_univ] using
+      (isCompact_univ : IsCompact (Set.univ : Set Y)).continuous_sSup
+        (f := fun zx : Z × X => fun y : Y => p zx.1 zx.2 y) hp
+  have h := (isCompact_univ : IsCompact (Set.univ : Set X)).continuous_sInf
+    (f := fun z x => R (z,x)) hR
+  simpa only [compactMinmaxValue,R,Set.image_univ] using h
+
+/-- Closed lower-tail events are exactly the existence of a row
+whose every entry is below threshold. Compactness removes any
+need for measurable selection of a saddle. -/
+theorem compactMinmaxValue_le_iff {X Y : Type*}
+    [MetricSpace X] [MetricSpace Y] [CompactSpace X] [CompactSpace Y]
+    [Nonempty X] [Nonempty Y] (p : X → Y → ℝ)
+    (hp : Continuous (fun xy : X × Y => p xy.1 xy.2)) (c : ℝ) :
+    compactMinmaxValue p ≤ c ↔ ∃ x, ∀ y, p x y ≤ c := by
+  obtain ⟨r,V,hR,hrow,hmax,hmin,hatt⟩ := compactMinmax_attainment p hp
+  rw [compactMinmaxValue_eq_of_attainment p r V hrow hmax hmin hatt]
+  constructor
+  · intro h
+    obtain ⟨x,hx⟩ := hatt
+    exact ⟨x,fun y => (hrow x y).trans (hx.symm ▸ h)⟩
+  · rintro ⟨x,hx⟩
+    obtain ⟨y,hy⟩ := hmax x
+    exact (hmin x).trans (hy ▸ hx y)
+
+/-- The strict variant, with compact attainment of the inner
+maximum used explicitly. -/
+theorem compactMinmaxValue_lt_iff {X Y : Type*}
+    [MetricSpace X] [MetricSpace Y] [CompactSpace X] [CompactSpace Y]
+    [Nonempty X] [Nonempty Y] (p : X → Y → ℝ)
+    (hp : Continuous (fun xy : X × Y => p xy.1 xy.2)) (c : ℝ) :
+    compactMinmaxValue p < c ↔ ∃ x, ∀ y, p x y < c := by
+  obtain ⟨r,V,hR,hrow,hmax,hmin,hatt⟩ := compactMinmax_attainment p hp
+  rw [compactMinmaxValue_eq_of_attainment p r V hrow hmax hmin hatt]
+  constructor
+  · intro h
+    obtain ⟨x,hx⟩ := hatt
+    exact ⟨x,fun y => (hrow x y).trans_lt (hx.symm ▸ h)⟩
+  · rintro ⟨x,hx⟩
+    obtain ⟨y,hy⟩ := hmax x
+    exact (hmin x).trans_lt (hy ▸ hx y)
+
+/-- A saddle identifies both compact min-max values, including the
+reverse game. No auxiliary convexity assumption is necessary. -/
+theorem compactMinmaxValue_saddle {X Y : Type*}
+    (p : X → Y → ℝ) (x₀ : X) (y₀ : Y)
+    (hmax : ∀ y, p x₀ y ≤ p x₀ y₀)
+    (hmin : ∀ x, p x₀ y₀ ≤ p x y₀)
+    [MetricSpace X] [MetricSpace Y] [CompactSpace X] [CompactSpace Y]
+    [Nonempty X] [Nonempty Y]
+    (hp : Continuous (fun xy : X × Y => p xy.1 xy.2)) :
+    compactMinmaxValue p = p x₀ y₀ ∧
+      compactMinmaxValue (fun y x => -p x y) = -p x₀ y₀ := by
+  have h1 : compactMinmaxValue p = p x₀ y₀ := by
+    apply le_antisymm
+    · exact (compactMinmaxValue_le_iff p hp _).2 ⟨x₀,hmax⟩
+    · by_contra! h
+      obtain ⟨x,hx⟩ := (compactMinmaxValue_lt_iff p hp _).1 h
+      exact (not_lt_of_ge (hmin x)) (hx y₀)
+  have hq : Continuous (fun yx : Y × X => -p yx.2 yx.1) :=
+    (hp.comp continuous_swap).neg
+  refine ⟨h1,le_antisymm ?_ ?_⟩
+  · exact (compactMinmaxValue_le_iff _ hq _).2 ⟨y₀,fun x => neg_le_neg (hmin x)⟩
+  · by_contra! h
+    obtain ⟨y,hy⟩ := (compactMinmaxValue_lt_iff _ hq _).1 h
+    exact (not_lt_of_ge (neg_le_neg (hmax y))) (hy x₀)
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -12071,5 +12151,10 @@ theorem GaussianPopulationSolution.reverse_deterministic_gap
 #print axioms finitePrimaryPayoff_affine
 
 #print axioms GaussianPopulationSolution.reverse_deterministic_gap
+
+#print axioms compactMinmaxValue_continuous
+#print axioms compactMinmaxValue_le_iff
+#print axioms compactMinmaxValue_lt_iff
+#print axioms compactMinmaxValue_saddle
 
 end PC830Aux
