@@ -3797,7 +3797,8 @@ theorem populationDomain_closed {Ω : Type*} [MeasurableSpace Ω] (μ : Measure 
 theorem populationDomain_bounded {Ω : Type*} [MeasurableSpace Ω] (μ : Measure Ω)
     (w : Lp ℝ 2 μ) (K : ℝ) :
     IsBounded (populationDomain μ w K) := by
-  apply Metric.isBounded_closedBall.subset (c := (0 : Lp ℝ 2 μ)) (r := K)
+  have hb : IsBounded (Metric.closedBall (0 : Lp ℝ 2 μ) K) := Metric.isBounded_closedBall
+  apply hb.subset
   intro x hx
   change dist x 0 ≤ K
   simpa only [dist_zero_right] using hx.2.1
