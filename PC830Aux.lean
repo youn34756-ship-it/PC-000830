@@ -5648,6 +5648,155 @@ theorem gaussianPopulation_resource_euler
   have hi : r z*(r z)⁻¹=1 := mul_inv_cancel₀ hr.ne'
   nlinarith only [hz',hi]
 
+
+/-- Elementary one-constraint cone multiplier theorem.
+A strict feasible direction bounds the slopes of all negative-sign
+directions, so taking their supremum produces a finite nonnegative
+multiplier. This is a proof, not an assumed KKT principle. -/
+theorem hilbert_single_constraint_multiplier {E : Type*}
+    [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    (C : Set E) (g u : E)
+    (hadd : ∀ x ∈ C, ∀ y ∈ C, x+y ∈ C)
+    (hsmul : ∀ x ∈ C, ∀ t : ℝ, 0 ≤ t → t • x ∈ C)
+    (hpolar : ∀ x ∈ C, 0 ≤ ⟪g,x⟫_ℝ → ⟪u,x⟫_ℝ ≤ 0)
+    (w : E) (hw : w ∈ C) (hwG : 0 < ⟪g,w⟫_ℝ) :
+    ∃ μ : ℝ, 0 ≤ μ ∧ ∀ x ∈ C, ⟪u+μ • g,x⟫_ℝ ≤ 0 := by
+  let G : E → ℝ := fun x => ⟪g,x⟫_ℝ
+  let U : E → ℝ := fun x => ⟪u,x⟫_ℝ
+  let S : Set ℝ := {s | s=0 ∨ ∃ x ∈ C, G x<0 ∧ s=U x/(-G x)}
+  have hne : S.Nonempty := ⟨0,Or.inl rfl⟩
+  have hupper (y : E) (hy : y ∈ C) (hyG : 0 < G y) :
+      ∀ s ∈ S, s ≤ -U y/G y := by
+    intro s hs
+    rcases hs with hs | ⟨x,hx,hxG,hs⟩
+    · rw [hs]
+      exact div_nonneg (neg_nonneg.mpr (hpolar y hy hyG.le)) hyG.le
+    let z := G y • x+(-G x) • y
+    have hz : z ∈ C := hadd _ (hsmul x hx _ hyG.le) _
+      (hsmul y hy _ (neg_nonneg.mpr hxG.le))
+    have hzG : G z=0 := by
+      unfold z G
+      rw [inner_add_right,real_inner_smul_right,real_inner_smul_right]
+      ring
+    have hzU := hpolar z hz (by change 0 ≤ G z; rw [hzG])
+    change U z ≤ 0 at hzU
+    unfold z U at hzU
+    rw [inner_add_right,real_inner_smul_right,real_inner_smul_right] at hzU
+    rw [hs]
+    apply (div_le_div_iff₀ (neg_pos.mpr hxG) hyG).mpr
+    change G y * ⟪u,x⟫_ℝ+(-G x)*⟪u,y⟫_ℝ ≤ 0 at hzU
+    change ⟪u,x⟫_ℝ*G y ≤ (-⟪u,y⟫_ℝ)*(-G x)
+    linarith only [hzU]
+  have hbdd : BddAbove S := ⟨-U w/G w,hupper w hw hwG⟩
+  let μ := sSup S
+  have hμ : 0 ≤ μ := le_csSup hbdd (show (0 : ℝ) ∈ S from Or.inl rfl)
+  refine ⟨μ,hμ,?_⟩
+  intro x hx
+  rw [inner_add_left,real_inner_smul_left]
+  change U x+μ*G x ≤ 0
+  by_cases hp : 0 < G x
+  · have h := csSup_le hne (hupper x hx hp)
+    have h' := (le_div_iff₀ hp).mp h
+    linarith only [h']
+  by_cases hn : G x < 0
+  · have he : U x/(-G x) ∈ S := Or.inr ⟨x,hx,hn,rfl⟩
+    have h := le_csSup hbdd he
+    have h' := (div_le_iff₀ (neg_pos.mpr hn)).mp h
+    linarith only [h']
+  have hz : G x=0 := le_antisymm (le_of_not_gt hp) (le_of_not_gt hn)
+  have h := hpolar x hx (by change 0 ≤ G x; rw [hz])
+  change U x ≤ 0 at h
+  simpa [hz] using h
+
+/-- Directional derivative with respect to the population multiplier.
+The vector u is the exact derivative of the concave norm-penalized
+consumer objective. -/
+theorem populationConsumerPayoff_derivative {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (e g h r n d : Lp ℝ 2 μ) (m σ : ℝ) (hn : n ≠ 0) :
+    let u := r+(⟪e,r⟫_ℝ-m) • e+(σ*‖r‖) • g+
+      (σ*⟪h,r⟫_ℝ/‖n‖) • n
+    HasDerivAt (fun t : ℝ => populationRealPayoff μ e g h m σ r (n+t • d))
+      ⟪u,d⟫_ℝ 0 := by
+  dsimp only
+  have hlin (x : Lp ℝ 2 μ) :
+      HasDerivAt (fun t : ℝ => ⟪x,n+t • d⟫_ℝ) ⟪x,d⟫_ℝ 0 := by
+    simp_rw [inner_add_right,real_inner_smul_right]
+    simpa using ((hasDerivAt_id' (0 : ℝ)).mul_const ⟪x,d⟫_ℝ).const_add ⟪x,n⟫_ℝ
+  have hnorm := hilbert_norm_affine_derivative n d hn
+  have hd := (((hlin r).const_add (populationResourceEnergy μ r).toReal).add
+    ((hlin e).const_mul (⟪e,r⟫_ℝ-m))).add
+      ((hlin g).const_mul (σ*‖r‖)) |>.add ((hnorm.const_mul σ).mul_const ⟪h,r⟫_ℝ)
+  have hfun : (fun t : ℝ => populationRealPayoff μ e g h m σ r (n+t • d)) =
+      (fun t : ℝ => (populationResourceEnergy μ r).toReal+⟪r,n+t • d⟫_ℝ+
+        (⟪e,r⟫_ℝ-m)*⟪e,n+t • d⟫_ℝ+σ*‖r‖*⟪g,n+t • d⟫_ℝ+
+        σ*‖n+t • d‖*⟪h,r⟫_ℝ) := by
+    funext t
+    unfold populationRealPayoff
+    rw [real_inner_comm r (n+t • d)]
+  rw [hfun]
+  convert hd using 1
+  simp only [inner_add_left,real_inner_smul_left]
+  ring
+
+/-- The derivative at a norm-interior consumer maximizer is in the
+polar of the sign-restricted nonnegative cone. -/
+theorem populationConsumer_polar {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (e g h r n : Lp ℝ 2 μ) (m σ KN : ℝ)
+    (hf : populationResourceEnergy μ r ≠ ⊤)
+    (hn : n ∈ populationDomain μ g KN) (hn0 : n ≠ 0) (hnB : ‖n‖<KN)
+    (hmax : ∀ n' ∈ populationDomain μ g KN,
+      populationPayoff μ e g h m σ r n' ≤ populationPayoff μ e g h m σ r n) :
+    let u := r+(⟪e,r⟫_ℝ-m) • e+(σ*‖r‖) • g+
+      (σ*⟪h,r⟫_ℝ/‖n‖) • n
+    (∀ x ∈ populationPositiveCone μ, 0 ≤ ⟪g,x⟫_ℝ → ⟪u,x⟫_ℝ ≤ 0) ∧
+      ⟪u,n⟫_ℝ=0 := by
+  let u := r+(⟪e,r⟫_ℝ-m) • e+(σ*‖r‖) • g+
+    (σ*⟪h,r⟫_ℝ/‖n‖) • n
+  have hvar (x : Lp ℝ 2 μ) (hx : x ∈ populationPositiveCone μ)
+      (hxG : 0 ≤ ⟪g,x⟫_ℝ) : ⟪u,x-n⟫_ℝ ≤ 0 := by
+    let N : ℝ → Lp ℝ 2 μ := fun t => n+t • (x-n)
+    have hN0 : N 0=n := by simp [N]
+    have hNc : Continuous N := by unfold N; fun_prop
+    have hB : ∀ᶠ t : ℝ in 𝓝 0, ‖N t‖ < KN := by
+      have hc : ContinuousAt (fun t => ‖N t‖) 0 := hNc.norm.continuousAt
+      exact hc.eventually (eventually_lt_nhds (by rwa [hN0]))
+    have hsmall : ∀ᶠ t : ℝ in 𝓝 0, t < 1 := eventually_lt_nhds (by norm_num)
+    have hlocal : IsLocalMaxOn (fun t => populationRealPayoff μ e g h m σ r (N t))
+        (Set.Ici (0 : ℝ)) 0 := by
+      change ∀ᶠ t : ℝ in 𝓝[Set.Ici (0 : ℝ)] 0,
+        populationRealPayoff μ e g h m σ r (N t) ≤ populationRealPayoff μ e g h m σ r (N 0)
+      filter_upwards [hB.filter_mono nhdsWithin_le_nhds,
+        hsmall.filter_mono nhdsWithin_le_nhds,self_mem_nhdsWithin] with t htB ht ht0
+      have he : N t=(1-t) • n+t • x := by unfold N; module
+      have hfeas : N t ∈ populationDomain μ g KN := by
+        refine ⟨?_,htB.le,?_⟩
+        · rw [he]
+          exact populationPositiveCone_convex μ hn.1 hx (sub_nonneg.mpr ht.le) ht0 (by ring)
+        · rw [he,inner_add_right,real_inner_smul_right,real_inner_smul_right]
+          exact add_nonneg (mul_nonneg (sub_nonneg.mpr ht.le) hn.2.2) (mul_nonneg ht0 hxG)
+      have h := hmax (N t) hfeas
+      rw [populationPayoff_coe_real _ _ _ _ _ _ _ _ hf,
+        populationPayoff_coe_real _ _ _ _ _ _ _ _ hf,EReal.coe_le_coe_iff] at h
+      rwa [hN0]
+    have hd : HasDerivAt (fun t => populationRealPayoff μ e g h m σ r (N t))
+        ⟪u,x-n⟫_ℝ 0 := populationConsumerPayoff_derivative μ e g h r n (x-n) m σ hn0
+    have htan : (1 : ℝ) ∈ posTangentConeAt (Set.Ici (0 : ℝ)) 0 := by
+      apply mem_posTangentConeAt_of_segment_subset
+      rw [zero_add,segment_eq_Icc (by norm_num : (0 : ℝ) ≤ 1)]
+      exact fun t ht => ht.1
+    simpa [ContinuousLinearMap.toSpanSingleton_apply] using
+      hlocal.hasFDerivWithinAt_nonpos hd.hasFDerivAt.hasFDerivWithinAt htan
+  have h0 := hvar 0 (populationPositiveCone_zero μ) (by simp)
+  have h2 := hvar ((2 : ℝ) • n) (populationPositiveCone_smul μ n hn.1 2 (by norm_num))
+    (by rw [real_inner_smul_right]; positivity)
+  rw [zero_sub,inner_neg_right] at h0
+  rw [inner_sub_right,real_inner_smul_right] at h2
+  have he : ⟪u,n⟫_ℝ=0 := by linarith only [h0,h2]
+  refine ⟨?_,he⟩
+  intro x hx hxG
+  have h := hvar x hx hxG
+  rwa [inner_sub_right,he,sub_zero] at h
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -5916,5 +6065,9 @@ theorem gaussianPopulation_resource_euler
 #print axioms populationRelativePayoff_stationary
 #print axioms gaussianPopulation_resource_coefficient_integrable
 #print axioms gaussianPopulation_resource_euler
+
+#print axioms hilbert_single_constraint_multiplier
+#print axioms populationConsumerPayoff_derivative
+#print axioms populationConsumer_polar
 
 end PC830Aux
