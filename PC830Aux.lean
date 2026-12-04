@@ -2007,7 +2007,7 @@ theorem finiteMinmax_net_error
   constructor
   · have hlow : V - ε ≤ finiteMinmax (fun i j => p (xs i) (ys j)) := by
       unfold finiteMinmax
-      apply (Finset.le_inf'_iff _).mpr
+      apply (Finset.le_inf'_iff _ _).mpr
       intro i _
       obtain ⟨y, hy⟩ := hrowMax (xs i)
       obtain ⟨j, hj⟩ := hys y
@@ -2021,7 +2021,7 @@ theorem finiteMinmax_net_error
     have hup : finiteMinmax (fun i j => p (xs i) (ys j)) ≤ V + ε := by
       unfold finiteMinmax
       apply (Finset.inf'_le _ (Finset.mem_univ i)).trans
-      apply (Finset.sup'_le_iff _).mpr
+      apply (Finset.sup'_le_iff _ _).mpr
       intro j _
       have ha := (abs_le.mp (hi (ys j))).2
       linarith only [ha, hrow x (ys j), hx]
@@ -2135,8 +2135,8 @@ theorem compactMinmax_attainment {X Y : Type*}
     obtain ⟨δ,hδ,hclose⟩ := Metric.uniformContinuous_iff.mp hu ε hε
     refine ⟨δ,hδ,?_⟩
     intro x x' hx
-    have h1 := hclose (x,row x) (x',row x) (by simpa using hx)
-    have h2 := hclose (x,row x') (x',row x') (by simpa using hx)
+    have h1 := hclose (show dist (x,row x) (x',row x) < δ by simpa using hx)
+    have h2 := hclose (show dist (x,row x') (x',row x') < δ by simpa using hx)
     rw [Real.dist_eq] at h1 h2 ⊢
     change |p x (row x) - p x' (row x')| < ε
     exact abs_lt.mpr ⟨by linarith only [(abs_lt.mp h2).1, hrow x (row x')],
@@ -2169,12 +2169,12 @@ theorem compactMinmax_net_convergence {X Y : Type*}
   have hX (x : X) : ∃ i, ∀ y, |p (xs n i) y - p x y| ≤ ε/2 := by
     obtain ⟨i,hi⟩ := hn x
     refine ⟨i,fun y => ?_⟩
-    have h := hclose (xs n i,y) (x,y) (by simpa using hi)
+    have h := hclose (show dist (xs n i,y) (x,y) < δ by simpa using hi)
     exact (by simpa only [Real.dist_eq] using h.le)
   have hY (y : Y) : ∃ j, ∀ x, |p x (ys n j) - p x y| ≤ ε/2 := by
     obtain ⟨j,hj⟩ := hm y
     refine ⟨j,fun x => ?_⟩
-    have h := hclose (x,ys n j) (x,y) (by simpa using hj)
+    have h := hclose (show dist (x,ys n j) (x,y) < δ by simpa using hj)
     exact (by simpa only [Real.dist_eq] using h.le)
   rw [Real.dist_eq]
   exact (finiteMinmax_net_error p r V (ε/2) (xs n) (ys n)
