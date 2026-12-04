@@ -7080,6 +7080,96 @@ theorem GaussianPopulationSolution.forward_resource_bound {m σ : ℝ}
       · rw [mul_assoc]
         exact mul_le_mul_of_nonneg_left hAbsM (norm_nonneg r)
 
+
+/-- Exact scalar formula for the forward auxiliary value (22). -/
+theorem populationSignedSlackPayoff_ball
+    (r s : Lp ℝ 2 populationGaussianLaw) (m σ K : ℝ) (hK : 0≤K) :
+    let U := (populationResourceEnergy populationGaussianLaw r).toReal+
+      K*max 0 (‖populationSlackCoeff r m σ+s‖+σ*⟪populationGaussianH,r⟫_ℝ)
+    (∀ n : Lp ℝ 2 populationGaussianLaw, ‖n‖≤K →
+      populationSignedSlackPayoff r s n m σ≤U) ∧
+    (∃ n : Lp ℝ 2 populationGaussianLaw, ‖n‖≤K ∧
+      populationSignedSlackPayoff r s n m σ=U) := by
+  let c := populationSlackCoeff r m σ+s
+  have h := population_multiplier_ball_max c (σ*⟪populationGaussianH,r⟫_ℝ) K hK
+  constructor
+  · intro n hn
+    have hi := h.1 n hn
+    unfold populationSignedSlackPayoff
+    change _≤(populationResourceEnergy populationGaussianLaw r).toReal+K*max 0 (‖c‖+σ*⟪populationGaussianH,r⟫_ℝ)
+    nlinarith only [hi]
+  · obtain ⟨n,hn,he⟩ := h.2
+    refine ⟨n,hn,?_⟩
+    unfold populationSignedSlackPayoff
+    change _=(populationResourceEnergy populationGaussianLaw r).toReal+K*max 0 (‖c‖+σ*⟪populationGaussianH,r⟫_ℝ)
+    nlinarith only [he]
+
+/-- Lipschitz bound for the actual invasion coefficient. -/
+theorem populationSlackCoeff_lipschitz
+    (r x : Lp ℝ 2 populationGaussianLaw) (m σ : ℝ) (hσ : 0≤σ) :
+    ‖populationSlackCoeff x m σ-populationSlackCoeff r m σ‖≤(2+σ)*‖x-r‖ := by
+  let e := populationGaussianOne
+  let g := populationGaussianG
+  have he : populationSlackCoeff x m σ-populationSlackCoeff r m σ=
+      (x-r)+⟪e,x-r⟫_ℝ • e+(σ*(‖x‖-‖r‖)) • g := by
+    unfold populationSlackCoeff
+    change _=(x-r)+⟪e,x-r⟫_ℝ • e+(σ*(‖x‖-‖r‖)) • g
+    rw [inner_sub_right]
+    module
+  have hE : |⟪e,x-r⟫_ℝ|≤‖x-r‖ := by
+    have h := abs_real_inner_le_norm e (x-r)
+    simpa [e,populationGaussianOne_norm] using h
+  have hN : |‖x‖-‖r‖|≤‖x-r‖ := by
+    exact abs_norm_sub_norm_le x r
+  have hG : |σ*(‖x‖-‖r‖)|≤σ*‖x-r‖ := by
+    rw [abs_mul,abs_of_nonneg hσ]
+    exact mul_le_mul_of_nonneg_left hN hσ
+  rw [he]
+  calc
+    _ ≤ ‖(x-r)+⟪e,x-r⟫_ℝ • e‖+‖(σ*(‖x‖-‖r‖)) • g‖ := norm_add_le _ _
+    _ ≤ ‖x-r‖+‖⟪e,x-r⟫_ℝ • e‖+‖(σ*(‖x‖-‖r‖)) • g‖ :=
+      add_le_add (norm_add_le _ _) le_rfl
+    _ = ‖x-r‖+|⟪e,x-r⟫_ℝ|+|σ*(‖x‖-‖r‖)| := by
+      simp only [norm_smul,Real.norm_eq_abs,e,g,populationGaussianOne_norm,populationGaussianG_norm,mul_one]
+    _ ≤ _ := by linarith only [hE,hG]
+
+/-- Exact logarithmic energy change under a small uniform scaling. -/
+theorem populationResourceEnergy_scale_near
+    (r : Lp ℝ 2 populationGaussianLaw)
+    (hr : populationResourceEnergy populationGaussianLaw r ≠ ⊤)
+    (t : ℝ) (ht : |t|<1/2) :
+    populationResourceEnergy populationGaussianLaw ((1+t) • r) ≠ ⊤ ∧
+    (populationResourceEnergy populationGaussianLaw ((1+t) • r)).toReal=
+      (populationResourceEnergy populationGaussianLaw r).toReal+
+        t*⟪populationGaussianOne,r⟫_ℝ-Real.log (1+t) := by
+  let μ := populationGaussianLaw
+  let b : ℝ × ℝ → ℝ := fun _ => 1
+  have hbmeas : AEStronglyMeasurable b μ := aestronglyMeasurable_const
+  have hb : ∀ᵐ z ∂μ, |b z|≤1 := ae_of_all _ (fun z => by simp [b])
+  have hd : relativeDirection μ r b hbmeas hb=r := by
+    apply Lp.ext
+    filter_upwards [relativeDirection_ae μ r b hbmeas hb] with z hz
+    change relativeDirection μ r b hbmeas hb z=r z*b z at hz
+    simpa [b] using hz
+  have h := populationRelativeEnergy_formula μ r hr b hbmeas hb t ht
+  have he : r+t • r=(1+t) • r := by module
+  rw [hd,he] at h
+  simp [b,populationGaussian_mean_integral] at h
+  simpa [μ] using h
+
+/-- A strict nonzero consumer abundance has positive mean under the
+actual probability law. -/
+theorem populationGaussian_mean_pos
+    (n : Lp ℝ 2 populationGaussianLaw)
+    (hn : n ∈ populationPositiveCone populationGaussianLaw) (hn0 : n≠0) :
+    0<⟪populationGaussianOne,n⟫_ℝ := by
+  rw [populationGaussian_mean_integral]
+  by_contra! h
+  have hz : (∫ z,n z ∂populationGaussianLaw)=0 :=
+    le_antisymm h (integral_nonneg_of_ae hn)
+  have hi : Integrable n populationGaussianLaw := (Lp.memLp n).integrable (by norm_num)
+  exact hn0 (Lp.eq_zero_iff_ae_eq_zero.mpr ((integral_eq_zero_iff_of_nonneg_ae hn hi).mp hz))
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -7401,5 +7491,10 @@ theorem GaussianPopulationSolution.forward_resource_bound {m σ : ℝ}
 #print axioms GaussianPopulationSolution.resource_gap_decomposition
 #print axioms GaussianPopulationSolution.reciprocal_anchor
 #print axioms GaussianPopulationSolution.forward_resource_bound
+
+#print axioms populationSignedSlackPayoff_ball
+#print axioms populationSlackCoeff_lipschitz
+#print axioms populationResourceEnergy_scale_near
+#print axioms populationGaussian_mean_pos
 
 end PC830Aux
