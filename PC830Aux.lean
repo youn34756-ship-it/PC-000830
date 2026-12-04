@@ -856,6 +856,9 @@ theorem standardGaussianPi_integration_by_parts
       ∫ x, x i * f x ∂standardGaussianPi (d + 1) := by
   let γ : Measure ℝ := gaussianReal 0 1
   let ν : Measure (Fin d → ℝ) := standardGaussianPi d
+  letI : IsProbabilityMeasure ν := by
+    dsimp [ν, standardGaussianPi]
+    infer_instance
   let e := MeasurableEquiv.piFinSuccAbove (fun _ : Fin (d + 1) => ℝ) i
   have hm : MeasurePreserving e.symm (γ.prod ν) (standardGaussianPi (d + 1)) :=
     (measurePreserving_piFinSuccAbove (fun _ : Fin (d + 1) => γ) i).symm
@@ -880,7 +883,7 @@ theorem standardGaussianPi_integration_by_parts
     _ = ∫ z, (e.symm z) i * f (e.symm z) ∂γ.prod ν :=
       (integral_prod_symm _ hxf').symm
     _ = ∫ x, x i * f x ∂standardGaussianPi (d + 1) := by
-      rw [hm.integral_comp']
+      exact hm.integral_comp' (fun x => x i * f x)
 
 
 /-- A linear image of a vector of independent standard normals. -/
