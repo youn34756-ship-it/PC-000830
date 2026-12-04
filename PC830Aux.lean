@@ -882,6 +882,113 @@ theorem standardGaussianPi_integration_by_parts
     _ = ∫ x, x i * f x ∂standardGaussianPi (d + 1) := by
       rw [hm.integral_comp']
 
+
+/-- A linear image of a vector of independent standard normals. -/
+def gaussianLinearImage {I : Type*} {d : ℕ}
+    (A : I → Fin d → ℝ) (z : Fin d → ℝ) : I → ℝ :=
+  fun a => ∑ i, A a i * z i
+
+theorem gaussianLinearImage_continuous {I : Type*} [Fintype I] {d : ℕ}
+    (A : I → Fin d → ℝ) : Continuous (gaussianLinearImage A) := by
+  unfold gaussianLinearImage
+  fun_prop
+
+theorem gaussianLinearImage_coordinate_derivative {I : Type*} {d : ℕ}
+    (A : I → Fin (d + 1) → ℝ) (i : Fin (d + 1))
+    (a : I) (y : Fin d → ℝ) (t : ℝ) :
+    HasDerivAt (fun s => gaussianLinearImage A (i.insertNth s y) a) (A a i) t := by
+  have he :
+      (fun s => gaussianLinearImage A (i.insertNth s y) a) =
+        (fun s => A a i * s + ∑ j : Fin d, A a (i.succAbove j) * y j) := by
+    funext s
+    unfold gaussianLinearImage
+    rw [Fin.sum_univ_succAbove _ i]
+    simp only [Fin.insertNth_apply_same, Fin.insertNth_apply_succAbove]
+  rw [he]
+  exact (hasDerivAt_const_mul (x := t) (A a i)).add_const _
+
+/-- Gaussian integration by parts for a linear image of independent
+normal coordinates. The gradient is specified through its chain rule
+along differentiable coordinate curves. Bounded continuous gradients
+and Hessian entries give the needed integrability.
+No Gaussian comparison inequality is assumed. -/
+theorem gaussianLinear_stein {I : Type*} [Fintype I] {d : ℕ}
+    (A : I → Fin (d + 1) → ℝ)
+    (G : (I → ℝ) → ℝ) (H : I → (I → ℝ) → ℝ)
+    (hG : Continuous G) (hH : ∀ a, Continuous (H a))
+    (B D : ℝ) (hB : ∀ x, ‖G x‖ ≤ B) (hD : ∀ a x, ‖H a x‖ ≤ D)
+    (hchain : ∀ (x : ℝ → I → ℝ) (t : ℝ) (v : I → ℝ),
+      (∀ a, HasDerivAt (fun s => x s a) (v a) t) →
+      HasDerivAt (fun s => G (x s)) (∑ a, H a (x t) * v a) t)
+    (i : Fin (d + 1)) :
+    (∫ z, z i * G (gaussianLinearImage A z) ∂standardGaussianPi (d + 1)) =
+      ∑ a, A a i * (∫ z, H a (gaussianLinearImage A z) ∂standardGaussianPi (d + 1)) := by
+  let μ := standardGaussianPi (d + 1)
+  letI : IsProbabilityMeasure μ := by
+    dsimp [μ, standardGaussianPi]
+    infer_instance
+  let f : (Fin (d + 1) → ℝ) → ℝ := fun z => G (gaussianLinearImage A z)
+  let df : (Fin (d + 1) → ℝ) → ℝ :=
+    fun z => ∑ a, H a (gaussianLinearImage A z) * A a i
+  have hf : Continuous f := hG.comp (gaussianLinearImage_continuous A)
+  have hterm (a : I) : Continuous (fun z => H a (gaussianLinearImage A z) * A a i) :=
+    ((hH a).comp (gaussianLinearImage_continuous A)).mul continuous_const
+  have hdf : Continuous df := by
+    dsimp [df]
+    exact continuous_finset_sum _ (fun a _ => hterm a)
+  have hdfBound (z : Fin (d + 1) → ℝ) : ‖df z‖ ≤ ∑ a, D * ‖A a i‖ := by
+    calc
+      ‖df z‖ ≤ ∑ a, ‖H a (gaussianLinearImage A z) * A a i‖ := by
+        dsimp [df]
+        exact norm_sum_le _ _
+      _ ≤ _ := Finset.sum_le_sum (fun a _ => by
+        rw [norm_mul]
+        exact mul_le_mul_of_nonneg_right (hD a _) (norm_nonneg _))
+  have hdfInt : Integrable df μ := by
+    refine (integrable_const (∑ a, D * ‖A a i‖)).mono' hdf.aestronglyMeasurable ?_
+    exact ae_of_all _ hdfBound
+  have hcoord : Integrable (fun z : Fin (d + 1) → ℝ => z i) μ := by
+    have hnormal : Integrable (id : ℝ → ℝ) (gaussianReal 0 1) := by
+      apply memLp_one_iff_integrable.mp
+      exact memLp_id_gaussianReal (μ := 0) (v := 1) 1
+    exact integrable_eval hnormal
+  have hxfInt : Integrable (fun z => z i * f z) μ := by
+    refine (hcoord.norm.mul_const B).mono' (by fun_prop) ?_
+    filter_upwards [] with z
+    change ‖z i * f z‖ ≤ ‖z i‖ * B
+    rw [norm_mul]
+    exact mul_le_mul_of_nonneg_left (hB _) (norm_nonneg _)
+  have hsection (y : Fin d → ℝ) (t : ℝ) :
+      HasDerivAt (fun s => f (i.insertNth s y)) (df (i.insertNth t y)) t := by
+    exact hchain (fun s => gaussianLinearImage A (i.insertNth s y)) t (fun a => A a i)
+      (fun a => gaussianLinearImage_coordinate_derivative A i a y t)
+  have hsectionCont (y : Fin d → ℝ) :
+      Continuous (fun t => df (i.insertNth t y)) := by
+    apply hdf.comp
+    apply continuous_pi
+    intro j
+    by_cases h : j = i
+    · subst j
+      simpa only [Fin.insertNth_apply_same] using continuous_id
+    · obtain ⟨k, hk⟩ := Fin.exists_succAbove_eq h
+      rw [← hk]
+      simp only [Fin.insertNth_apply_succAbove]
+      exact continuous_const
+  have hstein := standardGaussianPi_integration_by_parts d i f df hsection hsectionCont
+    B (∑ a, D * ‖A a i‖) (fun z => hB _) hdfBound hdfInt hxfInt
+  change (∫ z, z i * f z ∂μ) = _
+  rw [← hstein]
+  unfold df
+  rw [integral_finsetSum]
+  · apply Finset.sum_congr rfl
+    intro a _
+    rw [integral_mul_const, mul_comm]
+  · intro a _
+    refine (integrable_const (D * ‖A a i‖)).mono' (hterm a).aestronglyMeasurable ?_
+    filter_upwards [] with z
+    rw [norm_mul]
+    exact mul_le_mul_of_nonneg_right (hD a _) (norm_nonneg _)
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -920,5 +1027,9 @@ theorem standardGaussianPi_integration_by_parts
 #print axioms gordonEventScore_cross_row_derivative
 
 #print axioms standardGaussianPi_integration_by_parts
+
+#print axioms gaussianLinearImage_continuous
+#print axioms gaussianLinearImage_coordinate_derivative
+#print axioms gaussianLinear_stein
 
 end PC830Aux
