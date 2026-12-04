@@ -9632,6 +9632,100 @@ theorem GaussianEqualMassPartition.step_smul {M : ℕ}
   rfl
 
 
+
+/-- A nonnegative optimization error can be made to converge to zero
+along one chosen sequence if every fixed positive accuracy is feasible
+eventually. Approximate minimizers avoid any measurable selection
+assumption. The selected sequence is used pointwise, not as a random
+variable. -/
+private theorem choose_vanishing_errors {α : ℕ → Type*}
+    (hne : ∀ j, Nonempty (α j)) (d : ∀ j, α j → ℝ)
+    (hd : ∀ j p, 0≤d j p)
+    (h : ∀ ε : ℝ, 0<ε → ∀ᶠ j : ℕ in atTop, ∃ p, d j p<ε) :
+    ∃ p : ∀ j, α j, Tendsto (fun j => d j (p j)) atTop (𝓝 0) := by
+  classical
+  let S := fun j => Set.range (d j)
+  have hS (j : ℕ) : (S j).Nonempty := by
+    obtain ⟨p⟩ := hne j
+    exact ⟨d j p,⟨p,rfl⟩⟩
+  have hB (j : ℕ) : BddBelow (S j) := by
+    refine ⟨0,?_⟩
+    rintro _ ⟨p,rfl⟩
+    exact hd j p
+  have hp (j : ℕ) : ∃ p : α j, d j p<sInf (S j)+1/((j:ℝ)+1) := by
+    have hε : 0<1/((j:ℝ)+1) := by positivity
+    have hlt : sInf (S j)<sInf (S j)+1/((j:ℝ)+1) := by linarith only [hε]
+    obtain ⟨v,hv,hv'⟩ := exists_lt_of_csInf_lt (hS j) hlt
+    obtain ⟨p,rfl⟩ := hv
+    exact ⟨p,hv'⟩
+  choose p hp using hp
+  refine ⟨p,?_⟩
+  apply Metric.tendsto_nhds.mpr
+  intro ε hε
+  obtain ⟨N,hN⟩ := exists_nat_gt (2/ε)
+  filter_upwards [h (ε/2) (by positivity),eventually_ge_atTop N] with j hj hNj
+  obtain ⟨q,hq⟩ := hj
+  have hs : sInf (S j)≤d j q := csInf_le (hB j) ⟨q,rfl⟩
+  have hNj' : (N:ℝ)≤(j:ℝ) := by exact_mod_cast hNj
+  have hjpos : 0<(j:ℝ)+1 := by positivity
+  have hε2 : 0<ε/2 := by positivity
+  have hdiv : 1/((j:ℝ)+1)<ε/2 := by
+    apply (div_lt_iff₀ hjpos).2
+    have htmp := (div_lt_iff₀ hε).mp hN
+    nlinarith only [htmp,mul_le_mul_of_nonneg_right hNj' hε.le,hε]
+  rw [Real.dist_eq,sub_zero,abs_of_nonneg (hd j (p j))]
+  linarith only [hp j,hs,hq,hdiv]
+
+/-- Along almost every sample sequence, choose one sequence of common
+partitions whose step embeddings converge strongly for every member
+of a fixed finite family. The indexing M=j+1 matches the challenge. -/
+theorem gaussianSample_joint_partition_sequence {K : Type*} [Fintype K]
+    (x : K → Lp ℝ 2 populationGaussianLaw) :
+    ∀ᵐ z ∂gaussianSampleLaw,
+      ∃ P : ∀ j : ℕ, GaussianEqualMassPartition (j+1),
+        ∀ k, Tendsto (fun j => (P j).step (fun i => x k (z i.val)))
+          atTop (𝓝 (x k)) := by
+  classical
+  filter_upwards [gaussianSample_joint_approximation x] with z hz
+  let D := fun (j : ℕ) (P : GaussianEqualMassPartition (j+1)) =>
+    ∑ k, ‖P.step (fun i => x k (z i.val))-x k‖
+  have hne (j : ℕ) : Nonempty (GaussianEqualMassPartition (j+1)) :=
+    gaussianEqualMassPartition_exists (by omega)
+  have hd (j : ℕ) (P : GaussianEqualMassPartition (j+1)) : 0≤D j P :=
+    Finset.sum_nonneg (fun _ _ => norm_nonneg _)
+  have hsmall : ∀ ε : ℝ, 0<ε → ∀ᶠ j : ℕ in atTop,
+      ∃ P : GaussianEqualMassPartition (j+1), D j P<ε := by
+    intro ε hε
+    let c : ℝ := Fintype.card K
+    have hc : 0≤c := by unfold c; positivity
+    have hcp : 0<c+1 := by linarith only [hc]
+    have hε' : 0<ε/(c+1) := div_pos hε hcp
+    obtain ⟨N,hN⟩ := eventually_atTop.mp (hz (ε/(c+1)) hε')
+    filter_upwards [eventually_ge_atTop N] with j hj
+    obtain ⟨P,hP⟩ := hN (j+1) (by omega)
+    refine ⟨P,?_⟩
+    have hle : D j P ≤ ∑ _ : K, ε/(c+1) :=
+      Finset.sum_le_sum (fun k _ => (hP k).le)
+    have he : (∑ _ : K, ε/(c+1))=c*(ε/(c+1)) := by
+      simp [c,nsmul_eq_mul]
+    rw [he] at hle
+    have hlt : c*(ε/(c+1))<ε := by
+      rw [← mul_div_assoc]
+      apply (div_lt_iff₀ hcp).2
+      nlinarith only [hε]
+    exact hle.trans_lt hlt
+  obtain ⟨P,hP⟩ := choose_vanishing_errors hne D hd hsmall
+  refine ⟨P,?_⟩
+  intro k
+  apply Metric.tendsto_nhds.mpr
+  intro ε hε
+  filter_upwards [hP.eventually (eventually_lt_nhds hε)] with j hj
+  rw [dist_eq_norm]
+  have hle : ‖(P j).step (fun i => x k (z i.val))-x k‖≤D j (P j) :=
+    Finset.single_le_sum (fun _ _ => norm_nonneg _) (Finset.mem_univ k)
+  exact hle.trans_lt hj
+
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -10089,5 +10183,7 @@ theorem GaussianEqualMassPartition.step_smul {M : ℕ}
 #print axioms empiricalResourceEnergy_scale
 #print axioms gaussianSample_scaled_resource_energy
 #print axioms GaussianEqualMassPartition.step_smul
+
+#print axioms gaussianSample_joint_partition_sequence
 
 end PC830Aux
