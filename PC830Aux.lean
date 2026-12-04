@@ -2512,9 +2512,9 @@ theorem gordonAugmentedMatrixComparison {X Y I J : Type*}
   have hR : Continuous (fun xy : X × Y => r xy.1) := hr.comp continuous_fst
   have hN : Continuous (fun xy : X × Y => n xy.2) := hn.comp continuous_snd
   have hrc (j : J) : Continuous (fun xy : X × Y => r xy.1 j) :=
-    (PiLp.continuous_apply j).comp hR
+    (PiLp.continuous_apply 2 (fun _ : J => ℝ) j).comp hR
   have hnc (i : I) : Continuous (fun xy : X × Y => n xy.2 i) :=
-    (PiLp.continuous_apply i).comp hN
+    (PiLp.continuous_apply 2 (fun _ : I => ℝ) i).comp hN
   have hA (k : GordonCoordinates I J) : Continuous (fun xy : X × Y => A xy.1 xy.2 k) := by
     rcases k with (ij | u) | k
     · exact (hnc ij.1).mul (hrc ij.2)
@@ -2648,9 +2648,9 @@ theorem gordonMatrixLowerTailComparison {X Y I J : Type*}
       {z | (fun k : I ⊕ J => z (.inr k)) ∈ SQ} at h
     rwa [gaussianProduct_sum_left_event, gaussianProduct_sum_right_event] at h
   have hrc (j : J) : Continuous (fun xy : X × Y => r xy.1 j) :=
-    (PiLp.continuous_apply j).comp (hr.comp continuous_fst)
+    (PiLp.continuous_apply 2 (fun _ : J => ℝ) j).comp (hr.comp continuous_fst)
   have hnc (i : I) : Continuous (fun xy : X × Y => n xy.2 i) :=
-    (PiLp.continuous_apply i).comp (hn.comp continuous_snd)
+    (PiLp.continuous_apply 2 (fun _ : I => ℝ) i).comp (hn.comp continuous_snd)
   have hP (Z : I × J → ℝ) : Continuous (fun xy : X × Y => P Z xy.1 xy.2) := by
     unfold P
     apply Continuous.add _ hs
