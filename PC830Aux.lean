@@ -10295,6 +10295,166 @@ theorem GaussianPopulationSampleApprox.forward_localization
   · exact hP
 
 
+
+/-- Uniform variation of the population payoff when its resource
+and slack tests move, with no continuity assumption on energy except
+the explicitly displayed scalar energy difference. -/
+theorem populationSignedSlackPayoff_test_error
+    (x u r s n : Lp ℝ 2 populationGaussianLaw) (m σ : ℝ) (hσ : 0≤σ) :
+    |populationSignedSlackPayoff x u n m σ-
+      populationSignedSlackPayoff r s n m σ|≤
+      |(populationResourceEnergy populationGaussianLaw x).toReal-
+        (populationResourceEnergy populationGaussianLaw r).toReal|+
+      ‖n‖*((2+2*σ)*‖x-r‖+‖u-s‖) := by
+  let c := populationSlackCoeff x m σ
+  let d := populationSlackCoeff r m σ
+  let H := populationGaussianH
+  let E := (populationResourceEnergy populationGaussianLaw x).toReal-
+    (populationResourceEnergy populationGaussianLaw r).toReal
+  have hC : ‖(c+u)-(d+s)‖≤(2+σ)*‖x-r‖+‖u-s‖ := by
+    rw [show (c+u)-(d+s)=(c-d)+(u-s) by abel]
+    exact (norm_add_le _ _).trans
+      (add_le_add_right (populationSlackCoeff_lipschitz r x m σ hσ) _)
+  have hI : |⟪n,(c+u)-(d+s)⟫_ℝ|≤‖n‖*((2+σ)*‖x-r‖+‖u-s‖) :=
+    (abs_real_inner_le_norm _ _).trans (mul_le_mul_of_nonneg_left hC (norm_nonneg _))
+  have hH : |⟪H,x-r⟫_ℝ|≤‖x-r‖ := by
+    simpa only [H,populationGaussianH_norm,one_mul] using
+      (abs_real_inner_le_norm H (x-r))
+  have he : populationSignedSlackPayoff x u n m σ-
+      populationSignedSlackPayoff r s n m σ =
+      E+⟪n,(c+u)-(d+s)⟫_ℝ+σ*‖n‖*⟪H,x-r⟫_ℝ := by
+    unfold populationSignedSlackPayoff E c d H
+    simp only [inner_sub_right]
+    ring
+  rw [he]
+  calc
+    _ ≤ |E+⟪n,(c+u)-(d+s)⟫_ℝ|+|σ*‖n‖*⟪H,x-r⟫_ℝ| := abs_add_le _ _
+    _ ≤ |E|+|⟪n,(c+u)-(d+s)⟫_ℝ|+|σ*‖n‖*⟪H,x-r⟫_ℝ| :=
+      add_le_add_right (abs_add_le _ _) _
+    _ ≤ |E|+‖n‖*((2+σ)*‖x-r‖+‖u-s‖)+σ*‖n‖*‖x-r‖ := by
+      rw [abs_mul,abs_mul,abs_of_nonneg hσ,abs_of_nonneg (norm_nonneg n)]
+      exact add_le_add (add_le_add_left hI _)
+        (mul_le_mul_of_nonneg_left hH (mul_nonneg hσ (norm_nonneg _)))
+    _ = _ := by ring
+
+/-- Any strongly convergent resource/slack test with convergent
+energy gives a uniformly accurate reverse payoff against arbitrary
+bounded empirical multipliers. -/
+theorem GaussianPopulationSampleApprox.reverse_test_close
+    {m σ : ℝ} {p : GaussianPopulationSolution m σ} {z : ℕ → ℝ × ℝ}
+    (w : GaussianPopulationSampleApprox p z) (hσ : 0≤σ) (KN : ℝ) (hKN : 0≤KN)
+    (r s n : (j : ℕ) → Fin (j+1) → ℝ)
+    (R S : Lp ℝ 2 populationGaussianLaw)
+    (hr : ∀ j i, 0<r j i)
+    (hR : Tendsto (fun j => (w.partition j).step (r j)) atTop (𝓝 R))
+    (hS : Tendsto (fun j => (w.partition j).step (s j)) atTop (𝓝 S))
+    (hF : Tendsto (fun j => empiricalResourceEnergy (r j)) atTop
+      (𝓝 (populationResourceEnergy populationGaussianLaw R).toReal))
+    (hB : ∀ j, empiricalNorm (n j)≤KN) :
+    Tendsto (fun j => empiricalAuxiliaryPayoff (r j) (s j) (n j)
+      (fun i => (z i.val).1) (fun i => (z i.val).2) m σ-
+      populationSignedSlackPayoff R S ((w.partition j).step (n j)) m σ) atTop (𝓝 0) := by
+  let X := fun j => (w.partition j).step (r j)
+  let U := fun j => (w.partition j).step (s j)
+  let Y := fun j => (w.partition j).step (n j)
+  let E := fun j => ‖(w.partition j).step (fun i => (z i.val).1)-populationGaussianG‖+
+    ‖(w.partition j).step (fun i => (z i.val).2)-populationGaussianH‖
+  let F := (populationResourceEnergy populationGaussianLaw R).toReal
+  let KR := ‖R‖+1
+  let B := fun j => σ*KR*KN*E j + |empiricalResourceEnergy (r j)-F|+
+    KN*((2+2*σ)*‖X j-R‖+‖U j-S‖)
+  have hKR : 0≤KR := by unfold KR; positivity
+  have hE : Tendsto E atTop (𝓝 0) := w.field_error_tendsto
+  have hX : Tendsto X atTop (𝓝 R) := hR
+  have hU : Tendsto U atTop (𝓝 S) := hS
+  have h1 : Tendsto (fun j => ‖X j-R‖) atTop (𝓝 0) := by
+    simpa only [sub_self,norm_zero] using (hX.sub tendsto_const_nhds).norm
+  have h2 : Tendsto (fun j => ‖U j-S‖) atTop (𝓝 0) := by
+    simpa only [sub_self,norm_zero] using (hU.sub tendsto_const_nhds).norm
+  have h3 : Tendsto (fun j => |empiricalResourceEnergy (r j)-F|) atTop (𝓝 0) := by
+    have hh := (hF.sub (tendsto_const_nhds :
+      Tendsto (fun _ : ℕ => F) atTop (𝓝 F))).norm
+    simpa only [Real.norm_eq_abs,sub_self,abs_zero] using hh
+  have hBlim : Tendsto B atTop (𝓝 0) := by
+    have hh := (((tendsto_const_nhds :
+      Tendsto (fun _ : ℕ => σ*KR*KN) atTop (𝓝 (σ*KR*KN))).mul hE).add h3).add
+      ((tendsto_const_nhds : Tendsto (fun _ : ℕ => KN) atTop (𝓝 KN)).mul
+        (((tendsto_const_nhds : Tendsto (fun _ : ℕ => 2+2*σ) atTop (𝓝 (2+2*σ))).mul h1).add h2))
+    simpa only [B,mul_zero,zero_add,add_zero] using hh
+  have hXR : ∀ᶠ j in atTop, empiricalNorm (r j)≤KR := by
+    have hh := hX.norm.eventually (eventually_lt_nhds
+      (show ‖R‖<KR by unfold KR; linarith))
+    filter_upwards [hh] with j hj
+    rw [← (w.partition j).norm_step]
+    exact hj.le
+  have hErr : ∀ᶠ j in atTop, |empiricalAuxiliaryPayoff (r j) (s j) (n j)
+      (fun i => (z i.val).1) (fun i => (z i.val).2) m σ-
+      populationSignedSlackPayoff R S (Y j) m σ|≤B j := by
+    filter_upwards [hXR] with j hj
+    let A := empiricalAuxiliaryPayoff (r j) (s j) (n j)
+      (fun i => (z i.val).1) (fun i => (z i.val).2) m σ
+    let L := populationSignedSlackPayoff (X j) (U j) (Y j) m σ
+    let L' := populationSignedSlackPayoff R S (Y j) m σ
+    have hA : |A-L|≤σ*KR*KN*E j := by
+      have hh := (w.partition j).auxiliary_noise_error (r j) (s j) (n j)
+        (fun i => (z i.val).1) (fun i => (z i.val).2) m σ hσ (hr j)
+      change |A-L|≤σ*empiricalNorm (r j)*empiricalNorm (n j)*E j at hh
+      exact hh.trans (mul_le_mul_of_nonneg_right
+        (mul_le_mul (mul_le_mul_of_nonneg_left hj hσ) (hB j)
+          (Real.sqrt_nonneg _) (mul_nonneg hσ hKR))
+        (add_nonneg (norm_nonneg _) (norm_nonneg _)))
+    have hY : ‖Y j‖≤KN := by
+      change ‖(w.partition j).step (n j)‖≤KN
+      rw [(w.partition j).norm_step]
+      exact hB j
+    have hL := populationSignedSlackPayoff_test_error (X j) (U j) R S (Y j) m σ hσ
+    have hEF : (populationResourceEnergy populationGaussianLaw (X j)).toReal=
+        empiricalResourceEnergy (r j) :=
+      ((w.partition j).energy_step (r j) (hr j)).2
+    rw [hEF] at hL
+    change |A-L'|≤B j
+    rw [show A-L'=(A-L)+(L-L') by ring]
+    refine (abs_add_le _ _).trans ?_
+    have hp : 0≤(2+2*σ)*‖X j-R‖+‖U j-S‖ := by positivity
+    have hmul := mul_le_mul_of_nonneg_right hY hp
+    unfold B
+    change |L-L'|≤|empiricalResourceEnergy (r j)-F|+
+      ‖Y j‖*((2+2*σ)*‖X j-R‖+‖U j-S‖) at hL
+    linarith only [hA,hL,hmul]
+  apply Metric.tendsto_nhds.mpr
+  intro ε hε
+  filter_upwards [hErr,hBlim.eventually (eventually_lt_nhds hε)] with j hj hj'
+  rw [Real.dist_eq,sub_zero]
+  exact hj.trans_lt hj'
+
+/-- The reverse localization test may be any fixed real scaling
+in the interior interval, on the same sample approximation. -/
+theorem GaussianPopulationSampleApprox.reverse_scaled_test_close
+    {m σ : ℝ} {p : GaussianPopulationSolution m σ} {z : ℕ → ℝ × ℝ}
+    (w : GaussianPopulationSampleApprox p z) (hσ : 0≤σ) (KN t : ℝ)
+    (hKN : 0≤KN) (ht : |t|<1/2)
+    (n : (j : ℕ) → Fin (j+1) → ℝ) (hn : ∀ j, empiricalNorm (n j)≤KN) :
+    Tendsto (fun j => empiricalAuxiliaryPayoff
+      (fun i => (1+t)*p.r (z i.val)) (fun i => p.s (z i.val)) (n j)
+      (fun i => (z i.val).1) (fun i => (z i.val).2) m σ-
+      populationSignedSlackPayoff ((1+t) • p.r) p.s
+        ((w.partition j).step (n j)) m σ) atTop (𝓝 0) := by
+  let r := fun (j : ℕ) (i : Fin (j+1)) => (1+t)*p.r (z i.val)
+  let s := fun (j : ℕ) (i : Fin (j+1)) => p.s (z i.val)
+  have ha : 0<1+t := by have hh := (abs_lt.mp ht).1; linarith
+  have hpos (j : ℕ) (i : Fin (j+1)) : 0<r j i := mul_pos ha (w.resource_pos i.val)
+  have hR : Tendsto (fun j => (w.partition j).step (r j))
+      atTop (𝓝 ((1+t) • p.r)) := by
+    have he (j : ℕ) : (w.partition j).step (r j)=
+        (1+t) • (w.partition j).step (fun i => p.r (z i.val)) :=
+      (w.partition j).step_smul _ _
+    simpa only [he] using (tendsto_const_nhds.smul w.resource_limit :
+      Tendsto (fun j => (1+t) • (w.partition j).step (fun i => p.r (z i.val)))
+        atTop (𝓝 ((1+t) • p.r)))
+  exact w.reverse_test_close hσ KN hKN r s n ((1+t) • p.r) p.s hpos hR
+    w.slack_limit (w.scaled_energy_limit t ht) hn
+
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -10777,5 +10937,9 @@ theorem GaussianPopulationSampleApprox.forward_localization
 #print axioms populationForwardValue_tendsto
 #print axioms GaussianPopulationSampleApprox.forward_test_limit
 #print axioms GaussianPopulationSampleApprox.forward_localization
+
+#print axioms populationSignedSlackPayoff_test_error
+#print axioms GaussianPopulationSampleApprox.reverse_test_close
+#print axioms GaussianPopulationSampleApprox.reverse_scaled_test_close
 
 end PC830Aux
