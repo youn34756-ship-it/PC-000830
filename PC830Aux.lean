@@ -9513,6 +9513,125 @@ theorem gaussianSample_joint_approximation {K : Type*} [Fintype K]
   linarith only [hk,hM k,hsq]
 
 
+
+/-- Every almost-everywhere property of a Gaussian pair holds at all
+coordinates of the countable sample, almost surely. -/
+theorem gaussianSample_ae_all (P : ℝ × ℝ → Prop)
+    (h : ∀ᵐ w ∂populationGaussianLaw, P w) :
+    ∀ᵐ z ∂gaussianSampleLaw, ∀ i : ℕ, P (z i) := by
+  apply ae_all_iff.mpr
+  intro i
+  have hm := gaussianSample_eval_law i
+  have h' : ∀ᵐ w ∂gaussianSampleLaw.map (fun z => z i), P w := by
+    rw [hm.map_eq]
+    exact h
+  exact ae_of_ae_map hm.measurable.aemeasurable h'
+
+/-- A fixed finite-energy resource test has an actual empirical energy
+limit. Its exponentially small floor is eventually inactive. -/
+theorem gaussianSample_resource_energy_floor
+    (r : Lp ℝ 2 populationGaussianLaw)
+    (hr : populationResourceEnergy populationGaussianLaw r ≠ ⊤) :
+    ∀ᵐ z ∂gaussianSampleLaw,
+      (∀ i : ℕ, 0 < r (z i)) ∧
+      Tendsto (fun M : ℕ => empiricalResourceEnergy (fun i : Fin M => r (z i.val)))
+        atTop (𝓝 (populationResourceEnergy populationGaussianLaw r).toReal) ∧
+      (∀ᶠ M : ℕ in atTop, ∀ i : Fin M, Real.exp (-(M:ℝ)^2)<r (z i.val)) := by
+  have hpos := gaussianSample_ae_all (fun w => 0 < r w)
+    (populationResourceEnergy_positive_ae populationGaussianLaw r hr)
+  have hI := populationResourceEnergy_integrable populationGaussianLaw r hr
+  have hm : Measurable (fun w => resourceCost (r w)) :=
+    (Lp.stronglyMeasurable r).measurable.sub
+      (Real.measurable_log.comp (Lp.stronglyMeasurable r).measurable)
+  have hL := gaussianSample_strong_law_fin (fun w => resourceCost (r w)) hm hI.1
+  filter_upwards [hpos,hL] with z hz hZ
+  let F := (populationResourceEnergy populationGaussianLaw r).toReal
+  have hE : Tendsto (fun M : ℕ => empiricalResourceEnergy (fun i : Fin M => r (z i.val)))
+      atTop (𝓝 F) := by
+    simpa only [empiricalResourceEnergy,F,hI.2] using hZ
+  refine ⟨hz,hE,?_⟩
+  obtain ⟨B,hB⟩ := exists_nat_gt (F+1)
+  have hbound := hE.eventually (eventually_lt_nhds (show F < F+1 by linarith))
+  filter_upwards [hbound,eventually_ge_atTop B,eventually_ge_atTop (1:ℕ)] with M hF hBM hM
+  have hMr : 0 < (M:ℝ) := by exact_mod_cast (show 0<M by omega)
+  have hBM' : (B:ℝ)≤(M:ℝ) := by exact_mod_cast hBM
+  have hh : resourceObjective (fun i : Fin M => r (z i.val))/(M:ℝ)<(M:ℝ) := by
+    change empiricalResourceEnergy (fun i : Fin M => r (z i.val)) < (M:ℝ)
+    linarith only [hF,hB,hBM']
+  have hobj : resourceObjective (fun i : Fin M => r (z i.val)) < (M:ℝ)^2 := by
+    simpa only [pow_two] using (div_lt_iff₀ hMr).mp hh
+  exact resource_floor_inactive (show 0<M by omega) _ (fun i => hz i.val) hobj
+
+/-- The actual Gaussian coordinates, and all nonnegative population
+tests, satisfy their pointwise constraints at every sampled pair. -/
+theorem gaussianSample_fields_and_positive
+    (n s : Lp ℝ 2 populationGaussianLaw)
+    (hn : n ∈ populationPositiveCone populationGaussianLaw)
+    (hs : s ∈ populationPositiveCone populationGaussianLaw) :
+    ∀ᵐ z ∂gaussianSampleLaw, ∀ i : ℕ,
+      populationGaussianG (z i)=(z i).1 ∧ populationGaussianH (z i)=(z i).2 ∧
+      0≤n (z i) ∧ 0≤s (z i) := by
+  apply gaussianSample_ae_all
+  filter_upwards [populationGaussianG_ae,populationGaussianH_ae,hn,hs] with w hg hh hn' hs'
+  exact ⟨hg,hh,hn',hs'⟩
+
+/-- Multiplying a finite resource test by a positive scalar changes
+its empirical energy by an explicit affine-logarithmic expression. -/
+theorem empiricalResourceEnergy_scale {M : ℕ} (hM : 0 < M)
+    (r : Fin M → ℝ) (hr : ∀ i, 0 < r i) (a : ℝ) (ha : 0 < a) :
+    empiricalResourceEnergy (fun i => a*r i)=
+      empiricalResourceEnergy r+(a-1)*empiricalMean r-Real.log a := by
+  classical
+  have hMr : (M:ℝ)≠0 := by exact_mod_cast (Nat.ne_of_gt hM)
+  have hpt (i : Fin M) : resourceCost (a*r i)=
+      resourceCost (r i)+(a-1)*r i-Real.log a := by
+    unfold resourceCost
+    rw [Real.log_mul ha.ne' (hr i).ne']
+    ring
+  unfold empiricalResourceEnergy empiricalMean
+  simp only [hpt,Finset.sum_sub_distrib,Finset.sum_add_distrib,← Finset.mul_sum,
+    Finset.sum_const,Finset.card_univ,Fintype.card_fin,nsmul_eq_mul]
+  field_simp [hMr]
+  <;> ring
+
+/-- All real small scalings of a fixed resource test have the correct
+empirical energy limit on one almost-sure event. The assertion is not
+a countable-intersection claim over an uncountable set of scalings. -/
+theorem gaussianSample_scaled_resource_energy
+    (r : Lp ℝ 2 populationGaussianLaw)
+    (hr : populationResourceEnergy populationGaussianLaw r ≠ ⊤) :
+    ∀ᵐ z ∂gaussianSampleLaw, ∀ t : ℝ, |t|<1/2 →
+      Tendsto (fun M : ℕ => empiricalResourceEnergy (fun i : Fin M => (1+t)*r (z i.val)))
+        atTop (𝓝 (populationResourceEnergy populationGaussianLaw ((1+t) • r)).toReal) := by
+  have hR := gaussianSample_resource_energy_floor r hr
+  have hmean := gaussianSample_strong_law_fin (fun w => r w)
+    (Lp.stronglyMeasurable r).measurable ((Lp.memLp r).integrable (by norm_num))
+  filter_upwards [hR,hmean] with z hz hm
+  intro t ht
+  have ha : 0 < 1+t := by have hh := (abs_lt.mp ht).1; linarith
+  have hM : Tendsto (fun M : ℕ => empiricalMean (fun i : Fin M => r (z i.val)))
+      atTop (𝓝 ⟪populationGaussianOne,r⟫_ℝ) := by
+    rw [populationGaussian_mean_integral]
+    exact hm
+  have hL := (hz.2.1.add ((tendsto_const_nhds :
+    Tendsto (fun _ : ℕ => t) atTop (𝓝 t)).mul hM)).sub
+      (tendsto_const_nhds : Tendsto (fun _ : ℕ => Real.log (1+t)) atTop (𝓝 (Real.log (1+t))))
+  rw [(populationResourceEnergy_scale_near r hr t ht).2]
+  apply hL.congr'
+  filter_upwards [eventually_ge_atTop (1:ℕ)] with M hM'
+  rw [empiricalResourceEnergy_scale (show 0<M by omega) _ (fun i => hz.1 i.val) _ ha]
+  ring
+
+/-- The equal-mass embedding commutes exactly with scalar multiplication. -/
+theorem GaussianEqualMassPartition.step_smul {M : ℕ}
+    (P : GaussianEqualMassPartition M) (a : ℝ) (r : Fin M → ℝ) :
+    P.step (fun i => a*r i)=a • P.step r := by
+  apply Lp.ext
+  filter_upwards [P.step_ae (fun i => a*r i),P.step_ae r,Lp.coeFn_smul a (P.step r)] with w h1 h2 h3
+  rw [h1,h3,h2]
+  rfl
+
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -9963,5 +10082,12 @@ theorem gaussianSample_joint_approximation {K : Type*} [Fintype K]
 #print axioms gaussianSample_strong_law_fin
 #print axioms gaussianSample_label_strong_law
 #print axioms gaussianSample_joint_approximation
+
+#print axioms gaussianSample_ae_all
+#print axioms gaussianSample_resource_energy_floor
+#print axioms gaussianSample_fields_and_positive
+#print axioms empiricalResourceEnergy_scale
+#print axioms gaussianSample_scaled_resource_energy
+#print axioms GaussianEqualMassPartition.step_smul
 
 end PC830Aux
