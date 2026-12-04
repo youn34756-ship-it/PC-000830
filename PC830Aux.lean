@@ -11805,7 +11805,9 @@ theorem normalizedGordon_forward {X Y : Type*} {M : ℕ}
   have ha : 0 ≤ a := by unfold a; positivity
   let R : X → EuclideanSpace ℝ (Fin M) := fun x => a • WithLp.toLp 2 (r x)
   let N : Y → EuclideanSpace ℝ (Fin M) := fun y => WithLp.toLp 2 (n y)
-  have hR : Continuous R := continuous_const.smul ((PiLp.continuous_toLp 2 _).comp hr)
+  have hR : Continuous R := by
+    unfold R
+    exact (continuous_const : Continuous (fun _ : X => a)).smul ((PiLp.continuous_toLp 2 _).comp hr)
   have hN : Continuous N := (PiLp.continuous_toLp 2 _).comp hn
   have hRc (x : X) (j : Fin M) : R x j=a*r x j := rfl
   have hNc (y : Y) (i : Fin M) : N y i=n y i := rfl
@@ -11870,8 +11872,12 @@ theorem gaussianProduct_neg_reindex_event {K L : Type*}
       invFun := fun z i => -z (e.symm i)
       left_inv := by intro z; funext i; simp
       right_inv := by intro z; funext i; simp
-      measurable_toFun := by fun_prop
-      measurable_invFun := by fun_prop }
+      measurable_toFun := by
+        change Measurable (fun z : L → ℝ => fun i : K => -z (e i))
+        exact measurable_pi_iff.mpr (fun i => (measurable_pi_apply (e i)).neg)
+      measurable_invFun := by
+        change Measurable (fun z : K → ℝ => fun i : L => -z (e.symm i))
+        exact measurable_pi_iff.mpr (fun i => (measurable_pi_apply (e.symm i)).neg) }
   have hp : MeasurePreserving
       (MeasurableEquiv.piCongrLeft (fun _ : K => ℝ) e.symm)
       (gaussianProduct L) (gaussianProduct K) :=
@@ -11881,13 +11887,17 @@ theorem gaussianProduct_neg_reindex_event {K L : Type*}
       (fun z : K → ℝ => fun i => -z i) ∘
         (MeasurableEquiv.piCongrLeft (fun _ : K => ℝ) e.symm) := by
     funext z i
-    simp [E,Function.comp_def]
+    have hh := MeasurableEquiv.piCongrLeft_apply_apply e.symm z (e i)
+    have he : (MeasurableEquiv.piCongrLeft (fun _ : K => ℝ) e.symm) z i = z (e i) := by
+      simpa only [Equiv.symm_apply_apply] using hh
+    change -z (e i) = -(MeasurableEquiv.piCongrLeft (fun _ : K => ℝ) e.symm) z i
+    rw [he]
   have hm : MeasurePreserving E (gaussianProduct L) (gaussianProduct K) := by
     rw [hE]
     exact h
   calc
     _ = gaussianProduct L (E ⁻¹' A) := rfl
-    _ = (gaussianProduct L).map E A := (E.map_apply _ _).symm
+    _ = (gaussianProduct L).map E A := (E.map_apply A).symm
     _ = gaussianProduct K A := by rw [hm.map_eq]
 
 /-- The reversed comparison is obtained by transposing and negating
@@ -11955,8 +11965,8 @@ theorem finitePrimaryPayoff_mean_eq {M : ℕ}
   have hrow (i : Fin M) : (∑ j,finiteMeanPreference M i j*r j)=
       r i+empiricalMean r := by
     unfold finiteMeanPreference empiricalMean
-    simp only [add_mul,Finset.sum_add_distrib,Finset.sum_ite_eq',Finset.mem_univ,if_true,
-      ite_mul,one_mul,zero_mul]
+    have hd : (∑ j : Fin M, if i=j then r j else 0) = r i := by simp
+    simp only [add_mul,Finset.sum_add_distrib,ite_mul,one_mul,zero_mul,hd]
     rw [← Finset.mul_sum]
     ring
   have he : (∑ i,n i*(r i+empiricalMean r+s i-m))=
