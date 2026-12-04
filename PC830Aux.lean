@@ -10572,6 +10572,143 @@ theorem GaussianPopulationSampleApprox.reverse_localization
   exact p.reverse_localization_sequence hm hσ KR KN hKR Y hY hBase hTest
 
 
+/-- A nonzero one-variable polynomial has only finitely many roots, and
+the scalar Gaussian law assigns zero mass to every finite set. -/
+theorem standardGaussian_polynomial_ne_zero (p : Polynomial ℝ) (hp : p ≠ 0) :
+    ∀ᵐ x ∂gaussianReal 0 1, p.eval x ≠ 0 := by
+  classical
+  letI : NullSingletonClass (gaussianReal 0 1) :=
+    nullSingletonClass_gaussianReal (by norm_num : (1 : NNReal) ≠ 0)
+  have h := p.roots.toFinset.finite_toSet.countable.ae_notMem (gaussianReal 0 1)
+  filter_upwards [h] with x hx
+  intro hx0
+  apply hx
+  exact Multiset.mem_toFinset.mpr ((Polynomial.mem_roots hp).mpr hx0)
+
+/-- A nonzero multivariate polynomial cannot vanish with positive
+probability under independent Gaussian coordinates. The induction uses
+a nonzero coefficient in the last polynomial representation and Fubini. -/
+theorem standardGaussianPi_mvPolynomial_ne_zero (d : ℕ)
+    (p : MvPolynomial (Fin d) ℝ) (hp : p ≠ 0) :
+    ∀ᵐ z ∂standardGaussianPi d, MvPolynomial.eval z p ≠ 0 := by
+  induction d with
+  | zero =>
+    filter_upwards [] with z
+    have hi : Function.Injective (MvPolynomial.aeval z : MvPolynomial (Fin 0) ℝ →ₐ[ℝ] ℝ) :=
+      MvPolynomial.aeval_injective_iff_of_isEmpty.mpr (by
+        simpa using (Function.injective_id : Function.Injective (id : ℝ → ℝ)))
+    intro hz
+    apply hp
+    apply hi
+    change MvPolynomial.eval z p = MvPolynomial.eval z 0
+    simpa using hz
+  | succ d ih =>
+    classical
+    let q := MvPolynomial.finSuccEquiv ℝ d p
+    have hq : q ≠ 0 := by
+      intro h
+      apply hp
+      apply (MvPolynomial.finSuccEquiv ℝ d).injective
+      simpa [q] using h
+    obtain ⟨k, hk⟩ := (Polynomial.support_nonempty.mpr hq).exists_mem
+    have hc : q.coeff k ≠ 0 := Polynomial.mem_support_iff.mp hk
+    let γ : Measure ℝ := gaussianReal 0 1
+    let ν : Measure (Fin d → ℝ) := standardGaussianPi d
+    let e := MeasurableEquiv.piFinSuccAbove (fun _ : Fin (d+1) => ℝ) (0 : Fin (d+1))
+    have hm : MeasurePreserving e (standardGaussianPi (d+1)) (γ.prod ν) :=
+      measurePreserving_piFinSuccAbove (fun _ : Fin (d+1) => γ) (0 : Fin (d+1))
+    have he (t : ℝ) (y : Fin d → ℝ) : e.symm (t,y) = Fin.cons t y := by
+      change (0 : Fin (d+1)).insertNth t y = Fin.cons t y
+      funext i
+      refine Fin.cases ?_ (fun j => ?_) i
+      · simp [Fin.insertNth_apply_same]
+      · simpa using (Fin.insertNth_apply_succAbove (0 : Fin (d+1)) t y j)
+    have hs : ∀ᵐ y ∂ν, ∀ᵐ t ∂γ, MvPolynomial.eval (e.symm (t,y)) p ≠ 0 := by
+      filter_upwards [ih (q.coeff k) hc] with y hy
+      have hmap : q.map (MvPolynomial.eval y) ≠ 0 := by
+        intro h
+        have hh := congrArg (fun r : Polynomial ℝ => r.coeff k) h
+        rw [MvPolynomial.coeff_eval_eq_eval_coeff] at hh
+        exact hy (by simpa using hh)
+      filter_upwards [standardGaussian_polynomial_ne_zero _ hmap] with t ht
+      rw [he, MvPolynomial.eval_eq_eval_mv_eval']
+      exact ht
+    have hmeas : MeasurableSet {a : ℝ × (Fin d → ℝ) |
+        MvPolynomial.eval (e.symm a) p ≠ 0} :=
+      ((MvPolynomial.continuous_eval p).measurable.comp e.symm.measurable)
+        (measurableSet_singleton (0 : ℝ)).compl
+    have hprod : ∀ᵐ a ∂γ.prod ν, MvPolynomial.eval (e.symm a) p ≠ 0 :=
+      (Measure.ae_prod_iff_ae_ae hmeas).mpr ((Measure.ae_ae_comm hmeas).mpr hs)
+    have hmap : ∀ᵐ a ∂Measure.map e (standardGaussianPi (d+1)),
+        MvPolynomial.eval (e.symm a) p ≠ 0 := by
+      rw [hm.map_eq]
+      exact hprod
+    filter_upwards [ae_of_ae_map e.measurable.aemeasurable hmap] with z hz
+    simpa only [e.symm_apply_apply] using hz
+
+/-- The polynomial zero-set result is invariant under relabeling a finite
+collection of Gaussian coordinates. -/
+theorem gaussianProduct_mvPolynomial_ne_zero {K : Type*} [Fintype K]
+    (p : MvPolynomial K ℝ) (hp : p ≠ 0) :
+    ∀ᵐ z ∂gaussianProduct K, MvPolynomial.eval z p ≠ 0 := by
+  classical
+  let d := Fintype.card K
+  let e : K ≃ Fin d := Fintype.equivFin K
+  let q := MvPolynomial.renameEquiv ℝ e p
+  have hq : q ≠ 0 := by
+    intro h
+    apply hp
+    apply (MvPolynomial.renameEquiv ℝ e).injective
+    simpa only [q, map_zero] using h
+  let E := MeasurableEquiv.piCongrLeft (fun _ : Fin d => ℝ) e
+  have hm : MeasurePreserving E (gaussianProduct K) (standardGaussianPi d) :=
+    measurePreserving_piCongrLeft (fun _ : Fin d => gaussianReal 0 1) e
+  have h : ∀ᵐ z ∂Measure.map E (gaussianProduct K), MvPolynomial.eval z q ≠ 0 := by
+    rw [hm.map_eq]
+    exact standardGaussianPi_mvPolynomial_ne_zero d q hq
+  filter_upwards [ae_of_ae_map E.measurable.aemeasurable h] with z hz
+  change MvPolynomial.eval (E z) (MvPolynomial.rename e p) ≠ 0 at hz
+  rw [MvPolynomial.eval_rename] at hz
+  have he : E z ∘ e = z := by
+    funext i
+    change z (e.symm (e i)) = z i
+    rw [e.symm_apply_apply]
+  rwa [he] at hz
+
+/-- Every square matrix with independent nondegenerate Gaussian
+perturbations is nonsingular almost surely, even with an arbitrary
+deterministic mean matrix. -/
+theorem affine_gaussian_matrix_det_ne_zero (M : ℕ)
+    (A : Matrix (Fin M) (Fin M) ℝ) (a : ℝ) (ha : a ≠ 0) :
+    ∀ᵐ z ∂gaussianProduct (Fin M × Fin M),
+      (fun i j => A i j + a*z (i,j) : Matrix (Fin M) (Fin M) ℝ).det ≠ 0 := by
+  classical
+  let B : Matrix (Fin M) (Fin M) (MvPolynomial (Fin M × Fin M) ℝ) :=
+    fun i j => MvPolynomial.C (A i j) + MvPolynomial.C a * MvPolynomial.X (i,j)
+  let p := B.det
+  have he (z : (Fin M × Fin M) → ℝ) :
+      MvPolynomial.eval z p =
+        (fun i j => A i j + a*z (i,j) : Matrix (Fin M) (Fin M) ℝ).det := by
+    change (MvPolynomial.eval z) B.det = _
+    rw [RingHom.map_det]
+    congr 1
+    ext i j
+    simp [B, RingHom.mapMatrix]
+  let z₀ : (Fin M × Fin M) → ℝ := fun ij =>
+    ((1 : Matrix (Fin M) (Fin M) ℝ) ij.1 ij.2 - A ij.1 ij.2)/a
+  have hz : (fun i j => A i j + a*z₀ (i,j) : Matrix (Fin M) (Fin M) ℝ) = 1 := by
+    ext i j
+    change A i j + a*((1 : Matrix (Fin M) (Fin M) ℝ) i j - A i j)/a = _
+    field_simp [ha]
+    <;> ring
+  have hp : p ≠ 0 := by
+    intro h
+    have hh := he z₀
+    rw [h, hz, map_zero, Matrix.det_one] at hh
+    norm_num at hh
+  filter_upwards [gaussianProduct_mvPolynomial_ne_zero p hp] with z hz
+  rwa [he] at hz
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -11062,5 +11199,10 @@ theorem GaussianPopulationSampleApprox.reverse_localization
 #print axioms GaussianPopulationSampleApprox.forward_uniform_lower
 #print axioms GaussianPopulationSampleApprox.slack_feasible
 #print axioms GaussianPopulationSampleApprox.reverse_localization
+
+#print axioms standardGaussian_polynomial_ne_zero
+#print axioms standardGaussianPi_mvPolynomial_ne_zero
+#print axioms gaussianProduct_mvPolynomial_ne_zero
+#print axioms affine_gaussian_matrix_det_ne_zero
 
 end PC830Aux
