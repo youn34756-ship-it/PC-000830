@@ -4734,8 +4734,8 @@ theorem populationResourceEnergy_nonzero {Ω : Type*} [MeasurableSpace Ω]
     exact (lt_irrefl 0) hz
   have hz : μ = 0 := by simpa using hfalse
   have hu : μ Set.univ = 1 := measure_univ
-  rw [hz,Measure.zero_apply] at hu
-  norm_num at hu
+  rw [hz] at hu
+  simp at hu
 
 /-- The paper's actual test multiplier r/||r||+2g_+ is feasible,
 and supplies the lower bound in (12). -/
@@ -5064,7 +5064,7 @@ theorem populationGaussianTail_nonzero (T : ℝ) (hT : 0 ≤ T) :
   have hγ : gaussianReal 0 1 (Set.Ioi T)=0 := by
     rw [← hm.map_eq,Measure.map_apply measurable_fst measurableSet_Ioi]
     exact hp
-  have hv := (gaussianReal_absolutelyContinuous' 0 (by norm_num : (1 : ℝ≥0) ≠ 0)) hγ
+  have hv := (gaussianReal_absolutelyContinuous' 0 (by norm_num : (1 : NNReal) ≠ 0)) hγ
   rw [Real.volume_Ioi] at hv
   exact ENNReal.top_ne_zero hv
 
@@ -5110,6 +5110,7 @@ theorem gaussianPopulation_saddle_consumer_nonzero (m σ KR KN : ℝ)
   subst n
   have h := hmin populationGaussianOne (populationGaussianOne_feasible KR hKR)
   have h1 : populationResourceEnergy populationGaussianLaw r ≤ 1 := by
+    apply EReal.coe_ennreal_le_coe_ennreal_iff.mp
     simpa [populationPayoff,populationGaussianOne_energy] using h
   have he : populationResourceEnergy populationGaussianLaw r = 1 :=
     le_antisymm h1 (populationResourceEnergy_ge_one _ r)
