@@ -241,7 +241,7 @@ theorem packing_converges_in_measure_of_cutoffs
       μ {ω | ε / 2 ≤ dist (slack δ i ω) (B δ)}) l (𝓝 0) := by
     simpa using hl.add hs
   apply tendsto_of_tendsto_of_tendsto_of_le_of_le
-    tendsto_const_nhds hlim (fun _ => zero_le _)
+    tendsto_const_nhds hlim (fun _ => zero_le)
   intro i
   calc
     μ {ω | ε ≤ dist (packing i ω) ρ} ≤
