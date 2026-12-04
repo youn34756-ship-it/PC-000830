@@ -595,10 +595,16 @@ open ProbabilityTheory
 /-- Differentiation of the standard normal density. -/
 theorem standardGaussianDensity_hasDerivAt (x : ℝ) :
     HasDerivAt (gaussianPDFReal 0 1) (-x * gaussianPDFReal 0 1 x) x := by
+  have hpow : HasDerivAt (fun y : ℝ => y ^ 2) (2 * x) x := by
+    simpa [id] using (hasDerivAt_id x).pow 2
   have hq : HasDerivAt (fun y : ℝ => -(y ^ 2) / 2) (-x) x := by
-    convert (((hasDerivAt_id x).pow 2).neg.div_const (2 : ℝ)) using 1 <;> ring
+    convert (hpow.neg.div_const (2 : ℝ)) using 1 <;> ring
   have he := hq.exp.const_mul ((Real.sqrt (2 * Real.pi))⁻¹)
-  simp only [gaussianPDFReal, NNReal.coe_one, mul_one, sub_zero]
+  have hfun : gaussianPDFReal 0 1 =
+      (fun y : ℝ => (Real.sqrt (2 * Real.pi))⁻¹ * Real.exp (-(y ^ 2) / 2)) := by
+    funext y
+    simp [gaussianPDFReal]
+  rw [hfun]
   convert he using 1 <;> ring
 
 /-- Absolute integrability of the derivative of the Gaussian density. -/
@@ -649,8 +655,8 @@ theorem standardGaussian_integration_by_parts
     (integrable_mul_bounded_continuous p f' hp hf' D hD)
     (integrable_mul_bounded_continuous (fun x => -x * p x) f hp' hf B hB)
     (integrable_mul_bounded_continuous p f hp hf B hB)
-  rw [integral_gaussianReal_eq_integral_smul (by norm_num : (1 : ℝ≥0) ≠ 0),
-      integral_gaussianReal_eq_integral_smul (by norm_num : (1 : ℝ≥0) ≠ 0)]
+  rw [integral_gaussianReal_eq_integral_smul (by norm_num : (1 : NNReal) ≠ 0),
+      integral_gaussianReal_eq_integral_smul (by norm_num : (1 : NNReal) ≠ 0)]
   simp only [smul_eq_mul]
   change (∫ x, p x * f' x) = ∫ x, p x * (x * f x)
   have hneg : (fun x : ℝ => (-x * p x) * f x) =
@@ -823,7 +829,9 @@ theorem gordonEventScore_cross_row_derivative {I J : Type*}
     rw [gordonEventScore_update_two φ X i k j l hik]
     change K * (1 - A * (1 - φ x)) * (1 - B * (1 - φ y)) = _
     ring
-  exact ⟨_, hdn, heq ▸ hd⟩
+  refine ⟨_, hdn, ?_⟩
+  rw [heq]
+  exact hd
 
 #print axioms total_balance
 #print axioms total_abundance_bound
