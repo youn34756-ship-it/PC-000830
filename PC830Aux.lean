@@ -8377,7 +8377,7 @@ noncomputable def gaussianSliceMass (S : Set (ℝ × ℝ)) (a : ℝ) : ℝ :=
 
 theorem gaussianSliceMass_mono (S : Set (ℝ × ℝ)) : Monotone (gaussianSliceMass S) := by
   intro a b hab
-  apply measureReal_mono
+  apply measureReal_mono (h₂ := measure_ne_top _ _)
   intro z hz
   exact ⟨hz.1,le_trans hz.2 hab⟩
 
@@ -8492,7 +8492,7 @@ theorem populationGaussian_allocate_masses (n : ℕ)
     ∃ E : Fin n → Set (ℝ × ℝ),
       (∀ i, E i ⊆ S) ∧ (∀ i, MeasurableSet (E i)) ∧
       (∀ i, populationGaussianLaw.real (E i)=w i) ∧
-      Pairwise (Disjoint on E) := by
+      Pairwise (fun i j => Disjoint (E i) (E j)) := by
   induction n generalizing S with
   | zero =>
     exact ⟨Fin.elim0,fun i => Fin.elim0 i,fun i => Fin.elim0 i,
@@ -8597,7 +8597,7 @@ disturbing any matched region. The remaining Gaussian mass is allocated
 to the deficits, and the null leftover is assigned to cell zero. -/
 theorem GaussianEqualMassPartition.complete_partial {M : ℕ} (hM : 0 < M)
     (E : Fin M → Set (ℝ × ℝ)) (hm : ∀ i, MeasurableSet (E i))
-    (hd : Pairwise (Disjoint on E))
+    (hd : Pairwise (fun i j => Disjoint (E i) (E j)))
     (hcap : ∀ i, populationGaussianLaw.real (E i) ≤ 1/(M:ℝ)) :
     ∃ P : GaussianEqualMassPartition M, ∀ i, E i ⊆ P.index ⁻¹' {i} := by
   classical
@@ -8622,7 +8622,7 @@ theorem GaussianEqualMassPartition.complete_partial {M : ℕ} (hM : 0 < M)
     apply Set.disjoint_left.mpr
     intro z he hf
     exact (hFS j hf) (Set.mem_iUnion.mpr ⟨i,he⟩)
-  have hDd : Pairwise (Disjoint on D) := by
+  have hDd : Pairwise (fun i j => Disjoint (D i) (D j)) := by
     intro i j hij
     change Disjoint (E i ∪ F i) (E j ∪ F j)
     exact disjoint_union_left.mpr ⟨disjoint_union_right.mpr ⟨hd hij,hcross i j⟩,
@@ -8709,7 +8709,7 @@ implements the mass-matching step without a transport-map axiom. -/
 theorem GaussianEqualMassPartition.match_labels {M : ℕ} {K : Type*}
     [Fintype K] [DecidableEq K] (hM : 0 < M)
     (C : K → Set (ℝ × ℝ)) (hC : ∀ k, MeasurableSet (C k))
-    (hCd : Pairwise (Disjoint on C)) (label : Fin M → K)
+    (hCd : Pairwise (fun i j => Disjoint (C i) (C j))) (label : Fin M → K)
     (w : Fin M → ℝ) (hw : ∀ i, 0 ≤ w i)
     (hwcap : ∀ i, w i ≤ 1/(M:ℝ))
     (hwcell : ∀ k, (∑ i,if label i=k then w i else 0) ≤
@@ -8723,7 +8723,7 @@ theorem GaussianEqualMassPartition.match_labels {M : ℕ} {K : Type*}
   have hall (k : K) : ∃ F : Fin M → Set (ℝ × ℝ),
       (∀ i, F i ⊆ C k) ∧ (∀ i, MeasurableSet (F i)) ∧
       (∀ i, populationGaussianLaw.real (F i)=(if label i=k then w i else 0)) ∧
-      Pairwise (Disjoint on F) := by
+      Pairwise (fun i j => Disjoint (F i) (F j)) := by
     apply populationGaussian_allocate_masses M (C k) (hC k)
     · intro i
       split <;> simp [hw]
@@ -8736,7 +8736,7 @@ theorem GaussianEqualMassPartition.match_labels {M : ℕ} {K : Type*}
     change populationGaussianLaw.real (F (label i) i)=_
     rw [hFmass]
     simp
-  have hEd : Pairwise (Disjoint on E) := by
+  have hEd : Pairwise (fun i j => Disjoint (E i) (E j)) := by
     intro i j hij
     by_cases he : label i=label j
     · change Disjoint (F (label i) i) (F (label j) j)
@@ -8770,7 +8770,7 @@ share of the smaller of the Gaussian and empirical cell masses. -/
 theorem GaussianEqualMassPartition.maximal_label_match {M : ℕ} {K : Type*}
     [Fintype K] [DecidableEq K] (hM : 0 < M)
     (C : K → Set (ℝ × ℝ)) (hC : ∀ k, MeasurableSet (C k))
-    (hCd : Pairwise (Disjoint on C)) (label : Fin M → K) :
+    (hCd : Pairwise (fun i j => Disjoint (C i) (C j))) (label : Fin M → K) :
     ∃ (P : GaussianEqualMassPartition M) (E : Fin M → Set (ℝ × ℝ)),
       (∀ i, MeasurableSet (E i)) ∧
       (∀ i, E i ⊆ C (label i)) ∧
@@ -8832,7 +8832,7 @@ theorem gaussianMatched_mass_error {M : ℕ} {K : Type*}
       ∑ k, |populationGaussianLaw.real (C k)-empiricalLabelCount label k/(M:ℝ)| := by
   classical
   let μ := populationGaussianLaw
-  have hd : Pairwise (Disjoint on E) := by
+  have hd : Pairwise (fun i j => Disjoint (E i) (E j)) := by
     intro i j hij
     apply Set.disjoint_left.mpr
     intro z hi hj
@@ -8848,9 +8848,12 @@ theorem gaussianMatched_mass_error {M : ℕ} {K : Type*}
     intro i _
     simp
   have hcount : (∑ k,empiricalLabelCount label k)=(M:ℝ) := by
-    simp_rw [← mul_one (empiricalLabelCount label _),← empiricalLabelCount_sum_const label]
-    rw [Finset.sum_comm]
-    simp
+    calc
+      _ = ∑ k : K,∑ i,if label i=k then (1:ℝ) else 0 := by
+        apply Finset.sum_congr rfl
+        intro k _
+        rw [empiricalLabelCount_sum_const,mul_one]
+      _ = _ := by rw [Finset.sum_comm]; simp
   have hM0 : (M:ℝ) ≠ 0 := by exact_mod_cast hM.ne'
   have hcounts : (∑ k,empiricalLabelCount label k/(M:ℝ))=1 := by
     rw [← Finset.sum_div,hcount,div_self hM0]
