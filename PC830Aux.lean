@@ -5275,7 +5275,7 @@ theorem relative_log_integral_derivative {Ω : Type*} [MeasurableSpace Ω]
     HasDerivAt (fun t : ℝ => ∫ z, Real.log (1+t*b z) ∂μ) (∫ z,b z ∂μ) 0 := by
   let F : ℝ → Ω → ℝ := fun t z => Real.log (1+t*b z)
   let F' : ℝ → Ω → ℝ := fun t z => b z/(1+t*b z)
-  let s := Set.Ioo (-1/2 : ℝ) (1/2)
+  let s := Set.Ioo (-(1/2 : ℝ)) (1/2)
   have hs : s ∈ 𝓝 (0 : ℝ) := Ioo_mem_nhds (by norm_num) (by norm_num)
   have hFm (t : ℝ) : AEStronglyMeasurable (F t) μ := by
     unfold F
@@ -5402,9 +5402,14 @@ theorem populationRelativeEnergy_formula {Ω : Type*} [MeasurableSpace Ω]
   change populationResourceEnergy μ r' ≠ ⊤ ∧
     (populationResourceEnergy μ r').toReal = _
   refine ⟨by rw [he]; exact ENNReal.ofReal_ne_top,?_⟩
-  rw [he,ENNReal.toReal_ofReal (integral_nonneg_of_ae hn'),integral_congr_ae hcost,
-    integral_sub (hi.add (hd.const_mul t)) hl,integral_add hi (hd.const_mul t),
-    integral_const_mul,← hI]
+  rw [he,ENNReal.toReal_ofReal (integral_nonneg_of_ae hn'),integral_congr_ae hcost]
+  have hadd : Integrable (fun z => resourceCost (r z)+t*(r z*b z)) μ :=
+    hi.add (hd.const_mul t)
+  rw [integral_sub hadd hl]
+  have headd : (∫ z, resourceCost (r z)+t*(r z*b z) ∂μ) =
+      (∫ z, resourceCost (r z) ∂μ) + (∫ z,t*(r z*b z) ∂μ) :=
+    integral_add hi (hd.const_mul t)
+  rw [headd,integral_const_mul,← hI]
 
 theorem populationRelativeEnergy_derivative {Ω : Type*} [MeasurableSpace Ω]
     (μ : Measure Ω) [IsFiniteMeasure μ] (r : Lp ℝ 2 μ)
@@ -5417,7 +5422,8 @@ theorem populationRelativeEnergy_derivative {Ω : Type*} [MeasurableSpace Ω]
   have ha : HasDerivAt (fun t : ℝ =>
       (populationResourceEnergy μ r).toReal+t*(∫ z,r z*b z ∂μ))
       (∫ z,r z*b z ∂μ) 0 :=
-    ((hasDerivAt_id' (0 : ℝ)).mul_const _).const_add _
+    by simpa only [one_mul] using ((hasDerivAt_id' (0 : ℝ)).mul_const
+      (∫ z,r z*b z ∂μ)).const_add ((populationResourceEnergy μ r).toReal)
   have hd := ha.sub (relative_log_integral_derivative μ b hbmeas hb)
   apply hd.congr_of_eventuallyEq
   have he : ∀ᶠ t : ℝ in 𝓝 0, |t| < 1/2 := by
@@ -5430,17 +5436,17 @@ theorem populationRelativeEnergy_derivative {Ω : Type*} [MeasurableSpace Ω]
 the exact squared Hilbert norm. -/
 theorem hilbert_norm_affine_derivative {E : Type*} [NormedAddCommGroup E]
     [InnerProductSpace ℝ E] (r d : E) (hr : r ≠ 0) :
-    HasDerivAt (fun t : ℝ => ‖r+t • d‖) (⟪r,d⟫_ℝ/‖r‖) 0 := by
-  let f : ℝ → ℝ := fun t => ‖r‖^2+2*⟪r,d⟫_ℝ*t+t^2*‖d‖^2
+    HasDerivAt (fun t : ℝ => ‖r+t • d‖) (⟪r,d⟫_ℝ /‖r‖) 0 := by
+  let f : ℝ → ℝ := fun t => ‖r‖^2+2 * ⟪r,d⟫_ℝ *t+t^2*‖d‖^2
   have hf (t : ℝ) : f t = ‖r+t • d‖^2 := by
     unfold f
     rw [norm_add_sq_real,real_inner_smul_right,norm_smul,Real.norm_eq_abs,mul_pow,sq_abs]
     ring
-  have hlin : HasDerivAt (fun t : ℝ => ‖r‖^2+2*⟪r,d⟫_ℝ*t) (2*⟪r,d⟫_ℝ) 0 :=
-    ((hasDerivAt_id' (0 : ℝ)).const_mul (2*⟪r,d⟫_ℝ)).const_add _
+  have hlin : HasDerivAt (fun t : ℝ => ‖r‖^2+2 * ⟪r,d⟫_ℝ *t) (2 * ⟪r,d⟫_ℝ) 0 :=
+    by simpa only [mul_one] using ((hasDerivAt_id' (0 : ℝ)).const_mul (2 * ⟪r,d⟫_ℝ)).const_add (‖r‖^2)
   have hquad : HasDerivAt (fun t : ℝ => t^2*‖d‖^2) 0 0 := by
     simpa using ((hasDerivAt_id' (0 : ℝ)).pow 2).mul_const (‖d‖^2)
-  have hd : HasDerivAt f (2*⟪r,d⟫_ℝ) 0 := by
+  have hd : HasDerivAt f (2 * ⟪r,d⟫_ℝ) 0 := by
     simpa [f] using hlin.add hquad
   have hp : 0 < ‖r‖ := norm_pos_iff.mpr hr
   have h0 : f 0=‖r‖^2 := by simp [f]
@@ -5462,9 +5468,9 @@ theorem populationRelativePayoff_derivative {Ω : Type*} [MeasurableSpace Ω]
     (hb : ∀ᵐ z ∂μ, |b z| ≤ 1) :
     let d := relativeDirection μ r b hbmeas hb
     HasDerivAt (fun t : ℝ => populationRealPayoff μ e g h m σ (r+t • d) n)
-      ((∫ z,r z*b z ∂μ)-(∫ z,b z ∂μ)+⟪n,d⟫_ℝ+
-        ⟪e,d⟫_ℝ*⟪e,n⟫_ℝ+
-        σ*⟪g,n⟫_ℝ*(⟪r,d⟫_ℝ/‖r‖)+σ*‖n‖*⟪h,d⟫_ℝ) 0 := by
+      ((∫ z,r z*b z ∂μ)-(∫ z,b z ∂μ)+ ⟪n,d⟫_ℝ +
+        ⟪e,d⟫_ℝ * ⟪e,n⟫_ℝ +
+        σ* ⟪g,n⟫_ℝ *(⟪r,d⟫_ℝ /‖r‖)+σ*‖n‖* ⟪h,d⟫_ℝ) 0 := by
   dsimp only
   let d := relativeDirection μ r b hbmeas hb
   have hE := populationRelativeEnergy_derivative μ r hr b hbmeas hb
@@ -5472,7 +5478,7 @@ theorem populationRelativePayoff_derivative {Ω : Type*} [MeasurableSpace Ω]
   have hlin (x : Lp ℝ 2 μ) :
       HasDerivAt (fun t : ℝ => ⟪x,r+t • d⟫_ℝ) ⟪x,d⟫_ℝ 0 := by
     simp_rw [inner_add_right,real_inner_smul_right]
-    exact ((hasDerivAt_id' (0 : ℝ)).mul_const _).const_add _
+    simpa only [one_mul] using ((hasDerivAt_id' (0 : ℝ)).mul_const ⟪x,d⟫_ℝ).const_add ⟪x,r⟫_ℝ
   have hL := (((hE.add (hlin n)).add (((hlin e).sub_const m).mul_const ⟪e,n⟫_ℝ)).add
     ((hN.const_mul σ).mul_const ⟪g,n⟫_ℝ)).add
     ((hlin h).const_mul (σ*‖n‖))
@@ -5492,9 +5498,9 @@ theorem populationRelativePayoff_stationary {Ω : Type*} [MeasurableSpace Ω]
     (b : Ω → ℝ) (hbmeas : AEStronglyMeasurable b μ)
     (hb : ∀ᵐ z ∂μ, |b z| ≤ 1) :
     let d := relativeDirection μ r b hbmeas hb
-    (∫ z,r z*b z ∂μ)-(∫ z,b z ∂μ)+⟪n,d⟫_ℝ+
-      ⟪e,d⟫_ℝ*⟪e,n⟫_ℝ+
-      σ*⟪g,n⟫_ℝ*(⟪r,d⟫_ℝ/‖r‖)+σ*‖n‖*⟪h,d⟫_ℝ = 0 := by
+    (∫ z,r z*b z ∂μ)-(∫ z,b z ∂μ)+ ⟪n,d⟫_ℝ +
+      ⟪e,d⟫_ℝ * ⟪e,n⟫_ℝ +
+      σ* ⟪g,n⟫_ℝ *(⟪r,d⟫_ℝ /‖r‖)+σ*‖n‖* ⟪h,d⟫_ℝ = 0 := by
   let d := relativeDirection μ r b hbmeas hb
   let R : ℝ → Lp ℝ 2 μ := fun t => r+t • d
   have hR0 : R 0=r := by simp [R]
@@ -5542,7 +5548,8 @@ theorem gaussianPopulation_resource_coefficient_integrable
     hh.const_mul t
   have hi := ((((hr.sub (integrable_const 1)).add hnr).add (hr.const_mul v)).add
     (hs.const_mul a)).add ht
-  simpa only [mul_assoc] using hi
+  simp only [mul_assoc]
+  exact hi
 
 /-- The actual Euler equation (14) follows almost everywhere by
 testing the sign of its integrable multiplicative coefficient.
@@ -5557,11 +5564,11 @@ theorem gaussianPopulation_resource_euler
       populationPayoff populationGaussianLaw populationGaussianOne populationGaussianG
         populationGaussianH m σ r' n) :
     ∀ᵐ z ∂populationGaussianLaw,
-      1-(r z)⁻¹+n z+⟪populationGaussianOne,n⟫_ℝ+
-        (σ*⟪populationGaussianG,n⟫_ℝ/‖r‖)*r z+
+      1-(r z)⁻¹+n z+ ⟪populationGaussianOne,n⟫_ℝ +
+        (σ* ⟪populationGaussianG,n⟫_ℝ /‖r‖)*r z+
         σ*‖n‖*z.2=0 := by
   let μ := populationGaussianLaw
-  let a := σ*⟪populationGaussianG,n⟫_ℝ/‖r‖
+  let a := σ* ⟪populationGaussianG,n⟫_ℝ /‖r‖
   let v := ⟪populationGaussianOne,n⟫_ℝ
   let t := σ*‖n‖
   let F : ℝ × ℝ → ℝ := fun z => r z-1+n z*r z+v*r z+a*(r z)^2+
@@ -5575,9 +5582,9 @@ theorem gaussianPopulation_resource_euler
   let d := relativeDirection μ r b hbmeas hb
   have hstat := populationRelativePayoff_stationary μ populationGaussianOne populationGaussianG
     populationGaussianH r n m σ KR hf hrB hrH hmin b hbmeas hb
-  change (∫ z,r z*b z ∂μ)-(∫ z,b z ∂μ)+⟪n,d⟫_ℝ+
-    ⟪populationGaussianOne,d⟫_ℝ*v+
-    σ*⟪populationGaussianG,n⟫_ℝ*(⟪r,d⟫_ℝ/‖r‖)+t*⟪populationGaussianH,d⟫_ℝ=0 at hstat
+  change (∫ z,r z*b z ∂μ)-(∫ z,b z ∂μ)+ ⟪n,d⟫_ℝ +
+    ⟪populationGaussianOne,d⟫_ℝ *v+
+    σ* ⟪populationGaussianG,n⟫_ℝ *(⟪r,d⟫_ℝ /‖r‖)+t* ⟪populationGaussianH,d⟫_ℝ =0 at hstat
   have hd := relativeDirection_ae μ r b hbmeas hb
   have hpair (x : Lp ℝ 2 μ) :
       ⟪x,d⟫_ℝ = ∫ z,(x z*r z)*b z ∂μ := by
@@ -5587,15 +5594,15 @@ theorem gaussianPopulation_resource_euler
     change d z=r z*b z at hz
     rw [hz]
     ring
-  have hone : ⟪populationGaussianOne,d⟫_ℝ=∫ z,r z*b z ∂μ := by
+  have hone : ⟪populationGaussianOne,d⟫_ℝ =∫ z,r z*b z ∂μ := by
     rw [hpair]
     apply integral_congr_ae
     filter_upwards [populationGaussianOne_ae] with z hz
     simp [hz]
-  have hsquare : ⟪r,d⟫_ℝ=∫ z,(r z)^2*b z ∂μ := by
+  have hsquare : ⟪r,d⟫_ℝ =∫ z,(r z)^2*b z ∂μ := by
     rw [hpair]
     simp only [pow_two]
-  have hA : σ*⟪populationGaussianG,n⟫_ℝ*(⟪r,d⟫_ℝ/‖r‖) = a*⟪r,d⟫_ℝ := by
+  have hA : σ* ⟪populationGaussianG,n⟫_ℝ *(⟪r,d⟫_ℝ /‖r‖) = a* ⟪r,d⟫_ℝ := by
     unfold a
     ring
   rw [hA,hone,hsquare,hpair n,hpair populationGaussianH] at hstat
@@ -5603,6 +5610,7 @@ theorem gaussianPopulation_resource_euler
       Integrable (fun z => f z*b z) μ := by
     apply hi.mono' (hi.aestronglyMeasurable.mul hbmeas)
     filter_upwards [hb] with z hz
+    change ‖f z*b z‖ ≤ ‖f z‖
     rw [norm_mul,Real.norm_eq_abs (b z)]
     simpa using mul_le_mul_of_nonneg_left hz (norm_nonneg (f z))
   have hR : Integrable (fun z => r z*b z) μ :=
@@ -5643,10 +5651,10 @@ theorem gaussianPopulation_resource_euler
   unfold F at hz'
   rw [hg] at hz'
   change 1-(r z)⁻¹+n z+v+a*r z+t*z.2=0
-  apply (mul_left_cancel₀ hr.ne' (b := (0 : ℝ)))
-  rw [mul_zero]
   have hi : r z*(r z)⁻¹=1 := mul_inv_cancel₀ hr.ne'
-  nlinarith only [hz',hi]
+  have hh : r z * (1-(r z)⁻¹+n z+v+a*r z+t*z.2)=0 := by
+    nlinarith only [hz',hi]
+  exact (mul_eq_zero.mp hh).resolve_left hr.ne'
 
 
 /-- Elementary one-constraint cone multiplier theorem.
@@ -5684,8 +5692,8 @@ theorem hilbert_single_constraint_multiplier {E : Type*}
     rw [inner_add_right,real_inner_smul_right,real_inner_smul_right] at hzU
     rw [hs]
     apply (div_le_div_iff₀ (neg_pos.mpr hxG) hyG).mpr
-    change G y * ⟪u,x⟫_ℝ+(-G x)*⟪u,y⟫_ℝ ≤ 0 at hzU
-    change ⟪u,x⟫_ℝ*G y ≤ (-⟪u,y⟫_ℝ)*(-G x)
+    change G y * ⟪u,x⟫_ℝ +(-G x)* ⟪u,y⟫_ℝ ≤ 0 at hzU
+    change ⟪u,x⟫_ℝ *G y ≤ (- ⟪u,y⟫_ℝ)*(-G x)
     linarith only [hzU]
   have hbdd : BddAbove S := ⟨-U w/G w,hupper w hw hwG⟩
   let μ := sSup S
@@ -5713,8 +5721,8 @@ The vector u is the exact derivative of the concave norm-penalized
 consumer objective. -/
 theorem populationConsumerPayoff_derivative {Ω : Type*} [MeasurableSpace Ω]
     (μ : Measure Ω) (e g h r n d : Lp ℝ 2 μ) (m σ : ℝ) (hn : n ≠ 0) :
-    let u := r+(⟪e,r⟫_ℝ-m) • e+(σ*‖r‖) • g+
-      (σ*⟪h,r⟫_ℝ/‖n‖) • n
+    let u := r+(⟪e,r⟫_ℝ -m) • e+(σ*‖r‖) • g+
+      (σ* ⟪h,r⟫_ℝ /‖n‖) • n
     HasDerivAt (fun t : ℝ => populationRealPayoff μ e g h m σ r (n+t • d))
       ⟪u,d⟫_ℝ 0 := by
   dsimp only
@@ -5724,12 +5732,12 @@ theorem populationConsumerPayoff_derivative {Ω : Type*} [MeasurableSpace Ω]
     simpa using ((hasDerivAt_id' (0 : ℝ)).mul_const ⟪x,d⟫_ℝ).const_add ⟪x,n⟫_ℝ
   have hnorm := hilbert_norm_affine_derivative n d hn
   have hd := (((hlin r).const_add (populationResourceEnergy μ r).toReal).add
-    ((hlin e).const_mul (⟪e,r⟫_ℝ-m))).add
+    ((hlin e).const_mul (⟪e,r⟫_ℝ -m))).add
       ((hlin g).const_mul (σ*‖r‖)) |>.add ((hnorm.const_mul σ).mul_const ⟪h,r⟫_ℝ)
   have hfun : (fun t : ℝ => populationRealPayoff μ e g h m σ r (n+t • d)) =
-      (fun t : ℝ => (populationResourceEnergy μ r).toReal+⟪r,n+t • d⟫_ℝ+
-        (⟪e,r⟫_ℝ-m)*⟪e,n+t • d⟫_ℝ+σ*‖r‖*⟪g,n+t • d⟫_ℝ+
-        σ*‖n+t • d‖*⟪h,r⟫_ℝ) := by
+      (fun t : ℝ => (populationResourceEnergy μ r).toReal+ ⟪r,n+t • d⟫_ℝ +
+        (⟪e,r⟫_ℝ -m)* ⟪e,n+t • d⟫_ℝ +σ*‖r‖* ⟪g,n+t • d⟫_ℝ +
+        σ*‖n+t • d‖* ⟪h,r⟫_ℝ) := by
     funext t
     unfold populationRealPayoff
     rw [real_inner_comm r (n+t • d)]
@@ -5746,12 +5754,12 @@ theorem populationConsumer_polar {Ω : Type*} [MeasurableSpace Ω]
     (hn : n ∈ populationDomain μ g KN) (hn0 : n ≠ 0) (hnB : ‖n‖<KN)
     (hmax : ∀ n' ∈ populationDomain μ g KN,
       populationPayoff μ e g h m σ r n' ≤ populationPayoff μ e g h m σ r n) :
-    let u := r+(⟪e,r⟫_ℝ-m) • e+(σ*‖r‖) • g+
-      (σ*⟪h,r⟫_ℝ/‖n‖) • n
+    let u := r+(⟪e,r⟫_ℝ -m) • e+(σ*‖r‖) • g+
+      (σ* ⟪h,r⟫_ℝ /‖n‖) • n
     (∀ x ∈ populationPositiveCone μ, 0 ≤ ⟪g,x⟫_ℝ → ⟪u,x⟫_ℝ ≤ 0) ∧
-      ⟪u,n⟫_ℝ=0 := by
-  let u := r+(⟪e,r⟫_ℝ-m) • e+(σ*‖r‖) • g+
-    (σ*⟪h,r⟫_ℝ/‖n‖) • n
+      ⟪u,n⟫_ℝ =0 := by
+  let u := r+(⟪e,r⟫_ℝ -m) • e+(σ*‖r‖) • g+
+    (σ* ⟪h,r⟫_ℝ /‖n‖) • n
   have hvar (x : Lp ℝ 2 μ) (hx : x ∈ populationPositiveCone μ)
       (hxG : 0 ≤ ⟪g,x⟫_ℝ) : ⟪u,x-n⟫_ℝ ≤ 0 := by
     let N : ℝ → Lp ℝ 2 μ := fun t => n+t • (x-n)
@@ -5791,7 +5799,7 @@ theorem populationConsumer_polar {Ω : Type*} [MeasurableSpace Ω]
     (by rw [real_inner_smul_right]; positivity)
   rw [zero_sub,inner_neg_right] at h0
   rw [inner_sub_right,real_inner_smul_right] at h2
-  have he : ⟪u,n⟫_ℝ=0 := by linarith only [h0,h2]
+  have he : ⟪u,n⟫_ℝ =0 := by linarith only [h0,h2]
   refine ⟨?_,he⟩
   intro x hx hxG
   have h := hvar x hx hxG
@@ -5835,7 +5843,7 @@ theorem populationPositiveCone_polar_nonpositive {Ω : Type*} [MeasurableSpace �
     ∀ᵐ z ∂μ, w z≤0 := by
   let p := populationPositivePart μ w
   have h := hp p (populationPositivePart_positive μ w)
-  have he : ⟪w,p⟫_ℝ=‖p‖^2 := by
+  have he : ⟪w,p⟫_ℝ =‖p‖^2 := by
     rw [← real_inner_self_eq_norm_sq,population_inner_integral_mul,population_inner_integral_mul]
     apply integral_congr_ae
     filter_upwards [populationPositivePart_ae μ w] with z hz
@@ -5858,7 +5866,7 @@ theorem populationPositiveCone_projection_formula {Ω : Type*} [MeasurableSpace 
     (μ : Measure Ω) (c n : Lp ℝ 2 μ) (b : ℝ) (hb : 0 < b)
     (hn : n ∈ populationPositiveCone μ)
     (hp : ∀ x ∈ populationPositiveCone μ, ⟪c-b • n,x⟫_ℝ≤0)
-    (hc : ⟪c-b • n,n⟫_ℝ=0) :
+    (hc : ⟪c-b • n,n⟫_ℝ =0) :
     ∀ᵐ z ∂μ, n z=max 0 (c z)/b := by
   let w := c-b • n
   have hw := populationPositiveCone_polar_nonpositive μ w hp
@@ -5868,7 +5876,7 @@ theorem populationPositiveCone_projection_formula {Ω : Type*} [MeasurableSpace 
     exact neg_nonneg.mpr (mul_nonpos_of_nonpos_of_nonneg h1 h2)
   have hzero : (∫ z,-(w z*n z) ∂μ)=0 := by
     rw [integral_neg,← population_inner_integral_mul]
-    change -⟪c-b • n,n⟫_ℝ=0
+    change - ⟪c-b • n,n⟫_ℝ =0
     rw [hc,neg_zero]
   have hcomp := (integral_eq_zero_iff_of_nonneg_ae hnon hi.neg).mp hzero
   filter_upwards [hw,hn,hcomp,Lp.coeFn_sub c (b • n),Lp.coeFn_smul b n] with z hwz hnz hcz hsub hsm
@@ -5900,29 +5908,29 @@ theorem gaussianPopulation_consumer_euler
     (r n : Lp ℝ 2 populationGaussianLaw) (m σ KN : ℝ)
     (hσ : 0 < σ)
     (hf : populationResourceEnergy populationGaussianLaw r ≠ ⊤)
-    (hH : ⟪populationGaussianH,r⟫_ℝ<0)
+    (hH : ⟪populationGaussianH,r⟫_ℝ <0)
     (hn : n ∈ populationDomain populationGaussianLaw populationGaussianG KN)
     (hn0 : n≠0) (hnB : ‖n‖<KN)
     (hmax : ∀ n' ∈ populationDomain populationGaussianLaw populationGaussianG KN,
       populationPayoff populationGaussianLaw populationGaussianOne populationGaussianG populationGaussianH m σ r n' ≤
       populationPayoff populationGaussianLaw populationGaussianOne populationGaussianG populationGaussianH m σ r n) :
-    ∃ λ : ℝ, 0 ≤ λ ∧ λ*⟪populationGaussianG,n⟫_ℝ=0 ∧
+    ∃ λ : ℝ, 0 ≤ λ ∧ λ* ⟪populationGaussianG,n⟫_ℝ =0 ∧
       ∀ᵐ z ∂populationGaussianLaw,
-        n z=max 0 (r z+⟪populationGaussianOne,r⟫_ℝ-m+
-          (σ*‖r‖+λ)*z.1)/(-σ*⟪populationGaussianH,r⟫_ℝ/‖n‖) := by
+        n z=max 0 (r z+ ⟪populationGaussianOne,r⟫_ℝ -m+
+          (σ*‖r‖+λ)*z.1)/(-σ* ⟪populationGaussianH,r⟫_ℝ /‖n‖) := by
   let μ := populationGaussianLaw
   let g := populationGaussianG
   let e := populationGaussianOne
   let h := populationGaussianH
-  let b := -σ*⟪h,r⟫_ℝ/‖n‖
+  let b := -σ* ⟪h,r⟫_ℝ /‖n‖
   have hb : 0 < b := by
     unfold b
     apply div_pos _ (norm_pos_iff.mpr hn0)
     nlinarith only [mul_neg_of_pos_of_neg hσ hH]
-  let u := r+(⟪e,r⟫_ℝ-m) • e+(σ*‖r‖) • g+
-    (σ*⟪h,r⟫_ℝ/‖n‖) • n
+  let u := r+(⟪e,r⟫_ℝ -m) • e+(σ*‖r‖) • g+
+    (σ* ⟪h,r⟫_ℝ /‖n‖) • n
   have hp : (∀ x ∈ populationPositiveCone μ, 0 ≤ ⟪g,x⟫_ℝ → ⟪u,x⟫_ℝ ≤ 0) ∧
-      ⟪u,n⟫_ℝ=0 :=
+      ⟪u,n⟫_ℝ =0 :=
     populationConsumer_polar μ e g h r n m σ KN hf hn hn0 hnB hmax
   let w := populationGaussianTail 0 (by norm_num)
   have hwG : 0 < ⟪g,w⟫_ℝ := by
@@ -5933,11 +5941,11 @@ theorem gaussianPopulation_consumer_euler
     (fun x hx y hy => populationPositiveCone_add μ x y hx hy)
     (fun x hx t ht => populationPositiveCone_smul μ x hx t ht)
     hp.1 w (populationGaussianTail_positive 0 (by norm_num)) hwG
-  have hc : λ*⟪g,n⟫_ℝ=0 := by
+  have hc : λ* ⟪g,n⟫_ℝ =0 := by
     have hh := hpol n hn.1
     rw [inner_add_left,real_inner_smul_left,hp.2,zero_add] at hh
     exact le_antisymm hh (mul_nonneg hλ hn.2.2)
-  let c := r+(⟪e,r⟫_ℝ-m) • e+(σ*‖r‖+λ) • g
+  let c := r+(⟪e,r⟫_ℝ -m) • e+(σ*‖r‖+λ) • g
   have he : c-b • n=u+λ • g := by
     unfold c b u
     module
@@ -5946,18 +5954,18 @@ theorem gaussianPopulation_consumer_euler
     (by rw [he,inner_add_left,real_inner_smul_left,hp.2,hc,add_zero])
   refine ⟨λ,hλ,hc,?_⟩
   filter_upwards [hnormal,populationGaussianOne_ae,populationGaussianG_ae,
-    Lp.coeFn_add r ((⟪e,r⟫_ℝ-m) • e),
-    Lp.coeFn_add (r+(⟪e,r⟫_ℝ-m) • e) ((σ*‖r‖+λ) • g),
-    Lp.coeFn_smul (⟪e,r⟫_ℝ-m) e,Lp.coeFn_smul (σ*‖r‖+λ) g]
+    Lp.coeFn_add r ((⟪e,r⟫_ℝ -m) • e),
+    Lp.coeFn_add (r+(⟪e,r⟫_ℝ -m) • e) ((σ*‖r‖+λ) • g),
+    Lp.coeFn_smul (⟪e,r⟫_ℝ -m) e,Lp.coeFn_smul (σ*‖r‖+λ) g]
     with z hz he1 hg h1 h2 h3 h4
-  have hval : c z=r z+⟪e,r⟫_ℝ-m+(σ*‖r‖+λ)*z.1 := by
+  have hval : c z=r z+ ⟪e,r⟫_ℝ -m+(σ*‖r‖+λ)*z.1 := by
     unfold c
     rw [h2]
-    change (r+(⟪e,r⟫_ℝ-m) • e : Lp ℝ 2 μ) z+((σ*‖r‖+λ) • g : Lp ℝ 2 μ) z=_
+    change (r+(⟪e,r⟫_ℝ -m) • e : Lp ℝ 2 μ) z+((σ*‖r‖+λ) • g : Lp ℝ 2 μ) z=_
     rw [h1,h4]
-    change r z+((⟪e,r⟫_ℝ-m) • e : Lp ℝ 2 μ) z+(σ*‖r‖+λ)*g z=_
+    change r z+((⟪e,r⟫_ℝ -m) • e : Lp ℝ 2 μ) z+(σ*‖r‖+λ)*g z=_
     rw [h3]
-    change r z+(⟪e,r⟫_ℝ-m)*e z+(σ*‖r‖+λ)*g z=_
+    change r z+(⟪e,r⟫_ℝ -m)*e z+(σ*‖r‖+λ)*g z=_
     change e z=1 at he1
     change g z=z.1 at hg
     rw [he1,hg]
