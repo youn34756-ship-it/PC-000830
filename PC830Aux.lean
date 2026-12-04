@@ -10905,7 +10905,7 @@ domain. The floor is strictly positive even at M=0. -/
 noncomputable def flooredResourceEnergy {M : ℕ} (r : Fin M → ℝ) : ℝ :=
   empiricalResourceEnergy (fun i => max (Real.exp (-(M:ℝ)^2)) (r i))
 
-theorem flooredResourceEnergy_continuous (M : ℕ) :
+@[fun_prop] theorem flooredResourceEnergy_continuous (M : ℕ) :
     Continuous (flooredResourceEnergy : (Fin M → ℝ) → ℝ) := by
   unfold flooredResourceEnergy empiricalResourceEnergy
   apply Continuous.div_const
@@ -10964,6 +10964,8 @@ theorem finitePrimaryPayoff_convex (M : ℕ) (hM : 0<M) (KR KS : ℝ)
   intro x hx y hy a b ha hb hab
   have hab' := hv hx hy ha hb hab
   have hMr : (0:ℝ)<M := by exact_mod_cast hM
+  change finitePrimaryPayoff C (a • x+b • y).1 (a • x+b • y).2 n m ≤
+    a*finitePrimaryPayoff C x.1 x.2 n m+b*finitePrimaryPayoff C y.1 y.2 n m
   rw [finitePrimaryPayoff_eq KR _ _ _ _ _ hab'.1,
     finitePrimaryPayoff_eq KR _ _ _ _ _ hx.1,finitePrimaryPayoff_eq KR _ _ _ _ _ hy.1]
   simp only [Prod.add_fst,Prod.add_snd,Prod.smul_fst,Prod.smul_snd,smul_eq_mul]
@@ -10992,8 +10994,15 @@ theorem finitePrimaryPayoff_convex (M : ℕ) (hM : 0<M) (KR KS : ℝ)
   unfold slackLagrangian
   simp only [Pi.add_apply,Pi.smul_apply,smul_eq_mul]
   rw [hlin]
-  have hle := div_le_div_of_nonneg_right hres hMr.le
-  linarith only [hle]
+  have hle := add_le_add hres (le_rfl :
+    a*(∑ i,n i*((∑ j,C i j*x.1 j)+x.2 i-m))+
+    b*(∑ i,n i*((∑ j,C i j*y.1 j)+y.2 i-m)) ≤ _)
+  calc
+    _ ≤ (a*resourceObjective x.1+b*resourceObjective y.1+
+      (a*(∑ i,n i*((∑ j,C i j*x.1 j)+x.2 i-m))+
+      b*(∑ i,n i*((∑ j,C i j*y.1 j)+y.2 i-m))))/(M:ℝ) :=
+        div_le_div_of_nonneg_right hle hMr.le
+    _ = _ := by ring
 
 theorem finitePrimaryPayoff_concave (M : ℕ) (hM : 0<M) (KN : ℝ)
     (hKN : 0≤KN) (C : Fin M → Fin M → ℝ) (r s : Fin M → ℝ) (m : ℝ) :
@@ -11011,8 +11020,11 @@ theorem finitePrimaryPayoff_concave (M : ℕ) (hM : 0<M) (KN : ℝ)
   unfold finitePrimaryPayoff
   simp only [Pi.add_apply,Pi.smul_apply,smul_eq_mul]
   rw [he]
-  have h := congrArg (fun t : ℝ => t*flooredResourceEnergy r) hab
-  linarith only [h]
+  calc
+    _ = (a+b)*flooredResourceEnergy r+
+      (a*(∑ i,x i*((∑ j,C i j*r j)+s i-m))+
+       b*(∑ i,y i*((∑ j,C i j*r j)+s i-m)))/(M:ℝ) := by ring
+    _ = _ := by rw [hab,one_mul]
 
 /-- The primary finite compact saddle exists for every real preference
 matrix. Sion is applied to the original convex-concave objective, not
@@ -11037,28 +11049,38 @@ theorem finitePrimary_saddle_exists (M : ℕ) (hM : 0<M)
     (finitePrimaryPayoff_continuous M m).comp (continuous_const.prodMk continuous_id)
   have hl : ∀ n ∈ Y, LowerSemicontinuousOn (fun x => f x n) X := by
     intro n hn
-    exact (continuous_coe_real_ereal.comp (hc.comp (continuous_id.prodMk continuous_const))).lowerSemicontinuous.lowerSemicontinuousOn
+    have hh : Continuous (fun x => f x n) :=
+      continuous_coe_real_ereal.comp (hc.comp (continuous_id.prodMk (continuous_const (b:=n))))
+    exact hh.lowerSemicontinuous.lowerSemicontinuousOn X
   have hu : ∀ x ∈ X, UpperSemicontinuousOn (fun n => f x n) Y := by
     intro x hx
-    exact (continuous_coe_real_ereal.comp (hc.comp (continuous_const.prodMk continuous_id))).upperSemicontinuous.upperSemicontinuousOn
+    have hh : Continuous (fun n => f x n) :=
+      continuous_coe_real_ereal.comp (hc.comp ((continuous_const (b:=x)).prodMk continuous_id))
+    exact hh.upperSemicontinuous.upperSemicontinuousOn Y
   have hv : ∀ n ∈ Y, QuasiconvexOn ℝ X (fun x => f x n) := by
     intro n hn
     have hh := (finitePrimaryPayoff_convex M hM KR KS hKR0 hKS C n m).quasiconvexOn
     refine quasiconvexOn_iff_le_max.mpr ⟨hX,?_⟩
     intro x hx y hy a b ha hb hab
     have h := (quasiconvexOn_iff_le_max.mp hh).2 hx hy ha hb hab
-    change ((F (a • x+b • y) n:ℝ):EReal)≤max (F x n:EReal) (F y n:EReal)
-    rw [← EReal.coe_max]
-    exact EReal.coe_le_coe_iff.mpr h
+    change ((F (a • x+b • y) n:ℝ):EReal) ≤ max (F x n:EReal) (F y n:EReal)
+    rcases le_total (F x n) (F y n) with hxy|hyx
+    · rw [max_eq_right hxy] at h
+      exact (EReal.coe_le_coe_iff.mpr h).trans (le_max_right _ _)
+    · rw [max_eq_left hyx] at h
+      exact (EReal.coe_le_coe_iff.mpr h).trans (le_max_left _ _)
   have hw : ∀ x ∈ X, QuasiconcaveOn ℝ Y (fun n => f x n) := by
     intro x hx
     have hh := (finitePrimaryPayoff_concave M hM KN hKN C x.1 x.2 m).quasiconcaveOn
     refine quasiconcaveOn_iff_min_le.mpr ⟨hY,?_⟩
     intro y hy z hz a b ha hb hab
     have h := (quasiconcaveOn_iff_min_le.mp hh).2 hy hz ha hb hab
-    change min (F x y:EReal) (F x z:EReal)≤((F x (a • y+b • z):ℝ):EReal)
-    rw [← EReal.coe_min]
-    exact EReal.coe_le_coe_iff.mpr h
+    change min (F x y:EReal) (F x z:EReal) ≤ ((F x (a • y+b • z):ℝ):EReal)
+    rcases le_total (F x y) (F x z) with hyz|hzy
+    · rw [min_eq_left hyz] at h
+      exact (min_le_left _ _).trans (EReal.coe_le_coe_iff.mpr h)
+    · rw [min_eq_right hzy] at h
+      exact (min_le_right _ _).trans (EReal.coe_le_coe_iff.mpr h)
   obtain ⟨x,hx,n,hn,hs⟩ := Sion.exists_saddlePointOn'
     (f := f) (empiricalPrimalSet_nonempty M hM KR KS hKR hKS) hX
     (empiricalPrimalSet_compact M hM KR KS hKR0 hKS) hl hv hY
