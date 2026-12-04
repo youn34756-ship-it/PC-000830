@@ -11986,6 +11986,234 @@ theorem empiricalAuxiliaryPayoff_noise_eq {M : ℕ} (KR σ : ℝ)
   unfold normalizedFieldNoise empiricalAuxiliaryPayoff
   ring
 
+
+/-- Row events make the empty restricted outer domain explicit:
+when no admissible row exists, the corresponding bad event is empty. -/
+def strictRowEvent {Ω X Y : Type*} (D : Set X) (E : Set Y)
+    (P : Ω → X → Y → ℝ) (c : ℝ) : Set Ω :=
+  {z | ∃ x ∈ D, ∀ y ∈ E, P z x y < c}
+
+def closedRowEvent {Ω X Y : Type*} (D : Set X) (E : Set Y)
+    (P : Ω → X → Y → ℝ) (c : ℝ) : Set Ω :=
+  {z | ∃ x ∈ D, ∀ y ∈ E, P z x y ≤ c}
+
+theorem strictRowEvent_eq_minmax {Ω X Y : Type*}
+    [MetricSpace X] [MetricSpace Y] (D : Set X) (E : Set Y)
+    [CompactSpace D] [CompactSpace E] [Nonempty D] [Nonempty E]
+    (P : Ω → X → Y → ℝ) (c : ℝ)
+    (hp : ∀ z, Continuous (fun xy : D × E => P z xy.1.val xy.2.val)) :
+    strictRowEvent D E P c =
+      {z | compactMinmaxValue (fun (x : D) (y : E) => P z x.val y.val) < c} := by
+  ext z
+  change (∃ x ∈ D, ∀ y ∈ E, P z x y < c) ↔ _
+  rw [Set.mem_setOf_eq,compactMinmaxValue_lt_iff_row _ (hp z)]
+  constructor
+  · rintro ⟨x,hx,h⟩
+    exact ⟨⟨x,hx⟩,fun y => h y.val y.property⟩
+  · rintro ⟨x,h⟩
+    exact ⟨x.val,x.property,fun y hy => h ⟨y,hy⟩⟩
+
+theorem closedRowEvent_eq_minmax {Ω X Y : Type*}
+    [MetricSpace X] [MetricSpace Y] (D : Set X) (E : Set Y)
+    [CompactSpace D] [CompactSpace E] [Nonempty D] [Nonempty E]
+    (P : Ω → X → Y → ℝ) (c : ℝ)
+    (hp : ∀ z, Continuous (fun xy : D × E => P z xy.1.val xy.2.val)) :
+    closedRowEvent D E P c =
+      {z | compactMinmaxValue (fun (x : D) (y : E) => P z x.val y.val) ≤ c} := by
+  ext z
+  change (∃ x ∈ D, ∀ y ∈ E, P z x y ≤ c) ↔ _
+  rw [Set.mem_setOf_eq,compactMinmaxValue_le_iff_row _ (hp z)]
+  constructor
+  · rintro ⟨x,hx,h⟩
+    exact ⟨⟨x,hx⟩,fun y => h y.val y.property⟩
+  · rintro ⟨x,h⟩
+    exact ⟨x.val,x.property,fun y hy => h ⟨y,hy⟩⟩
+
+/-- In the affine finite-dimensional case the closed row event is
+measurable, even if the deterministic restricted domain is empty. -/
+theorem closedRowEvent_measurable_affine {X Y K : Type*}
+    [MetricSpace X] [MetricSpace Y] [Fintype K] (D : Set X) (E : Set Y)
+    (hD : IsCompact D) (hE : IsCompact E) (hEn : E.Nonempty)
+    (A : X → Y → K → ℝ) (S : X → Y → ℝ)
+    (hA : ∀ i, Continuous (fun xy : X × Y => A xy.1 xy.2 i))
+    (hS : Continuous (fun xy : X × Y => S xy.1 xy.2)) (c : ℝ) :
+    MeasurableSet (closedRowEvent D E (fun z x y => (∑ i,A x y i*z i)+S x y) c) := by
+  classical
+  by_cases hDn : D.Nonempty
+  · letI : CompactSpace D := isCompact_iff_compactSpace.mp hD
+    letI : CompactSpace E := isCompact_iff_compactSpace.mp hE
+    letI : Nonempty D := by obtain ⟨x,hx⟩ := hDn; exact ⟨⟨x,hx⟩⟩
+    letI : Nonempty E := by obtain ⟨y,hy⟩ := hEn; exact ⟨⟨y,hy⟩⟩
+    let F : D × E → X × Y := fun xy => (xy.1.val,xy.2.val)
+    have hF : Continuous F :=
+      (continuous_subtype_val.comp continuous_fst).prodMk
+        (continuous_subtype_val.comp continuous_snd)
+    have hAc (i : K) : Continuous (fun xy : D × E => A xy.1.val xy.2.val i) :=
+      (hA i).comp hF
+    have hSc : Continuous (fun xy : D × E => S xy.1.val xy.2.val) := hS.comp hF
+    have hp (z : K → ℝ) : Continuous (fun xy : D × E =>
+        (∑ i,A xy.1.val xy.2.val i*z i)+S xy.1.val xy.2.val) :=
+      (continuous_finset_sum _ (fun i _ => (hAc i).mul continuous_const)).add hSc
+    rw [closedRowEvent_eq_minmax D E _ c hp]
+    have hc := affineCompactMinmax_continuous
+      (fun (x : D) (y : E) i => A x.val y.val i)
+      (fun x y => S x.val y.val) hAc hSc
+    exact (isClosed_le hc continuous_const).measurableSet
+  · have he : D = ∅ := Set.not_nonempty_iff_eq_empty.mp hDn
+    simp [closedRowEvent,he]
+
+theorem normalizedMatrixNoise_continuous {M : ℕ} (σ : ℝ)
+    (Z : Fin M × Fin M → ℝ) :
+    Continuous (fun x : (Fin M → ℝ) × (Fin M → ℝ) =>
+      normalizedMatrixNoise σ Z x.1 x.2) := by
+  unfold normalizedMatrixNoise
+  fun_prop
+
+theorem normalizedFieldNoise_continuous {M : ℕ} (σ : ℝ)
+    (z : Fin M ⊕ Fin M → ℝ) :
+    Continuous (fun x : (Fin M → ℝ) × (Fin M → ℝ) =>
+      normalizedFieldNoise σ z x.1 x.2) := by
+  unfold normalizedFieldNoise empiricalNorm empiricalInner
+  fun_prop
+
+/-- Restricted forward comparison in row-event form. -/
+theorem normalizedGordon_forward_rows {X Y : Type*} {M : ℕ}
+    [MetricSpace X] [MetricSpace Y] (hM : 0 < M) (σ : ℝ) (hσ : 0 ≤ σ)
+    (D : Set X) (E : Set Y) (hD : IsCompact D) (hE : IsCompact E) (hEn : E.Nonempty)
+    (r : X → Fin M → ℝ) (n : Y → Fin M → ℝ) (hr : Continuous r) (hn : Continuous n)
+    (S : X → Y → ℝ) (hS : Continuous (fun xy : X × Y => S xy.1 xy.2)) (c : ℝ) :
+    gaussianProduct (Fin M × Fin M)
+      (strictRowEvent D E (fun Z x y => normalizedMatrixNoise σ Z (r x) (n y)+S x y) c) ≤
+      2 * gaussianProduct (Fin M ⊕ Fin M)
+        (closedRowEvent D E (fun z x y => normalizedFieldNoise σ z (r x) (n y)+S x y) c) := by
+  classical
+  by_cases hDn : D.Nonempty
+  · letI : CompactSpace D := isCompact_iff_compactSpace.mp hD
+    letI : CompactSpace E := isCompact_iff_compactSpace.mp hE
+    letI : Nonempty D := by obtain ⟨x,hx⟩ := hDn; exact ⟨⟨x,hx⟩⟩
+    letI : Nonempty E := by obtain ⟨y,hy⟩ := hEn; exact ⟨⟨y,hy⟩⟩
+    let R : D → Fin M → ℝ := fun x => r x.val
+    let N : E → Fin M → ℝ := fun y => n y.val
+    have hR : Continuous R := hr.comp continuous_subtype_val
+    have hN : Continuous N := hn.comp continuous_subtype_val
+    have hSc : Continuous (fun xy : D × E => S xy.1.val xy.2.val) :=
+      hS.comp ((continuous_subtype_val.comp continuous_fst).prodMk
+        (continuous_subtype_val.comp continuous_snd))
+    have hRN : Continuous (fun xy : D × E => (R xy.1,N xy.2)) :=
+      (hR.comp continuous_fst).prodMk (hN.comp continuous_snd)
+    have hp (Z : Fin M × Fin M → ℝ) : Continuous (fun xy : D × E =>
+        normalizedMatrixNoise σ Z (r xy.1.val) (n xy.2.val)+S xy.1.val xy.2.val) :=
+      ((normalizedMatrixNoise_continuous σ Z).comp hRN).add hSc
+    have hq (z : Fin M ⊕ Fin M → ℝ) : Continuous (fun xy : D × E =>
+        normalizedFieldNoise σ z (r xy.1.val) (n xy.2.val)+S xy.1.val xy.2.val) :=
+      ((normalizedFieldNoise_continuous σ z).comp hRN).add hSc
+    rw [strictRowEvent_eq_minmax D E _ c hp,closedRowEvent_eq_minmax D E _ c hq]
+    exact normalizedGordon_forward hM σ hσ R N hR hN
+      (fun x y => S x.val y.val) hSc c
+  · have he : D = ∅ := Set.not_nonempty_iff_eq_empty.mp hDn
+    simp [strictRowEvent,he]
+
+/-- Restricted reverse comparison in row-event form. Its outer
+domain is the multiplier domain, which may itself be empty. -/
+theorem normalizedGordon_reverse_rows {X Y : Type*} {M : ℕ}
+    [MetricSpace X] [MetricSpace Y] (hM : 0 < M) (σ : ℝ) (hσ : 0 ≤ σ)
+    (D : Set X) (E : Set Y) (hD : IsCompact D) (hDn : D.Nonempty) (hE : IsCompact E)
+    (r : X → Fin M → ℝ) (n : Y → Fin M → ℝ) (hr : Continuous r) (hn : Continuous n)
+    (S : X → Y → ℝ) (hS : Continuous (fun xy : X × Y => S xy.1 xy.2)) (c : ℝ) :
+    gaussianProduct (Fin M × Fin M)
+      (strictRowEvent E D (fun Z y x => -(normalizedMatrixNoise σ Z (r x) (n y)+S x y)) c) ≤
+      2 * gaussianProduct (Fin M ⊕ Fin M)
+        (closedRowEvent E D (fun z y x => -(normalizedFieldNoise σ z (r x) (n y)+S x y)) c) := by
+  classical
+  by_cases hEn : E.Nonempty
+  · letI : CompactSpace D := isCompact_iff_compactSpace.mp hD
+    letI : CompactSpace E := isCompact_iff_compactSpace.mp hE
+    letI : Nonempty D := by obtain ⟨x,hx⟩ := hDn; exact ⟨⟨x,hx⟩⟩
+    letI : Nonempty E := by obtain ⟨y,hy⟩ := hEn; exact ⟨⟨y,hy⟩⟩
+    let R : D → Fin M → ℝ := fun x => r x.val
+    let N : E → Fin M → ℝ := fun y => n y.val
+    have hR : Continuous R := hr.comp continuous_subtype_val
+    have hN : Continuous N := hn.comp continuous_subtype_val
+    have hSc : Continuous (fun xy : D × E => S xy.1.val xy.2.val) :=
+      hS.comp ((continuous_subtype_val.comp continuous_fst).prodMk
+        (continuous_subtype_val.comp continuous_snd))
+    have hSr : Continuous (fun yx : E × D => S yx.2.val yx.1.val) :=
+      hSc.comp (continuous_snd.prodMk continuous_fst)
+    have hRN : Continuous (fun yx : E × D => (R yx.2,N yx.1)) :=
+      (hR.comp continuous_snd).prodMk (hN.comp continuous_fst)
+    have hp (Z : Fin M × Fin M → ℝ) : Continuous (fun yx : E × D =>
+        -(normalizedMatrixNoise σ Z (r yx.2.val) (n yx.1.val)+S yx.2.val yx.1.val)) :=
+      (((normalizedMatrixNoise_continuous σ Z).comp hRN).add hSr).neg
+    have hq (z : Fin M ⊕ Fin M → ℝ) : Continuous (fun yx : E × D =>
+        -(normalizedFieldNoise σ z (r yx.2.val) (n yx.1.val)+S yx.2.val yx.1.val)) :=
+      (((normalizedFieldNoise_continuous σ z).comp hRN).add hSr).neg
+    rw [strictRowEvent_eq_minmax E D _ c hp,closedRowEvent_eq_minmax E D _ c hq]
+    exact normalizedGordon_reverse hM σ hσ R N hR hN
+      (fun x y => S x.val y.val) hSc c
+  · have he : E = ∅ := Set.not_nonempty_iff_eq_empty.mp hEn
+    simp [strictRowEvent,he]
+
+/-- The normalized field payoff is affine in the two Gaussian arrays,
+with explicitly continuous coefficients. -/
+noncomputable def normalizedFieldCoeff {M : ℕ} (σ : ℝ)
+    (r n : Fin M → ℝ) : Fin M ⊕ Fin M → ℝ :=
+  Sum.elim (fun i => σ*empiricalNorm r*n i/(M:ℝ))
+    (fun i => σ*empiricalNorm n*r i/(M:ℝ))
+
+theorem normalizedFieldNoise_eq_sum {M : ℕ} (σ : ℝ)
+    (z : Fin M ⊕ Fin M → ℝ) (r n : Fin M → ℝ) :
+    normalizedFieldNoise σ z r n = ∑ k,normalizedFieldCoeff σ r n k*z k := by
+  unfold normalizedFieldNoise empiricalInner
+  rw [Fintype.sum_sum_type]
+  simp only [normalizedFieldCoeff,Sum.elim_inl,Sum.elim_inr]
+  rw [show σ*empiricalNorm r*((∑ i,z (.inl i)*n i)/(M:ℝ)) =
+      ∑ i,σ*empiricalNorm r*n i/(M:ℝ)*z (.inl i) by
+        rw [show σ*empiricalNorm r*((∑ i,z (.inl i)*n i)/(M:ℝ)) =
+          (σ*empiricalNorm r/(M:ℝ))*(∑ i,z (.inl i)*n i) by ring,Finset.mul_sum]
+        apply Finset.sum_congr rfl; intro i _; ring,
+    show σ*empiricalNorm n*((∑ i,z (.inr i)*r i)/(M:ℝ)) =
+      ∑ i,σ*empiricalNorm n*r i/(M:ℝ)*z (.inr i) by
+        rw [show σ*empiricalNorm n*((∑ i,z (.inr i)*r i)/(M:ℝ)) =
+          (σ*empiricalNorm n/(M:ℝ))*(∑ i,z (.inr i)*r i) by ring,Finset.mul_sum]
+        apply Finset.sum_congr rfl; intro i _; ring]
+
+theorem normalizedFieldCoeff_continuous {M : ℕ} (σ : ℝ)
+    (i : Fin M ⊕ Fin M) :
+    Continuous (fun x : (Fin M → ℝ) × (Fin M → ℝ) =>
+      normalizedFieldCoeff σ x.1 x.2 i) := by
+  cases i <;> unfold normalizedFieldCoeff empiricalNorm empiricalInner <;> dsimp <;> fun_prop
+
+theorem normalizedField_forward_event_measurable {X Y : Type*} {M : ℕ}
+    [MetricSpace X] [MetricSpace Y] (σ : ℝ)
+    (D : Set X) (E : Set Y) (hD : IsCompact D) (hE : IsCompact E) (hEn : E.Nonempty)
+    (r : X → Fin M → ℝ) (n : Y → Fin M → ℝ) (hr : Continuous r) (hn : Continuous n)
+    (S : X → Y → ℝ) (hS : Continuous (fun xy : X × Y => S xy.1 xy.2)) (c : ℝ) :
+    MeasurableSet (closedRowEvent D E (fun z x y => normalizedFieldNoise σ z (r x) (n y)+S x y) c) := by
+  simp_rw [normalizedFieldNoise_eq_sum]
+  apply closedRowEvent_measurable_affine D E hD hE hEn _ S _ hS c
+  intro i
+  exact (normalizedFieldCoeff_continuous σ i).comp
+    ((hr.comp continuous_fst).prodMk (hn.comp continuous_snd))
+
+theorem normalizedField_reverse_event_measurable {X Y : Type*} {M : ℕ}
+    [MetricSpace X] [MetricSpace Y] (σ : ℝ)
+    (D : Set X) (E : Set Y) (hD : IsCompact D) (hDn : D.Nonempty) (hE : IsCompact E)
+    (r : X → Fin M → ℝ) (n : Y → Fin M → ℝ) (hr : Continuous r) (hn : Continuous n)
+    (S : X → Y → ℝ) (hS : Continuous (fun xy : X × Y => S xy.1 xy.2)) (c : ℝ) :
+    MeasurableSet (closedRowEvent E D (fun z y x => -(normalizedFieldNoise σ z (r x) (n y)+S x y)) c) := by
+  have he (z : Fin M ⊕ Fin M → ℝ) (y : Y) (x : X) :
+      -(normalizedFieldNoise σ z (r x) (n y)+S x y) =
+        (∑ i,(-normalizedFieldCoeff σ (r x) (n y) i)*z i)+(-S x y) := by
+    rw [normalizedFieldNoise_eq_sum]
+    simp only [neg_mul,Finset.sum_neg_distrib,neg_add_rev]
+    ring
+  simp_rw [he]
+  apply closedRowEvent_measurable_affine E D hE hD hDn _ (fun y x => -S x y) _ _ c
+  · intro i
+    exact ((normalizedFieldCoeff_continuous σ i).comp
+      ((hr.comp continuous_snd).prodMk (hn.comp continuous_fst))).neg
+  · exact (hS.comp (continuous_snd.prodMk continuous_fst)).neg
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -12547,6 +12775,19 @@ theorem empiricalAuxiliaryPayoff_noise_eq {M : ℕ} (KR σ : ℝ)
 #print axioms finitePrimaryPayoff_mean_eq
 #print axioms finitePrimaryPayoff_noise_eq
 #print axioms empiricalAuxiliaryPayoff_noise_eq
+
+
+#print axioms strictRowEvent_eq_minmax
+#print axioms closedRowEvent_eq_minmax
+#print axioms closedRowEvent_measurable_affine
+#print axioms normalizedMatrixNoise_continuous
+#print axioms normalizedFieldNoise_continuous
+#print axioms normalizedGordon_forward_rows
+#print axioms normalizedGordon_reverse_rows
+#print axioms normalizedFieldNoise_eq_sum
+#print axioms normalizedFieldCoeff_continuous
+#print axioms normalizedField_forward_event_measurable
+#print axioms normalizedField_reverse_event_measurable
 
 
 end PC830Aux
