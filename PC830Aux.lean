@@ -6381,6 +6381,147 @@ theorem gaussianPopulation_signed_multiplier_saddle
     unfold populationSignedSlackPayoff
     linarith only [hy]
 
+
+/-- L2 representation of the resource Euler coefficient. -/
+noncomputable def populationResourceGradient
+    (r n : Lp ℝ 2 populationGaussianLaw) (σ : ℝ) :
+    Lp ℝ 2 populationGaussianLaw :=
+  n+⟪populationGaussianOne,n⟫_ℝ • populationGaussianOne+
+    (σ*⟪populationGaussianG,n⟫_ℝ/‖r‖) • r+
+    (σ*‖n‖) • populationGaussianH
+
+theorem populationResourceGradient_ae
+    (r n : Lp ℝ 2 populationGaussianLaw) (σ : ℝ)
+    (he : ∀ᵐ z ∂populationGaussianLaw,
+      1-(r z)⁻¹+n z+⟪populationGaussianOne,n⟫_ℝ+
+        (σ*⟪populationGaussianG,n⟫_ℝ/‖r‖)*r z+σ*‖n‖*z.2=0) :
+    ∀ᵐ z ∂populationGaussianLaw, 1-(r z)⁻¹= -populationResourceGradient r n σ z := by
+  let e := populationGaussianOne
+  let h := populationGaussianH
+  let v := ⟪e,n⟫_ℝ
+  let a := σ*⟪populationGaussianG,n⟫_ℝ/‖r‖
+  let t := σ*‖n‖
+  filter_upwards [he,populationGaussianOne_ae,populationGaussianH_ae,
+    Lp.coeFn_add n (v • e),Lp.coeFn_add (n+v • e) (a • r),
+    Lp.coeFn_add (n+v • e+a • r) (t • h),
+    Lp.coeFn_smul v e,Lp.coeFn_smul a r,Lp.coeFn_smul t h]
+    with z hz he1 hh h1 h2 h3 h4 h5 h6
+  change 1-(r z)⁻¹= -(n+v • e+a • r+t • h : Lp ℝ 2 populationGaussianLaw) z
+  rw [h3,h2,h1,h4,h5,h6]
+  change 1-(r z)⁻¹= -(n z+v*e z+a*r z+t*h z)
+  change e z=1 at he1
+  change h z=z.2 at hh
+  rw [he1,hh]
+  change 1-(r z)⁻¹+n z+v+a*r z+t*z.2=0 at hz
+  linarith only [hz]
+
+/-- Exact algebraic expansion of the population signed slack payoff. -/
+theorem populationSignedSlackPayoff_expand
+    (r s n : Lp ℝ 2 populationGaussianLaw) (m σ : ℝ) :
+    populationSignedSlackPayoff r s n m σ =
+      populationRealPayoff populationGaussianLaw populationGaussianOne
+        populationGaussianG populationGaussianH m σ r n+⟪n,s⟫_ℝ := by
+  unfold populationSignedSlackPayoff populationSlackCoeff populationRealPayoff
+  simp only [inner_add_right,real_inner_smul_right]
+  rw [real_inner_comm n populationGaussianOne,real_inner_comm n populationGaussianG]
+  ring
+
+/-- Global resource minimization with a quantitative norm-support gap,
+on the full finite-energy domain rather than the sign-constrained domain.
+This is the minimizing half of equation (21). -/
+theorem gaussianPopulation_signed_resource_gap
+    (r n x s : Lp ℝ 2 populationGaussianLaw) (m σ : ℝ)
+    (hσ : 0 < σ) (hG : 0 < ⟪populationGaussianG,n⟫_ℝ)
+    (hr : populationResourceEnergy populationGaussianLaw r ≠ ⊤)
+    (hx : populationResourceEnergy populationGaussianLaw x ≠ ⊤)
+    (hn : n ∈ populationPositiveCone populationGaussianLaw)
+    (hs : s ∈ populationPositiveCone populationGaussianLaw)
+    (he : ∀ᵐ z ∂populationGaussianLaw,
+      1-(r z)⁻¹+n z+⟪populationGaussianOne,n⟫_ℝ+
+        (σ*⟪populationGaussianG,n⟫_ℝ/‖r‖)*r z+σ*‖n‖*z.2=0) :
+    populationSignedSlackPayoff r 0 n m σ+
+      (σ*⟪populationGaussianG,n⟫_ℝ/‖r‖)*(‖r‖*‖x‖-⟪r,x⟫_ℝ)+⟪n,s⟫_ℝ
+      ≤ populationSignedSlackPayoff x s n m σ := by
+  let e := populationGaussianOne
+  let g := populationGaussianG
+  let h := populationGaussianH
+  let w := populationResourceGradient r n σ
+  let a := σ*⟪g,n⟫_ℝ/‖r‖
+  have hq : 0 < ‖r‖ :=
+    norm_pos_iff.mpr (populationResourceEnergy_nonzero populationGaussianLaw r hr)
+  have hqa : a*‖r‖=σ*⟪g,n⟫_ℝ := by
+    unfold a
+    field_simp [hq.ne']
+  have htan := populationEnergy_tangent populationGaussianLaw r x w hr hx
+    (populationResourceGradient_ae r n σ he)
+  have hi : ⟪w,x-r⟫_ℝ =
+      ⟪n,x⟫_ℝ-⟪n,r⟫_ℝ+
+      ⟪e,n⟫_ℝ*(⟪e,x⟫_ℝ-⟪e,r⟫_ℝ)+
+      a*(⟪r,x⟫_ℝ-‖r‖^2)+σ*‖n‖*(⟪h,x⟫_ℝ-⟪h,r⟫_ℝ) := by
+    change ⟪n+⟪e,n⟫_ℝ • e+a • r+(σ*‖n‖) • h,x-r⟫_ℝ=_
+    simp only [inner_add_left,real_inner_smul_left,inner_sub_right,real_inner_self_eq_norm_sq]
+    ring
+  rw [hi] at htan
+  rw [populationSignedSlackPayoff_expand,populationSignedSlackPayoff_expand,inner_zero_right,add_zero]
+  change populationRealPayoff populationGaussianLaw e g h m σ r n+
+    a*(‖r‖*‖x‖-⟪r,x⟫_ℝ)+⟪n,s⟫_ℝ ≤
+      populationRealPayoff populationGaussianLaw e g h m σ x n+⟪n,s⟫_ℝ
+  unfold populationRealPayoff
+  have hqa1 : a*(‖r‖*‖x‖)=σ*⟪g,n⟫_ℝ*‖x‖ := by
+    rw [← mul_assoc,hqa]
+  have hqa2 : a*‖r‖^2=σ*⟪g,n⟫_ℝ*‖r‖ := by
+    rw [pow_two,← mul_assoc,hqa]
+  nlinarith only [htan,hqa1,hqa2]
+
+/-- A genuine signed population saddle constructed from the two Euler
+equations, including the slack and the exact value. No sign restriction
+on competing multipliers or resource correlation is retained. -/
+theorem gaussianPopulation_signed_slack_saddle
+    (r n : Lp ℝ 2 populationGaussianLaw) (m σ : ℝ)
+    (hσ : 0 < σ) (hG : 0 < ⟪populationGaussianG,n⟫_ℝ)
+    (hH : ⟪populationGaussianH,r⟫_ℝ < 0)
+    (hr : populationResourceEnergy populationGaussianLaw r ≠ ⊤)
+    (hn : n ∈ populationPositiveCone populationGaussianLaw)
+    (hn0 : n ≠ 0)
+    (he : ∀ᵐ z ∂populationGaussianLaw,
+      1-(r z)⁻¹+n z+⟪populationGaussianOne,n⟫_ℝ+
+        (σ*⟪populationGaussianG,n⟫_ℝ/‖r‖)*r z+σ*‖n‖*z.2=0)
+    (hN : ∀ᵐ z ∂populationGaussianLaw,
+      n z=max 0 (r z+⟪populationGaussianOne,r⟫_ℝ-m+σ*‖r‖*z.1)/
+        (-σ*⟪populationGaussianH,r⟫_ℝ/‖n‖)) :
+    ∃ s ∈ populationPositiveCone populationGaussianLaw,
+      (∀ᵐ z ∂populationGaussianLaw, n z*s z=0) ∧
+      populationSignedSlackPayoff r s n m σ=(populationResourceEnergy populationGaussianLaw r).toReal ∧
+      (∀ y : Lp ℝ 2 populationGaussianLaw,
+        populationSignedSlackPayoff r s y m σ≤populationSignedSlackPayoff r s n m σ) ∧
+      (∀ x u : Lp ℝ 2 populationGaussianLaw,
+        populationResourceEnergy populationGaussianLaw x ≠ ⊤ →
+        u ∈ populationPositiveCone populationGaussianLaw →
+        populationSignedSlackPayoff r s n m σ≤populationSignedSlackPayoff x u n m σ) := by
+  let b := -σ*⟪populationGaussianH,r⟫_ℝ/‖n‖
+  have hp : 0 < ‖n‖ := norm_pos_iff.mpr hn0
+  have hb : 0 < b := div_pos (mul_pos_of_neg_of_neg (neg_neg_of_pos hσ) hH) hp
+  have hd : -σ*⟪populationGaussianH,r⟫_ℝ=b*‖n‖ := by
+    unfold b
+    field_simp [hp.ne']
+  obtain ⟨s,hs,hc,hcomp,hzero⟩ := gaussianPopulation_slack_of_euler r n m σ b hb hN
+  have hmax := gaussianPopulation_signed_multiplier_saddle r s n m σ b hb.le hd hc
+  refine ⟨s,hs,hcomp,hmax.2,?_,?_⟩
+  · intro y
+    rw [hmax.2]
+    exact hmax.1 y
+  · intro x u hx hu
+    have hgap := gaussianPopulation_signed_resource_gap r n x u m σ hσ hG hr hx hn hu he
+    have ha : 0 ≤ σ*⟪populationGaussianG,n⟫_ℝ/‖r‖ :=
+      div_nonneg (mul_nonneg hσ.le hG.le) (norm_nonneg r)
+    have hq := population_norm_support_gap r x _ ha
+      (norm_pos_iff.mpr (populationResourceEnergy_nonzero populationGaussianLaw r hr))
+    have hpos := population_inner_nonneg populationGaussianLaw n u hn hu
+    have heq : populationSignedSlackPayoff r s n m σ=populationSignedSlackPayoff r 0 n m σ := by
+      rw [populationSignedSlackPayoff_expand,populationSignedSlackPayoff_expand,hzero,inner_zero_right]
+    rw [heq]
+    linarith only [hgap,hq,hpos]
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -6676,5 +6817,10 @@ theorem gaussianPopulation_signed_multiplier_saddle
 #print axioms gaussianPopulation_slack_of_euler
 #print axioms population_norm_support_gap
 #print axioms gaussianPopulation_signed_multiplier_saddle
+
+#print axioms populationResourceGradient_ae
+#print axioms populationSignedSlackPayoff_expand
+#print axioms gaussianPopulation_signed_resource_gap
+#print axioms gaussianPopulation_signed_slack_saddle
 
 end PC830Aux
