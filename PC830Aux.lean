@@ -5207,6 +5207,144 @@ theorem gaussianPopulation_saddle_H_strict (m σ KN : ℝ)
   have hc := mul_pos hδ hgain
   nlinarith only [hmax',hc]
 
+
+/-- Finite extended energy is the integral of the actual real cost,
+and in particular the real cost is integrable. -/
+theorem populationResourceEnergy_integrable {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (r : Lp ℝ 2 μ) (hr : populationResourceEnergy μ r ≠ ⊤) :
+    Integrable (fun z => resourceCost (r z)) μ ∧
+      (populationResourceEnergy μ r).toReal = ∫ z, resourceCost (r z) ∂μ := by
+  have hp := populationResourceEnergy_positive_ae μ r hr
+  have hm : AEMeasurable (fun z => resourceCost (r z)) μ := by
+    unfold resourceCost
+    exact (Lp.aestronglyMeasurable r).aemeasurable.sub
+      (Real.measurable_log.comp_aemeasurable (Lp.aestronglyMeasurable r).aemeasurable)
+  have hn : 0 ≤ᵐ[μ] (fun z => resourceCost (r z)) := by
+    filter_upwards [hp] with z hz
+    exact (by norm_num : (0 : ℝ) ≤ 1).trans (resourceCost_ge_one _ hz)
+  have he : (∫⁻ z, ENNReal.ofReal (resourceCost (r z)) ∂μ) = populationResourceEnergy μ r := by
+    unfold populationResourceEnergy
+    apply lintegral_congr_ae
+    filter_upwards [hp] with z hz
+    simp [extendedResourceCost,hz]
+  have hi : Integrable (fun z => resourceCost (r z)) μ :=
+    ⟨hm.aestronglyMeasurable,(hasFiniteIntegral_iff_ofReal hn).mpr (by rw [he]; exact hr.lt_top)⟩
+  refine ⟨hi,?_⟩
+  rw [integral_eq_lintegral_of_nonneg_ae hn hi.1,he]
+
+/-- A bounded relative perturbation keeps the multiplicative factor
+strictly positive for |t| < 1/2. -/
+theorem relative_log_factor_bounds (t b : ℝ) (ht : |t| < 1/2) (hb : |b| ≤ 1) :
+    1/2 < 1+t*b ∧ 1+t*b < 3/2 := by
+  have ha : |t*b| < 1/2 := by
+    rw [abs_mul]
+    calc
+      |t|*|b| ≤ |t|*1 := mul_le_mul_of_nonneg_left hb (abs_nonneg _)
+      _ < 1/2 := by simpa using ht
+  have hh := abs_lt.mp ha
+  constructor <;> linarith only [hh.1,hh.2]
+
+theorem relative_log_integrable {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) [IsFiniteMeasure μ] (b : Ω → ℝ)
+    (hbmeas : AEStronglyMeasurable b μ) (hb : ∀ᵐ z ∂μ, |b z| ≤ 1)
+    (t : ℝ) (ht : |t| < 1/2) :
+    Integrable (fun z => Real.log (1+t*b z)) μ := by
+  let B : ℝ := 1+|Real.log (1/2)|+|Real.log (3/2)|
+  apply (integrable_const B).mono'
+    (Real.measurable_log.comp_aemeasurable
+      (aemeasurable_const.add (aemeasurable_const.mul hbmeas.aemeasurable))).aestronglyMeasurable
+  filter_upwards [hb] with z hz
+  have h := relative_log_factor_bounds t (b z) ht hz
+  have hlow := Real.log_le_log (by norm_num : (0 : ℝ) < 1/2) h.1.le
+  have hhigh := Real.log_le_log (by linarith only [h.1] : 0 < 1+t*b z) h.2.le
+  rw [Real.norm_eq_abs]
+  apply abs_le.mpr
+  unfold B
+  constructor
+  · linarith only [hlow,neg_le_abs (Real.log (1/2)),abs_nonneg (Real.log (3/2))]
+  · linarith only [hhigh,le_abs_self (Real.log (3/2)),abs_nonneg (Real.log (1/2))]
+
+/-- Differentiation under the expectation for the logarithmic
+multiplicative perturbation. The uniform derivative bound on
+(-1/2,1/2) is 2. -/
+theorem relative_log_integral_derivative {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) [IsFiniteMeasure μ] (b : Ω → ℝ)
+    (hbmeas : AEStronglyMeasurable b μ) (hb : ∀ᵐ z ∂μ, |b z| ≤ 1) :
+    HasDerivAt (fun t : ℝ => ∫ z, Real.log (1+t*b z) ∂μ) (∫ z,b z ∂μ) 0 := by
+  let F : ℝ → Ω → ℝ := fun t z => Real.log (1+t*b z)
+  let F' : ℝ → Ω → ℝ := fun t z => b z/(1+t*b z)
+  let s := Set.Ioo (-1/2 : ℝ) (1/2)
+  have hs : s ∈ 𝓝 (0 : ℝ) := Ioo_mem_nhds (by norm_num) (by norm_num)
+  have hFm (t : ℝ) : AEStronglyMeasurable (F t) μ := by
+    unfold F
+    exact (Real.measurable_log.comp_aemeasurable
+      (aemeasurable_const.add (aemeasurable_const.mul hbmeas.aemeasurable))).aestronglyMeasurable
+  have hF0 : Integrable (F 0) μ := by simp [F]
+  have hF'0 : AEStronglyMeasurable (F' 0) μ := by simpa [F'] using hbmeas
+  have hBound : ∀ᵐ z ∂μ, ∀ t ∈ s, ‖F' t z‖ ≤ (2 : ℝ) := by
+    filter_upwards [hb] with z hz
+    intro t ht
+    have h := relative_log_factor_bounds t (b z) (abs_lt.mpr ht) hz
+    have hp : 0 < 1+t*b z := by linarith only [h.1]
+    unfold F'
+    rw [Real.norm_eq_abs,abs_div,abs_of_pos hp]
+    apply (div_le_iff₀ hp).mpr
+    linarith only [h.1,hz]
+  have hDiff : ∀ᵐ z ∂μ, ∀ t ∈ s, HasDerivAt (fun u => F u z) (F' t z) t := by
+    filter_upwards [hb] with z hz
+    intro t ht
+    have h := relative_log_factor_bounds t (b z) (abs_lt.mpr ht) hz
+    have hp : 0 < 1+t*b z := by linarith only [h.1]
+    have hl : HasDerivAt (fun u : ℝ => 1+u*b z) (b z) t :=
+      ((hasDerivAt_id' t).mul_const (b z)).const_add 1
+    have hd : HasDerivAt Real.log ((1+t*b z)⁻¹) ((fun u : ℝ => 1+u*b z) t) :=
+      Real.hasDerivAt_log hp.ne'
+    change HasDerivAt (fun u : ℝ => Real.log (1+u*b z)) (b z/(1+t*b z)) t
+    simpa only [Function.comp_def,smul_eq_mul,div_eq_mul_inv,mul_comm] using hd.scomp t hl
+  have h := (hasDerivAt_integral_of_dominated_loc_of_deriv_le
+    (s := s) (F := F) (F' := F') (bound := fun _ : Ω => (2 : ℝ))
+    hs (Eventually.of_forall hFm) hF0 hF'0 hBound (integrable_const _) hDiff).2
+  simpa [F,F'] using h
+
+/-- A bounded relative direction r*b lies in L2 without assuming
+that r is bounded away from zero. -/
+theorem relativeDirection_memLp {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (r : Lp ℝ 2 μ) (b : Ω → ℝ)
+    (hbmeas : AEStronglyMeasurable b μ) (hb : ∀ᵐ z ∂μ, |b z| ≤ 1) :
+    MemLp (fun z => r z*b z) 2 μ := by
+  apply (Lp.memLp r).of_le ((Lp.aestronglyMeasurable r).mul hbmeas)
+  filter_upwards [hb] with z hz
+  rw [norm_mul,Real.norm_eq_abs (b z)]
+  simpa using mul_le_mul_of_nonneg_left hz (norm_nonneg (r z))
+
+noncomputable def relativeDirection {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (r : Lp ℝ 2 μ) (b : Ω → ℝ)
+    (hbmeas : AEStronglyMeasurable b μ) (hb : ∀ᵐ z ∂μ, |b z| ≤ 1) :
+    Lp ℝ 2 μ := (relativeDirection_memLp μ r b hbmeas hb).toLp (fun z => r z*b z)
+
+theorem relativeDirection_ae {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (r : Lp ℝ 2 μ) (b : Ω → ℝ)
+    (hbmeas : AEStronglyMeasurable b μ) (hb : ∀ᵐ z ∂μ, |b z| ≤ 1) :
+    relativeDirection μ r b hbmeas hb =ᵐ[μ] (fun z => r z*b z) :=
+  MemLp.coeFn_toLp (relativeDirection_memLp μ r b hbmeas hb)
+
+theorem relativeDirection_perturb_ae {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (r : Lp ℝ 2 μ) (b : Ω → ℝ)
+    (hbmeas : AEStronglyMeasurable b μ) (hb : ∀ᵐ z ∂μ, |b z| ≤ 1) (t : ℝ) :
+    (r+t • relativeDirection μ r b hbmeas hb : Lp ℝ 2 μ) =ᵐ[μ]
+      (fun z => r z*(1+t*b z)) := by
+  let d := relativeDirection μ r b hbmeas hb
+  filter_upwards [relativeDirection_ae μ r b hbmeas hb,Lp.coeFn_add r (t • d),Lp.coeFn_smul t d]
+    with z hd ha hs
+  change (r+t • d : Lp ℝ 2 μ) z=r z*(1+t*b z)
+  rw [ha]
+  change r z+(t • d : Lp ℝ 2 μ) z=r z*(1+t*b z)
+  rw [hs]
+  change r z+t*d z=r z*(1+t*b z)
+  change d z=r z*b z at hd
+  rw [hd]
+  ring
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -5458,5 +5596,13 @@ theorem gaussianPopulation_saddle_H_strict (m σ KN : ℝ)
 #print axioms populationGaussianTail_correlation
 #print axioms gaussianPopulation_saddle_consumer_nonzero
 #print axioms gaussianPopulation_saddle_H_strict
+
+#print axioms populationResourceEnergy_integrable
+#print axioms relative_log_factor_bounds
+#print axioms relative_log_integrable
+#print axioms relative_log_integral_derivative
+#print axioms relativeDirection_memLp
+#print axioms relativeDirection_ae
+#print axioms relativeDirection_perturb_ae
 
 end PC830Aux
