@@ -9571,7 +9571,8 @@ theorem gaussianSample_fields_and_positive
     ∀ᵐ z ∂gaussianSampleLaw, ∀ i : ℕ,
       populationGaussianG (z i)=(z i).1 ∧ populationGaussianH (z i)=(z i).2 ∧
       0 ≤ n (z i) ∧ 0 ≤ s (z i) := by
-  apply gaussianSample_ae_all
+  apply gaussianSample_ae_all (fun w : ℝ × ℝ =>
+    populationGaussianG w=w.1 ∧ populationGaussianH w=w.2 ∧ 0 ≤ n w ∧ 0 ≤ s w)
   filter_upwards [populationGaussianG_ae,populationGaussianH_ae,hn,hs] with w hg hh hn' hs'
   exact ⟨hg,hh,hn',hs'⟩
 
