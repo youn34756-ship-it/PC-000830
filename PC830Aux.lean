@@ -5240,7 +5240,7 @@ theorem relative_log_factor_bounds (t b : ℝ) (ht : |t| < 1/2) (hb : |b| ≤ 1)
   have ha : |t*b| < 1/2 := by
     rw [abs_mul]
     calc
-      |t|*|b| ≤ |t|*1 := mul_le_mul_of_nonneg_left hb (abs_nonneg _)
+      |t| * |b| ≤ |t| * 1 := mul_le_mul_of_nonneg_left hb (abs_nonneg _)
       _ < 1/2 := by simpa using ht
   have hh := abs_lt.mp ha
   constructor <;> linarith only [hh.1,hh.2]
@@ -5258,6 +5258,7 @@ theorem relative_log_integrable {Ω : Type*} [MeasurableSpace Ω]
   have h := relative_log_factor_bounds t (b z) ht hz
   have hlow := Real.log_le_log (by norm_num : (0 : ℝ) < 1/2) h.1.le
   have hhigh := Real.log_le_log (by linarith only [h.1] : 0 < 1+t*b z) h.2.le
+  change ‖Real.log (1+t*b z)‖ ≤ B
   rw [Real.norm_eq_abs]
   apply abs_le.mpr
   unfold B
@@ -5285,7 +5286,7 @@ theorem relative_log_integral_derivative {Ω : Type*} [MeasurableSpace Ω]
   have hBound : ∀ᵐ z ∂μ, ∀ t ∈ s, ‖F' t z‖ ≤ (2 : ℝ) := by
     filter_upwards [hb] with z hz
     intro t ht
-    have h := relative_log_factor_bounds t (b z) (abs_lt.mpr ht) hz
+    have h := relative_log_factor_bounds t (b z) (abs_lt.mpr (show -(1/2 : ℝ) < t ∧ t < 1/2 from ht)) hz
     have hp : 0 < 1+t*b z := by linarith only [h.1]
     unfold F'
     rw [Real.norm_eq_abs,abs_div,abs_of_pos hp]
@@ -5294,10 +5295,10 @@ theorem relative_log_integral_derivative {Ω : Type*} [MeasurableSpace Ω]
   have hDiff : ∀ᵐ z ∂μ, ∀ t ∈ s, HasDerivAt (fun u => F u z) (F' t z) t := by
     filter_upwards [hb] with z hz
     intro t ht
-    have h := relative_log_factor_bounds t (b z) (abs_lt.mpr ht) hz
+    have h := relative_log_factor_bounds t (b z) (abs_lt.mpr (show -(1/2 : ℝ) < t ∧ t < 1/2 from ht)) hz
     have hp : 0 < 1+t*b z := by linarith only [h.1]
     have hl : HasDerivAt (fun u : ℝ => 1+u*b z) (b z) t :=
-      ((hasDerivAt_id' t).mul_const (b z)).const_add 1
+      by simpa using ((hasDerivAt_id' t).mul_const (b z)).const_add 1
     have hd : HasDerivAt Real.log ((1+t*b z)⁻¹) ((fun u : ℝ => 1+u*b z) t) :=
       Real.hasDerivAt_log hp.ne'
     change HasDerivAt (fun u : ℝ => Real.log (1+u*b z)) (b z/(1+t*b z)) t
@@ -5315,6 +5316,7 @@ theorem relativeDirection_memLp {Ω : Type*} [MeasurableSpace Ω]
     MemLp (fun z => r z*b z) 2 μ := by
   apply (Lp.memLp r).of_le ((Lp.aestronglyMeasurable r).mul hbmeas)
   filter_upwards [hb] with z hz
+  change ‖r z*b z‖ ≤ ‖r z‖
   rw [norm_mul,Real.norm_eq_abs (b z)]
   simpa using mul_le_mul_of_nonneg_left hz (norm_nonneg (r z))
 
