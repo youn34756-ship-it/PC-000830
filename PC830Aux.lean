@@ -11244,7 +11244,7 @@ theorem gaussianPairPrefix_law (M : ℕ) :
   have h1 : MeasurePreserving (fun z : ℕ → ℝ × ℝ => fun i : Fin M => z i.val)
       gaussianSampleLaw (Measure.pi (fun _ : Fin M => populationGaussianLaw)) := by
     refine ⟨?_,gaussianSample_prefix_law M⟩
-    exact measurable_pi_lambda _ (fun i => (gaussianSample_eval_law i.val).measurable)
+    exact measurable_pi_lambda (fun i : Fin M => (gaussianSample_eval_law i.val).measurable)
   have h2 : MeasurePreserving e (Measure.pi (fun _ : Fin M => populationGaussianLaw))
       ((gaussianProduct (Fin M)).prod (gaussianProduct (Fin M))) :=
     measurePreserving_arrowProdEquivProdArrow ℝ ℝ (Fin M)
@@ -11255,6 +11255,8 @@ theorem gaussianPairPrefix_law (M : ℕ) :
     (measurePreserving_sumPiEquivProdPi (fun _ : Fin M ⊕ Fin M => γ)).symm
   have h := h3.comp (h2.comp h1)
   convert h using 1
+  funext z i
+  cases i <;> rfl
 
 /-- Normalized Euclidean norm, with the exact factor sqrt(M). -/
 theorem euclideanNorm_empiricalNorm {M : ℕ} (hM : 0 < M) (x : Fin M → ℝ) :
@@ -11264,8 +11266,13 @@ theorem euclideanNorm_empiricalNorm {M : ℕ} (hM : 0 < M) (x : Fin M → ℝ) :
   have hsum : 0 ≤ ∑ i : Fin M, x i*x i := Finset.sum_nonneg (fun i _ => mul_self_nonneg _)
   rw [EuclideanSpace.norm_eq,empiricalNorm,empiricalInner]
   simp only [Real.norm_eq_abs,sq_abs,pow_two]
-  rw [Real.sqrt_div hsum, mul_div_cancel₀]
-  exact (Real.sqrt_pos.2 hMr).ne'
+  have he : (∑ i : Fin M, |x i|*|x i|) = ∑ i : Fin M, x i*x i := by
+    apply Finset.sum_congr rfl
+    intro i _
+    simpa only [pow_two] using (sq_abs (x i))
+  rw [he,Real.sqrt_div hsum]
+  field_simp [(Real.sqrt_pos.2 hMr).ne']
+  <;> ring
 
 /-- Gordon's comparison in the exact normalized ecological scaling,
 valid on any deterministic compact index sets. In particular either
@@ -11291,8 +11298,10 @@ theorem normalizedGordonLowerTail {X Y : Type*}
   have ha : 0≤a := div_nonneg hσ (mul_nonneg hMr.le hS.le)
   let R : X → EuclideanSpace ℝ (Fin M) := fun x => a • WithLp.toLp 2 (r x)
   let N : Y → EuclideanSpace ℝ (Fin M) := fun y => WithLp.toLp 2 (n y)
-  have hR : Continuous R := continuous_const.smul (PiLp.continuous_toLp.comp hr)
-  have hN : Continuous N := PiLp.continuous_toLp.comp hn
+  have hto : Continuous (WithLp.toLp 2 : (Fin M → ℝ) → EuclideanSpace ℝ (Fin M)) :=
+    PiLp.continuous_toLp 2 (fun _ : Fin M => ℝ)
+  have hR : Continuous R := continuous_const.smul (hto.comp hr)
+  have hN : Continuous N := hto.comp hn
   have hrval (x : X) (j : Fin M) : R x j = a*r x j := rfl
   have hnval (y : Y) (i : Fin M) : N y i = n y i := rfl
   have hRn (x : X) : ‖R x‖ = a*(Real.sqrt M*empiricalNorm (r x)) := by
@@ -11356,17 +11365,19 @@ theorem finitePrimaryPayoff_affine {M : ℕ} (A : Matrix (Fin M) (Fin M) ℝ)
     ring
   have hh : (∑ i,n i*((∑ j,(A i j+a*Z (i,j))*r j)+s i-m)) =
       a*(∑ i,∑ j,n i*Z (i,j)*r j)+(∑ i,n i*((∑ j,A i j*r j)+s i-m)) := by
-    simp only [he,Finset.mul_sum,← Finset.sum_add_distrib]
-    apply Finset.sum_congr rfl
-    intro i _
-    have h1 : (∑ j,a*(n i*Z (i,j)*r j)) =
-        a*n i*(∑ j,Z (i,j)*r j) := by
-      rw [Finset.mul_sum]
-      apply Finset.sum_congr rfl
-      intro j _
-      ring
-    rw [h1]
-    ring
+    calc
+      _ = ∑ i, (a*(∑ j,n i*Z (i,j)*r j)+n i*((∑ j,A i j*r j)+s i-m)) := by
+        apply Finset.sum_congr rfl
+        intro i _
+        rw [he i]
+        have hi : (∑ j,n i*Z (i,j)*r j)=n i*(∑ j,Z (i,j)*r j) := by
+          rw [Finset.mul_sum]
+          apply Finset.sum_congr rfl
+          intro j _
+          ring
+        rw [hi]
+        ring
+      _ = _ := by rw [Finset.sum_add_distrib,← Finset.mul_sum]
   unfold finitePrimaryPayoff
   rw [hh]
   ring
