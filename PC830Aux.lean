@@ -1484,13 +1484,21 @@ theorem gordonGradient_chain {I J : Type*} [Fintype I] [Fintype J]
       (HasDerivAt.fun_finsetProd (u := Finset.univ.erase i)
         (fun k _ => gordonRowScore_chain φ φ' hφ (fun t l => X t (k,l))
           u (fun l => v (k,l)) (fun l => hX (k,l))))
+  have hentry (l : J) :
+      HasDerivAt (fun t => 1 - φ (X t (i,l))) (-(φ' (X u (i,l)) * v (i,l))) u :=
+    ((hφ (X u (i,l))).comp u (hX (i,l))).const_sub 1
   have hq : HasDerivAt Q Qd u := by
     unfold Q Qd
     simpa only [smul_eq_mul] using
       (HasDerivAt.fun_finsetProd (u := Finset.univ.erase j)
-        (fun l _ => ((hφ (X u (i,l))).comp u (hX (i,l))).const_sub 1))
-  have hlast := (hφ' (X u (i,j))).comp u (hX (i,j))
-  have hd := (hp.mul hq).mul hlast
+        (fun l _ => hentry l))
+  have hlast : HasDerivAt (fun t => φ' (X t (i,j)))
+      (φ'' (X u (i,j)) * v (i,j)) u :=
+    (hφ' (X u (i,j))).comp u (hX (i,j))
+  have hd : HasDerivAt (fun t => P t * Q t * φ' (X t (i,j)))
+      ((Pd * Q u + P u * Qd) * φ' (X u (i,j)) +
+        P u * Q u * (φ'' (X u (i,j)) * v (i,j))) u :=
+    (hp.mul hq).mul hlast
   change HasDerivAt (fun t => P t * Q t * φ' (X t (i,j))) _ u
   convert hd using 1
   rw [Fintype.sum_prod_type]
