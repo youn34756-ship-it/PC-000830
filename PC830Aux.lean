@@ -1640,6 +1640,124 @@ theorem smoothTransition_derivative_bounds :
   obtain ⟨E, hE, hEb⟩ := bounded_of_zero_outside_unit _ h1.continuous_deriv_one hzz
   exact ⟨D, E, hD, hE, hDb, hEb⟩
 
+
+/-- The strict-threshold approximation uses an actual smooth transition,
+zero at the threshold, so atoms at the threshold cause no difficulty. -/
+noncomputable def gordonCutoff (c : ℝ) (n : ℕ) (x : ℝ) : ℝ :=
+  Real.smoothTransition ((n : ℝ) * (x - c))
+
+theorem gordonCutoff_eventually_indicator (c x : ℝ) :
+    ∀ᶠ n : ℕ in atTop, gordonCutoff c n x = (if c < x then 1 else 0) := by
+  by_cases hx : c < x
+  · obtain ⟨N, hN⟩ := exists_nat_gt (1 / (x-c))
+    filter_upwards [eventually_ge_atTop N] with n hn
+    have hcast : (N : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
+    have hdiv : 1 / (x-c) ≤ (n : ℝ) := hN.le.trans hcast
+    have hp : 0 < x-c := sub_pos.mpr hx
+    simp only [gordonCutoff, if_pos hx]
+    exact Real.smoothTransition.one_of_one_le ((div_le_iff₀ hp).mp hdiv)
+  · apply Eventually.of_forall
+    intro n
+    simp only [gordonCutoff, if_neg hx]
+    exact Real.smoothTransition.zero_of_nonpos
+      (mul_nonpos_of_nonneg_of_nonpos (Nat.cast_nonneg _) (sub_nonpos.mpr (le_of_not_gt hx)))
+
+/-- A min-max event score formed from exact entry indicators is itself
+the indicator that every row contains an entry above the threshold. -/
+theorem gordonEventScore_eq_indicator {I J : Type*} [Fintype I] [Fintype J]
+    (φ : ℝ → ℝ) (X : I → J → ℝ) (c : ℝ)
+    (hφ : ∀ i j, φ (X i j) = (if c < X i j then 1 else 0)) :
+    gordonEventScore φ X = (if ∀ i, ∃ j, c < X i j then 1 else 0) := by
+  classical
+  by_cases h : ∀ i, ∃ j, c < X i j
+  · have hr (i : I) : gordonRowScore φ (X i) = 1 := by
+      obtain ⟨j, hj⟩ := h i
+      unfold gordonRowScore
+      rw [← Finset.mul_prod_erase Finset.univ (fun k => 1 - φ (X i k)) (Finset.mem_univ j)]
+      simp [hφ i j, hj]
+    simp [gordonEventScore, hr, h]
+  · obtain ⟨i, hi⟩ := not_forall.mp h
+    have hr : gordonRowScore φ (X i) = 0 := by
+      unfold gordonRowScore
+      have ht (j : J) : ¬ c < X i j := fun hj => hi ⟨j,hj⟩
+      simp [hφ, ht]
+    unfold gordonEventScore
+    rw [← Finset.mul_prod_erase Finset.univ (fun k => gordonRowScore φ (X k)) (Finset.mem_univ i)]
+    simp [hr, h]
+
+theorem gordonEventScore_cutoff_limit {I J : Type*} [Fintype I] [Fintype J]
+    (X : I → J → ℝ) (c : ℝ) :
+    Tendsto (fun n : ℕ => gordonEventScore (gordonCutoff c n) X) atTop
+      (𝓝 (if ∀ i, ∃ j, c < X i j then 1 else 0)) := by
+  have he : ∀ᶠ n : ℕ in atTop, ∀ i j,
+      gordonCutoff c n (X i j) = (if c < X i j then 1 else 0) := by
+    apply Filter.eventually_all.mpr
+    intro i
+    exact Filter.eventually_all.mpr (fun j => gordonCutoff_eventually_indicator c (X i j))
+  exact tendsto_nhds_of_eventually_eq (he.mono (fun n hn =>
+    gordonEventScore_eq_indicator (gordonCutoff c n) X c hn))
+
+/-- Actual measurable event for the shifted Gaussian array. -/
+def gordonStrictEvent {I J : Type*} {d : ℕ}
+    (A : (I × J) → Fin d → ℝ) (shift : (I × J) → ℝ) (c : ℝ) :
+    Set (Fin d → ℝ) :=
+  {z | ∀ i, ∃ j, c < gaussianLinearImage A z (i,j) + shift (i,j)}
+
+theorem gordonStrictEvent_measurable {I J : Type*} [Fintype I] [Fintype J] {d : ℕ}
+    (A : (I × J) → Fin d → ℝ) (shift : (I × J) → ℝ) (c : ℝ) :
+    MeasurableSet (gordonStrictEvent A shift c) := by
+  have he : gordonStrictEvent A shift c =
+      ⋂ i : I, ⋃ j : J, {z | c < gaussianLinearImage A z (i,j) + shift (i,j)} := by
+    ext z
+    simp [gordonStrictEvent]
+  rw [he]
+  apply MeasurableSet.iInter
+  intro i
+  apply MeasurableSet.iUnion
+  intro j
+  have hc : Continuous (fun z => gaussianLinearImage A z (i,j) + shift (i,j)) :=
+    ((continuous_apply (i,j)).comp (gaussianLinearImage_continuous A)).add continuous_const
+  exact measurableSet_lt measurable_const hc.measurable
+
+/-- Dominated convergence of the smooth scores to the exact event
+probability on the finite-dimensional Gaussian space. -/
+theorem gordonSmoothScore_probability_limit {I J : Type*} [Fintype I] [Fintype J] {d : ℕ}
+    (A : (I × J) → Fin d → ℝ) (shift : (I × J) → ℝ) (c : ℝ) :
+    Tendsto (fun n : ℕ => ∫ z, gordonEventScore (gordonCutoff c n)
+      (fun i j => gaussianLinearImage A z (i,j) + shift (i,j)) ∂standardGaussianPi d)
+      atTop (𝓝 ((standardGaussianPi d).real (gordonStrictEvent A shift c))) := by
+  let μ := standardGaussianPi d
+  letI : IsProbabilityMeasure μ := by
+    dsimp [μ, standardGaussianPi]
+    infer_instance
+  let f : ℕ → (Fin d → ℝ) → ℝ := fun n z =>
+    gordonEventScore (gordonCutoff c n) (fun i j => gaussianLinearImage A z (i,j) + shift (i,j))
+  let S := gordonStrictEvent A shift c
+  have hs : MeasurableSet S := gordonStrictEvent_measurable A shift c
+  have hc (n : ℕ) : Continuous (f n) := by
+    have hφ : Continuous (gordonCutoff c n) := by
+      unfold gordonCutoff
+      exact Real.smoothTransition.continuous.comp (by fun_prop)
+    unfold f gordonEventScore gordonRowScore
+    have hA := gaussianLinearImage_continuous A
+    fun_prop
+  have hlim : Tendsto (fun n => ∫ z, f n z ∂μ) atTop
+      (𝓝 (∫ z, S.indicator (fun _ => (1 : ℝ)) z ∂μ)) := by
+    apply tendsto_integral_of_dominated_convergence (fun _ => (1 : ℝ))
+      (fun n => (hc n).aestronglyMeasurable) (integrable_const _)
+    · intro n
+      apply ae_of_all
+      intro z
+      exact gordonEventScore_bound (gordonCutoff c n)
+        (fun x => ⟨Real.smoothTransition.nonneg _, Real.smoothTransition.le_one _⟩) _
+    · apply ae_of_all
+      intro z
+      have h := gordonEventScore_cutoff_limit
+        (fun i j => gaussianLinearImage A z (i,j) + shift (i,j)) c
+      simpa [f, S, gordonStrictEvent, Set.indicator] using h
+  rw [integral_indicator_const 1 hs, smul_eq_mul, mul_one] at hlim
+  exact hlim
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -1705,5 +1823,11 @@ theorem smoothTransition_derivative_bounds :
 
 #print axioms gordonSmoothEventComparison
 #print axioms smoothTransition_derivative_bounds
+
+#print axioms gordonCutoff_eventually_indicator
+#print axioms gordonEventScore_eq_indicator
+#print axioms gordonEventScore_cutoff_limit
+#print axioms gordonStrictEvent_measurable
+#print axioms gordonSmoothScore_probability_limit
 
 end PC830Aux
