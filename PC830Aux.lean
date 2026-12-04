@@ -5507,10 +5507,10 @@ theorem populationRelativePayoff_stationary {Ω : Type*} [MeasurableSpace Ω]
   have hRc : Continuous R := by unfold R; fun_prop
   have hB : ∀ᶠ t : ℝ in 𝓝 0, ‖R t‖ < KR := by
     have hc : ContinuousAt (fun t => ‖R t‖) 0 := hRc.norm.continuousAt
-    exact hc.eventually (eventually_lt_nhds (by rwa [hR0]))
+    exact hc.eventually (eventually_lt_nhds (by change ‖R 0‖ < KR; rwa [hR0]))
   have hH : ∀ᶠ t : ℝ in 𝓝 0, ⟪h,R t⟫_ℝ < 0 := by
     have hc : ContinuousAt (fun t => ⟪h,R t⟫_ℝ) 0 := by fun_prop
-    exact hc.eventually (eventually_lt_nhds (by rwa [hR0]))
+    exact hc.eventually (eventually_lt_nhds (by change ⟪h,R 0⟫_ℝ < 0; rwa [hR0]))
   have hsmall : ∀ᶠ t : ℝ in 𝓝 0, |t| < 1/2 := by
     have hc : ContinuousAt (fun t : ℝ => |t|) 0 := continuous_abs.continuousAt
     exact hc.eventually (eventually_lt_nhds (by norm_num))
@@ -5767,7 +5767,7 @@ theorem populationConsumer_polar {Ω : Type*} [MeasurableSpace Ω]
     have hNc : Continuous N := by unfold N; fun_prop
     have hB : ∀ᶠ t : ℝ in 𝓝 0, ‖N t‖ < KN := by
       have hc : ContinuousAt (fun t => ‖N t‖) 0 := hNc.norm.continuousAt
-      exact hc.eventually (eventually_lt_nhds (by rwa [hN0]))
+      exact hc.eventually (eventually_lt_nhds (by change ‖N 0‖ < KN; rwa [hN0]))
     have hsmall : ∀ᶠ t : ℝ in 𝓝 0, t < 1 := eventually_lt_nhds (by norm_num)
     have hlocal : IsLocalMaxOn (fun t => populationRealPayoff μ e g h m σ r (N t))
         (Set.Ici (0 : ℝ)) 0 := by
@@ -5796,7 +5796,7 @@ theorem populationConsumer_polar {Ω : Type*} [MeasurableSpace Ω]
       hlocal.hasFDerivWithinAt_nonpos hd.hasFDerivAt.hasFDerivWithinAt htan
   have h0 := hvar 0 (populationPositiveCone_zero μ) (by simp)
   have h2 := hvar ((2 : ℝ) • n) (populationPositiveCone_smul μ n hn.1 2 (by norm_num))
-    (by rw [real_inner_smul_right]; positivity)
+    (by rw [real_inner_smul_right]; exact mul_nonneg (by norm_num) hn.2.2)
   rw [zero_sub,inner_neg_right] at h0
   rw [inner_sub_right,real_inner_smul_right] at h2
   have he : ⟪u,n⟫_ℝ =0 := by linarith only [h0,h2]
