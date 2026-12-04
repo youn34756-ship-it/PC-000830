@@ -2694,6 +2694,160 @@ theorem gordonMatrixLowerTailComparison {X Y I J : Type*}
       _ ≤ _ := hprod
   exact (ENNReal.div_le_iff' (by norm_num) (by norm_num)).mp hh
 
+
+/-! Finite-dimensional existence without assuming a convex KKT theorem.
+The log-dual objective is maximized by a continuous nonnegative score
+on a compact box. The box is a proof device, not an ecological cutoff. -/
+
+def dualLoad {I J : Type*} [Fintype I]
+    (C : I → J → ℝ) (N : I → ℝ) (j : J) : ℝ :=
+  1 + ∑ i, N i * C i j
+
+noncomputable def dualLog {I J : Type*} [Fintype I] [Fintype J]
+    (C : I → J → ℝ) (m : ℝ) (N : I → ℝ) : ℝ :=
+  (∑ j, Real.log (dualLoad C N j)) - m * (∑ i, N i)
+
+noncomputable def dualScore {I J : Type*} [Fintype I] [Fintype J]
+    (C : I → J → ℝ) (m : ℝ) (N : I → ℝ) : ℝ :=
+  Real.exp (-m * (∑ i, N i)) * ∏ j, max 0 (dualLoad C N j)
+
+theorem dualLoad_continuous {I J : Type*} [Fintype I]
+    (C : I → J → ℝ) (j : J) : Continuous (fun N : I → ℝ => dualLoad C N j) := by
+  unfold dualLoad
+  fun_prop
+
+theorem dualScore_continuous {I J : Type*} [Fintype I] [Fintype J]
+    (C : I → J → ℝ) (m : ℝ) : Continuous (dualScore C m) := by
+  unfold dualScore dualLoad
+  fun_prop
+
+theorem dualScore_pos_load {I J : Type*} [Fintype I] [Fintype J]
+    (C : I → J → ℝ) (m : ℝ) (N : I → ℝ)
+    (h : 0 < dualScore C m N) (j : J) : 0 < dualLoad C N j := by
+  classical
+  by_contra! hj
+  have hprod : (∏ k, max 0 (dualLoad C N k)) = 0 :=
+    Finset.prod_eq_zero (Finset.mem_univ j) (max_eq_left hj)
+  unfold dualScore at h
+  rw [hprod, mul_zero] at h
+  exact (lt_irrefl 0) h
+
+theorem dualScore_log_eq {I J : Type*} [Fintype I] [Fintype J]
+    (C : I → J → ℝ) (m : ℝ) (N : I → ℝ)
+    (h : ∀ j, 0 < dualLoad C N j) :
+    Real.log (dualScore C m N) = dualLog C m N := by
+  classical
+  have hp : 0 < ∏ j, dualLoad C N j := Finset.prod_pos (fun j _ => h j)
+  unfold dualScore dualLog
+  simp_rw [max_eq_right (le_of_lt (h _))]
+  rw [Real.log_mul (Real.exp_ne_zero _) hp.ne', Real.log_exp,
+    Real.log_prod (fun j _ => (h j).ne')]
+  ring
+
+/-- An affine upper bound on the log-dual objective on the positive-load
+domain. It gives a bounded superlevel set even for signed C. -/
+theorem dualLog_coercive_bound {I J : Type*} [Fintype I] [Fintype J]
+    (C : I → J → ℝ) (m L α : ℝ) (N : I → ℝ)
+    (hL : 0 ≤ L) (hC : ∀ i j, C i j ≤ L)
+    (hα : 0 < α) (hm : 0 < m)
+    (hscale : α * L * (Fintype.card J : ℝ) ≤ m / 2)
+    (hn : ∀ i, 0 ≤ N i) (hp : ∀ j, 0 < dualLoad C N j) :
+    dualLog C m N ≤ (Fintype.card J : ℝ) * (α - 1 - Real.log α) -
+      (m / 2) * (∑ i, N i) := by
+  have hs : 0 ≤ ∑ i, N i := Finset.sum_nonneg (fun i _ => hn i)
+  have hload (j : J) : dualLoad C N j ≤ 1 + L * ∑ i, N i := by
+    unfold dualLoad
+    apply add_le_add_left
+    rw [Finset.mul_sum]
+    apply Finset.sum_le_sum
+    intro i _
+    simpa [mul_comm] using mul_le_mul_of_nonneg_left (hC i j) (hn i)
+  have hlog (j : J) : Real.log (dualLoad C N j) ≤
+      α - 1 - Real.log α + α * L * ∑ i, N i := by
+    have h := Real.log_le_sub_one_of_pos (mul_pos hα (hp j))
+    rw [Real.log_mul hα.ne' (hp j).ne'] at h
+    have h' := mul_le_mul_of_nonneg_left (hload j) hα.le
+    linarith only [h,h']
+  have hsum := Finset.sum_le_sum (fun j (_ : j ∈ Finset.univ) => hlog j)
+  simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at hsum
+  have hsc := mul_le_mul_of_nonneg_right hscale hs
+  unfold dualLog
+  linarith only [hsum,hsc]
+
+/-- Existence of a global maximizer of the finite log-dual problem.
+The continuous score is extended by zero to nonpositive loads, so
+there is no need to assume compactness of the open log domain. -/
+theorem dualLog_exists_maximizer {I J : Type*} [Fintype I] [Fintype J]
+    (C : I → J → ℝ) (m : ℝ) (hm : 0 < m) :
+    ∃ N : I → ℝ, (∀ i, 0 ≤ N i) ∧ (∀ j, 0 < dualLoad C N j) ∧
+      ∀ N' : I → ℝ, (∀ i, 0 ≤ N' i) → (∀ j, 0 < dualLoad C N' j) →
+        dualLog C m N' ≤ dualLog C m N := by
+  classical
+  let L : ℝ := 1 + ∑ i : I, ∑ j : J, |C i j|
+  have hL : 0 < L := by
+    unfold L
+    have h : 0 ≤ ∑ i : I, ∑ j : J, |C i j| :=
+      Finset.sum_nonneg (fun i _ => Finset.sum_nonneg (fun j _ => abs_nonneg _))
+    linarith
+  have hC (i : I) (j : J) : C i j ≤ L := by
+    have h1 : |C i j| ≤ ∑ k : J, |C i k| :=
+      Finset.single_le_sum (fun k _ => abs_nonneg (C i k)) (Finset.mem_univ j)
+    have h2 : (∑ k : J, |C i k|) ≤ ∑ a : I, ∑ k : J, |C a k| :=
+      Finset.single_le_sum (fun a _ => Finset.sum_nonneg (fun k _ => abs_nonneg (C a k)))
+        (Finset.mem_univ i)
+    exact (le_abs_self _).trans (by unfold L; linarith)
+  let M : ℝ := Fintype.card J
+  have hM : 0 ≤ M := Nat.cast_nonneg _
+  let α : ℝ := m / (2 * (M+1) * L)
+  have ha : 0 < α := by unfold α; positivity
+  have hscale : α * L * M ≤ m/2 := by
+    have he : α * (2 * (M+1)*L) = m := by
+      unfold α
+      exact div_mul_cancel₀ _ (by positivity : (2 * (M+1)*L) ≠ 0)
+    have h := mul_nonneg ha.le hL.le
+    nlinarith only [he,h]
+  let K : ℝ := α - 1 - Real.log α
+  have hK : 0 ≤ K := by unfold K; linarith [Real.log_le_sub_one_of_pos ha]
+  let B : ℝ := 2 * (M*K+1) / m
+  have hB : 0 < B := by unfold B; positivity
+  let box : Set (I → ℝ) := Set.Icc (fun _ => 0) (fun _ => B)
+  have hzero : (0 : I → ℝ) ∈ box :=
+    ⟨fun _ => le_rfl, fun _ => hB.le⟩
+  obtain ⟨N,hN,hmax⟩ := (isCompact_Icc : IsCompact box).exists_isMaxOn
+    ⟨0,hzero⟩ (dualScore_continuous C m).continuousOn
+  have hscore0 : dualScore C m (0 : I → ℝ) = 1 := by simp [dualScore,dualLoad]
+  have hscore : 1 ≤ dualScore C m N := by
+    rw [← hscore0]
+    exact isMaxOn_iff.mp hmax _ hzero
+  have hn (i : I) : 0 ≤ N i := hN.1 i
+  have hp (j : J) : 0 < dualLoad C N j :=
+    dualScore_pos_load C m N (by linarith) j
+  have hlog : 0 ≤ dualLog C m N := by
+    rw [← dualScore_log_eq C m N hp, ← Real.log_one]
+    exact Real.log_le_log (by norm_num) hscore
+  refine ⟨N,hn,hp,?_⟩
+  intro N' hn' hp'
+  by_cases h : dualLog C m N' < 0
+  · exact h.le.trans hlog
+  have hbound := dualLog_coercive_bound C m L α N' hL.le hC ha hm hscale hn' hp'
+  have hsum : (m/2) * ∑ i, N' i ≤ M*K := by
+    change dualLog C m N' ≤ M*K - (m/2) * ∑ i,N' i at hbound
+    linarith only [hbound, le_of_not_gt h]
+  have hinside : N' ∈ box := by
+    refine ⟨hn',fun i => ?_⟩
+    have hi : N' i ≤ ∑ k, N' k :=
+      Finset.single_le_sum (fun k _ => hn' k) (Finset.mem_univ i)
+    have hi' := mul_le_mul_of_nonneg_left hi (show 0 ≤ m/2 by positivity)
+    unfold B
+    apply (le_div_iff₀ hm).mpr
+    nlinarith only [hi',hsum]
+  have hscore' : 0 < dualScore C m N' := by
+    unfold dualScore
+    apply mul_pos (Real.exp_pos _)
+    exact Finset.prod_pos (fun j _ => (hp' j).trans_le (le_max_right _ _))
+  rw [← dualScore_log_eq C m N' hp', ← dualScore_log_eq C m N hp]
+  exact Real.log_le_log hscore' (isMaxOn_iff.mp hmax N' hinside)
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -2802,5 +2956,12 @@ theorem gordonMatrixLowerTailComparison {X Y I J : Type*}
 #print axioms gaussianProduct_unit_nonpositive
 #print axioms compactMinmaxValue_mono
 #print axioms gordonMatrixLowerTailComparison
+
+#print axioms dualLoad_continuous
+#print axioms dualScore_continuous
+#print axioms dualScore_pos_load
+#print axioms dualScore_log_eq
+#print axioms dualLog_coercive_bound
+#print axioms dualLog_exists_maximizer
 
 end PC830Aux
