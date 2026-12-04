@@ -8702,6 +8702,120 @@ theorem gaussianEqualMassPartition_exists {M : ℕ} (hM : 0 < M) :
     (fun _ _ _ => disjoint_empty_left) (fun _ => by simp; positivity)
   exact ⟨P⟩
 
+
+/-- Match prescribed portions of each empirical index inside its
+specified Gaussian grid cell, then fill all deficits globally. This
+implements the mass-matching step without a transport-map axiom. -/
+theorem GaussianEqualMassPartition.match_labels {M : ℕ} {K : Type*}
+    [Fintype K] [DecidableEq K] (hM : 0 < M)
+    (C : K → Set (ℝ × ℝ)) (hC : ∀ k, MeasurableSet (C k))
+    (hCd : Pairwise (Disjoint on C)) (label : Fin M → K)
+    (w : Fin M → ℝ) (hw : ∀ i, 0 ≤ w i)
+    (hwcap : ∀ i, w i ≤ 1/(M:ℝ))
+    (hwcell : ∀ k, (∑ i,if label i=k then w i else 0) ≤
+      populationGaussianLaw.real (C k)) :
+    ∃ (P : GaussianEqualMassPartition M) (E : Fin M → Set (ℝ × ℝ)),
+      (∀ i, MeasurableSet (E i)) ∧
+      (∀ i, E i ⊆ C (label i)) ∧
+      (∀ i, E i ⊆ P.index ⁻¹' {i}) ∧
+      (∀ i, populationGaussianLaw.real (E i)=w i) := by
+  classical
+  have hall (k : K) : ∃ F : Fin M → Set (ℝ × ℝ),
+      (∀ i, F i ⊆ C k) ∧ (∀ i, MeasurableSet (F i)) ∧
+      (∀ i, populationGaussianLaw.real (F i)=(if label i=k then w i else 0)) ∧
+      Pairwise (Disjoint on F) := by
+    apply populationGaussian_allocate_masses M (C k) (hC k)
+    · intro i
+      split <;> simp [hw]
+    · exact hwcell k
+  choose F hFS hFm hFmass hFd using hall
+  let E : Fin M → Set (ℝ × ℝ) := fun i => F (label i) i
+  have hEm (i : Fin M) : MeasurableSet (E i) := hFm _ _
+  have hES (i : Fin M) : E i ⊆ C (label i) := hFS _ _
+  have hEmass (i : Fin M) : populationGaussianLaw.real (E i)=w i := by
+    change populationGaussianLaw.real (F (label i) i)=_
+    rw [hFmass]
+    simp
+  have hEd : Pairwise (Disjoint on E) := by
+    intro i j hij
+    by_cases he : label i=label j
+    · change Disjoint (F (label i) i) (F (label j) j)
+      rw [← he]
+      exact hFd _ hij
+    · exact (hCd he).mono (hES i) (hES j)
+  obtain ⟨P,hP⟩ := GaussianEqualMassPartition.complete_partial hM E hEm hEd
+    (fun i => by rw [hEmass]; exact hwcap i)
+  exact ⟨P,E,hEm,hES,hP,hEmass⟩
+
+/-- Counts of empirical grid labels, in real normalization. -/
+noncomputable def empiricalLabelCount {M : ℕ} {K : Type*} [DecidableEq K]
+    (label : Fin M → K) (k : K) : ℝ :=
+  ((Finset.univ.filter (fun i => label i=k)).card : ℝ)
+
+theorem empiricalLabelCount_pos {M : ℕ} {K : Type*} [DecidableEq K]
+    (label : Fin M → K) (i : Fin M) :
+    0 < empiricalLabelCount label (label i) := by
+  unfold empiricalLabelCount
+  exact_mod_cast (Finset.card_pos.mpr ⟨i,Finset.mem_filter.mpr ⟨Finset.mem_univ _,rfl⟩⟩)
+
+theorem empiricalLabelCount_sum_const {M : ℕ} {K : Type*} [DecidableEq K]
+    (label : Fin M → K) (k : K) (b : ℝ) :
+    (∑ i,if label i=k then b else 0)=empiricalLabelCount label k*b := by
+  classical
+  rw [← Finset.sum_filter]
+  simp [empiricalLabelCount]
+
+/-- The maximal same-label match: each empirical atom gets an equal
+share of the smaller of the Gaussian and empirical cell masses. -/
+theorem GaussianEqualMassPartition.maximal_label_match {M : ℕ} {K : Type*}
+    [Fintype K] [DecidableEq K] (hM : 0 < M)
+    (C : K → Set (ℝ × ℝ)) (hC : ∀ k, MeasurableSet (C k))
+    (hCd : Pairwise (Disjoint on C)) (label : Fin M → K) :
+    ∃ (P : GaussianEqualMassPartition M) (E : Fin M → Set (ℝ × ℝ)),
+      (∀ i, MeasurableSet (E i)) ∧
+      (∀ i, E i ⊆ C (label i)) ∧
+      (∀ i, E i ⊆ P.index ⁻¹' {i}) ∧
+      (∀ k, (∑ i,if label i=k then populationGaussianLaw.real (E i) else 0)=
+        min (populationGaussianLaw.real (C k)) (empiricalLabelCount label k/(M:ℝ))) := by
+  classical
+  let μ := populationGaussianLaw
+  let c := empiricalLabelCount label
+  let a : K → ℝ := fun k => min (μ.real (C k)) (c k/(M:ℝ))
+  let w : Fin M → ℝ := fun i => a (label i)/c (label i)
+  have hM' : 0 < (M:ℝ) := by exact_mod_cast hM
+  have hc (i : Fin M) : 0 < c (label i) := empiricalLabelCount_pos label i
+  have hc0 (k : K) : 0 ≤ c k := by unfold c empiricalLabelCount; positivity
+  have ha0 (k : K) : 0 ≤ a k :=
+    le_min measureReal_nonneg (div_nonneg (hc0 k) hM'.le)
+  have hw (i : Fin M) : 0 ≤ w i := div_nonneg (ha0 _) (hc i).le
+  have hwcap (i : Fin M) : w i ≤ 1/(M:ℝ) := by
+    apply (div_le_iff₀ (hc i)).mpr
+    have hh : a (label i) ≤ c (label i)/(M:ℝ) := min_le_right _ _
+    calc
+      _ ≤ _ := hh
+      _ = _ := by ring
+  have hsum (k : K) : (∑ i,if label i=k then w i else 0)=a k := by
+    have he : (∑ i,if label i=k then w i else 0)=
+        ∑ i,if label i=k then a k/c k else 0 := by
+      apply Finset.sum_congr rfl
+      intro i _
+      by_cases h : label i=k <;> simp [w,h]
+    rw [he,empiricalLabelCount_sum_const]
+    change c k*(a k/c k)=a k
+    by_cases h : c k=0
+    · have ha : a k=0 := by
+        unfold a
+        rw [h,zero_div,min_eq_right measureReal_nonneg]
+      simp [h,ha]
+    · field_simp [h]
+  obtain ⟨P,E,hEm,hES,hEP,hEmass⟩ :=
+    GaussianEqualMassPartition.match_labels hM C hC hCd label w hw hwcap
+      (fun k => (hsum k).le.trans (min_le_left _ _))
+  refine ⟨P,E,hEm,hES,hEP,?_⟩
+  intro k
+  simp_rw [hEmass]
+  exact hsum k
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -9106,5 +9220,13 @@ theorem gaussianEqualMassPartition_exists {M : ℕ} (hM : 0 < M) :
 #print axioms GaussianEqualMassPartition.complete_partial
 
 #print axioms gaussianEqualMassPartition_exists
+
+#print axioms GaussianEqualMassPartition.match_labels
+
+#print axioms empiricalLabelCount_pos
+
+#print axioms empiricalLabelCount_sum_const
+
+#print axioms GaussianEqualMassPartition.maximal_label_match
 
 end PC830Aux
