@@ -3830,6 +3830,147 @@ theorem populationDomain_weakCompact {Ω : Type*} [MeasurableSpace Ω] (μ : Mea
     (populationDomain_closed μ w K) (populationDomain_bounded μ w K)
     (populationDomain_convex μ w K)
 
+
+/-- Jensen inequality in real values on the finite-energy domain,
+together with preservation of finiteness under convex combinations. -/
+theorem populationResourceEnergy_finite_jensen {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (x y : Lp ℝ 2 μ) (a b : ℝ)
+    (ha : 0 ≤ a) (hb : 0 ≤ b) (hab : a+b=1)
+    (hx : populationResourceEnergy μ x ≠ ⊤)
+    (hy : populationResourceEnergy μ y ≠ ⊤) :
+    populationResourceEnergy μ (a • x+b • y) ≠ ⊤ ∧
+    (populationResourceEnergy μ (a • x+b • y)).toReal ≤
+      a*(populationResourceEnergy μ x).toReal + b*(populationResourceEnergy μ y).toReal := by
+  have hj := populationResourceEnergy_jensen μ x y a b ha hb hab
+  have hax : ENNReal.ofReal a * populationResourceEnergy μ x ≠ ⊤ :=
+    ENNReal.mul_ne_top ENNReal.ofReal_ne_top hx
+  have hby : ENNReal.ofReal b * populationResourceEnergy μ y ≠ ⊤ :=
+    ENNReal.mul_ne_top ENNReal.ofReal_ne_top hy
+  have hf : ENNReal.ofReal a * populationResourceEnergy μ x +
+      ENNReal.ofReal b * populationResourceEnergy μ y ≠ ⊤ :=
+    ENNReal.add_ne_top.mpr ⟨hax,hby⟩
+  refine ⟨ne_top_of_le_ne_top hf hj,?_⟩
+  have h := ENNReal.toReal_mono hf hj
+  rwa [ENNReal.toReal_add hax hby,ENNReal.toReal_mul,ENNReal.toReal_mul,
+    ENNReal.toReal_ofReal ha,ENNReal.toReal_ofReal hb] at h
+
+/-- A linear functional plus a nonnegative multiple of the norm is
+convex on the whole Hilbert space. -/
+theorem linear_norm_convex {E : Type*} [NormedAddCommGroup E]
+    [InnerProductSpace ℝ E] (v : E) (k c : ℝ) (hk : 0 ≤ k) :
+    ConvexOn ℝ Set.univ (fun x : E => ⟪v,x⟫_ℝ + k*‖x‖+c) := by
+  refine ⟨convex_univ,?_⟩
+  intro x _ y _ a b ha hb hab
+  have hn : ‖a • x+b • y‖ ≤ a*‖x‖+b*‖y‖ := by
+    calc
+      _ ≤ ‖a • x‖+‖b • y‖ := norm_add_le _ _
+      _ = _ := by rw [norm_smul,norm_smul,Real.norm_of_nonneg ha,Real.norm_of_nonneg hb]
+  have h := mul_le_mul_of_nonneg_left hn hk
+  simp only [inner_add_right,real_inner_smul_right,smul_eq_mul]
+  nlinarith only [h,congrArg (fun z : ℝ => z*c) hab]
+
+/-- A norm-continuous convex real perturbation preserves the closed
+convex sublevels of the extended resource energy. This treats
+infinite cost correctly rather than replacing it by toReal = 0. -/
+theorem populationResourceEnergy_perturbed_sublevels {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (p : Lp ℝ 2 μ → ℝ) (hp : Continuous p)
+    (hconv : ConvexOn ℝ Set.univ p) (t : EReal) :
+    IsClosed {r : Lp ℝ 2 μ | (populationResourceEnergy μ r : EReal)+(p r : EReal) ≤ t} ∧
+    Convex ℝ {r : Lp ℝ 2 μ | (populationResourceEnergy μ r : EReal)+(p r : EReal) ≤ t} := by
+  let F : Lp ℝ 2 μ → EReal := fun r =>
+    (populationResourceEnergy μ r : EReal)+(p r : EReal)
+  have henergy : LowerSemicontinuous (populationResourceEnergy μ) :=
+    lowerSemicontinuous_iff_isClosed_preimage.mpr (populationResourceEnergy_closed_sublevel μ)
+  have he : LowerSemicontinuous (fun r => (populationResourceEnergy μ r : EReal)) :=
+    continuous_coe_ennreal_ereal.comp_lowerSemicontinuous henergy EReal.coe_ennreal_strictMono.monotone
+  have hp' : Continuous (fun r => (p r : EReal)) :=
+    continuous_coe_real_ereal.comp hp
+  have hl : LowerSemicontinuous F := by
+    apply he.add' hp'.lowerSemicontinuous
+    intro r
+    by_cases h : populationResourceEnergy μ r = ⊤
+    · rw [h,EReal.coe_ennreal_top]
+      exact EReal.continuousAt_add_top_coe (p r)
+    · rw [← EReal.coe_ennreal_toReal h]
+      exact EReal.continuousAt_add_coe_coe _ _
+  refine ⟨(lowerSemicontinuous_iff_isClosed_preimage.mp hl) t,?_⟩
+  intro x hx y hy a b ha hb hab
+  change F x ≤ t at hx
+  change F y ≤ t at hy
+  change F (a • x+b • y) ≤ t
+  by_cases ht : t=⊤
+  · rw [ht]
+    exact le_top
+  have hxf : populationResourceEnergy μ x ≠ ⊤ := by
+    intro h
+    unfold F at hx
+    rw [h,EReal.coe_ennreal_top,EReal.top_add_coe] at hx
+    exact ht (top_le_iff.mp hx)
+  have hyf : populationResourceEnergy μ y ≠ ⊤ := by
+    intro h
+    unfold F at hy
+    rw [h,EReal.coe_ennreal_top,EReal.top_add_coe] at hy
+    exact ht (top_le_iff.mp hy)
+  have htb : t ≠ ⊥ := by
+    intro h
+    unfold F at hx
+    rw [← EReal.coe_ennreal_toReal hxf,← EReal.coe_add,h] at hx
+    exact (not_le_of_gt (EReal.bot_lt_coe _)) hx
+  have hreal : (t.toReal : EReal) = t := EReal.coe_toReal ht htb
+  obtain ⟨hzf,hj⟩ := populationResourceEnergy_finite_jensen μ x y a b ha hb hab hxf hyf
+  have hxp : (populationResourceEnergy μ x).toReal+p x ≤ t.toReal := by
+    unfold F at hx
+    rw [← EReal.coe_ennreal_toReal hxf,← EReal.coe_add,← hreal,EReal.coe_le_coe_iff] at hx
+    exact hx
+  have hyp : (populationResourceEnergy μ y).toReal+p y ≤ t.toReal := by
+    unfold F at hy
+    rw [← EReal.coe_ennreal_toReal hyf,← EReal.coe_add,← hreal,EReal.coe_le_coe_iff] at hy
+    exact hy
+  have hjp := hconv.2 (Set.mem_univ x) (Set.mem_univ y) ha hb hab
+  simp only [smul_eq_mul] at hjp
+  unfold F
+  rw [← EReal.coe_ennreal_toReal hzf,← EReal.coe_add,← hreal,EReal.coe_le_coe_iff]
+  have hx' := mul_le_mul_of_nonneg_left hxp ha
+  have hy' := mul_le_mul_of_nonneg_left hyp hb
+  nlinarith only [hj,hjp,hx',hy',congrArg (fun z : ℝ => z*t.toReal) hab]
+
+/-- Convex sublevels are preserved by the linear equivalence defining
+the weak topology. This transfers quasiconvexity without a new
+topological or compactness assumption. -/
+theorem weak_quasiconvex_of_sublevels {E β : Type*}
+    [NormedAddCommGroup E] [InnerProductSpace ℝ E] [Preorder β]
+    (f : E → β) (h : ∀ t, Convex ℝ {x | f x ≤ t}) :
+    QuasiconvexOn ℝ Set.univ (fun x : WeakSpace ℝ E => f ((toWeakSpace ℝ E).symm x)) := by
+  intro t
+  have he : {x : WeakSpace ℝ E | x ∈ Set.univ ∧ f ((toWeakSpace ℝ E).symm x) ≤ t} =
+      toWeakSpace ℝ E '' {x | f x ≤ t} := by
+    ext x
+    constructor
+    · intro hx
+      exact ⟨(toWeakSpace ℝ E).symm x,hx.2,(toWeakSpace ℝ E).apply_symm_apply x⟩
+    · rintro ⟨y,hy,rfl⟩
+      exact ⟨Set.mem_univ _,by simpa only [LinearEquiv.symm_apply_apply] using hy⟩
+  rw [he]
+  exact (h t).linear_image (toWeakSpace ℝ E).toLinearMap
+
+/-- Both weak lower semicontinuity and quasiconvexity of the
+resource energy with any continuous convex real perturbation. -/
+theorem populationResourceEnergy_perturbed_weak {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (p : Lp ℝ 2 μ → ℝ) (hp : Continuous p)
+    (hc : ConvexOn ℝ Set.univ p) :
+    LowerSemicontinuous (fun r : WeakSpace ℝ (Lp ℝ 2 μ) =>
+      (populationResourceEnergy μ ((toWeakSpace ℝ (Lp ℝ 2 μ)).symm r) : EReal) +
+      (p ((toWeakSpace ℝ (Lp ℝ 2 μ)).symm r) : EReal)) ∧
+    QuasiconvexOn ℝ Set.univ (fun r : WeakSpace ℝ (Lp ℝ 2 μ) =>
+      (populationResourceEnergy μ ((toWeakSpace ℝ (Lp ℝ 2 μ)).symm r) : EReal) +
+      (p ((toWeakSpace ℝ (Lp ℝ 2 μ)).symm r) : EReal)) := by
+  let f : Lp ℝ 2 μ → EReal := fun r => (populationResourceEnergy μ r : EReal)+(p r : EReal)
+  exact ⟨hilbert_weak_lsc_of_closed_convex_sublevels f
+    (fun t => (populationResourceEnergy_perturbed_sublevels μ p hp hc t).1)
+    (fun t => (populationResourceEnergy_perturbed_sublevels μ p hp hc t).2),
+    weak_quasiconvex_of_sublevels f
+      (fun t => (populationResourceEnergy_perturbed_sublevels μ p hp hc t).2)⟩
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -3995,5 +4136,11 @@ theorem populationDomain_weakCompact {Ω : Type*} [MeasurableSpace Ω] (μ : Mea
 #print axioms populationDomain_convex
 #print axioms populationDomain_zero
 #print axioms populationDomain_weakCompact
+
+#print axioms populationResourceEnergy_finite_jensen
+#print axioms linear_norm_convex
+#print axioms populationResourceEnergy_perturbed_sublevels
+#print axioms weak_quasiconvex_of_sublevels
+#print axioms populationResourceEnergy_perturbed_weak
 
 end PC830Aux
