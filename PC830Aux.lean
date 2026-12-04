@@ -1835,6 +1835,53 @@ theorem gordonFiniteStrictComparison {I J : Type*} [Fintype I] [Fintype J]
       (gordonSmoothScore_probability_limit A shift c) hcompare
   exact (ENNReal.toReal_le_toReal (measure_ne_top μ _) (measure_ne_top μ _)).mp hle
 
+
+/-- The actual finite min-max value (nonempty index types). -/
+noncomputable def finiteMinmax {I J : Type*} [Fintype I] [Fintype J]
+    [Nonempty I] [Nonempty J] (X : I → J → ℝ) : ℝ :=
+  Finset.univ.inf' Finset.univ_nonempty
+    (fun i => Finset.univ.sup' Finset.univ_nonempty (X i))
+
+theorem finiteMinmax_gt_iff {I J : Type*} [Fintype I] [Fintype J]
+    [Nonempty I] [Nonempty J] (X : I → J → ℝ) (c : ℝ) :
+    c < finiteMinmax X ↔ ∀ i, ∃ j, c < X i j := by
+  unfold finiteMinmax
+  simp only [Finset.lt_inf'_iff, Finset.lt_sup'_iff, Finset.mem_univ, true_implies, true_and]
+
+/-- Equivalent lower-tail form of the finite Gordon theorem, written
+as an inequality of measures of actual min-max values. -/
+theorem gordonFiniteLowerTailComparison {I J : Type*} [Fintype I] [Fintype J]
+    [Nonempty I] [Nonempty J] [DecidableEq I] [DecidableEq J] {d : ℕ}
+    (A B : (I × J) → Fin (d + 1) → ℝ)
+    (shift : (I × J) → ℝ) (c : ℝ)
+    (hAB : ∀ a b, (∑ i, A a i * B b i) = 0)
+    (hBA : ∀ a b, (∑ i, B a i * A b i) = 0)
+    (hrow : ∀ a b, a.1 = b.1 →
+      (∑ i, A a i * A b i) = ∑ i, B a i * B b i)
+    (hcross : ∀ a b, a.1 ≠ b.1 →
+      (∑ i, B a i * B b i) ≤ ∑ i, A a i * A b i) :
+    standardGaussianPi (d + 1)
+      {z | finiteMinmax (fun i j => gaussianLinearImage A z (i,j) + shift (i,j)) ≤ c} ≤
+    standardGaussianPi (d + 1)
+      {z | finiteMinmax (fun i j => gaussianLinearImage B z (i,j) + shift (i,j)) ≤ c} := by
+  let μ := standardGaussianPi (d + 1)
+  letI : IsProbabilityMeasure μ := by
+    dsimp [μ, standardGaussianPi]
+    infer_instance
+  have he (K : (I × J) → Fin (d + 1) → ℝ) :
+      {z | finiteMinmax (fun i j => gaussianLinearImage K z (i,j) + shift (i,j)) ≤ c} =
+        (gordonStrictEvent K shift c)ᶜ := by
+    ext z
+    change finiteMinmax (fun i j => gaussianLinearImage K z (i,j) + shift (i,j)) ≤ c ↔
+      ¬ ∀ i, ∃ j, c < gaussianLinearImage K z (i,j) + shift (i,j)
+    rw [← finiteMinmax_gt_iff]
+    exact not_lt.symm
+  rw [he A, he B]
+  change μ (gordonStrictEvent A shift c)ᶜ ≤ μ (gordonStrictEvent B shift c)ᶜ
+  rw [measure_compl (gordonStrictEvent_measurable A shift c) (measure_ne_top μ _),
+      measure_compl (gordonStrictEvent_measurable B shift c) (measure_ne_top μ _), measure_univ]
+  exact tsub_le_tsub_left (gordonFiniteStrictComparison A B shift c hAB hBA hrow hcross) 1
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -1908,5 +1955,8 @@ theorem gordonFiniteStrictComparison {I J : Type*} [Fintype I] [Fintype J]
 #print axioms gordonSmoothScore_probability_limit
 
 #print axioms gordonFiniteStrictComparison
+
+#print axioms finiteMinmax_gt_iff
+#print axioms gordonFiniteLowerTailComparison
 
 end PC830Aux
