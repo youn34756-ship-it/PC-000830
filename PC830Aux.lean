@@ -7194,8 +7194,8 @@ theorem GaussianPopulationSolution.mass_balance {m σ : ℝ}
 below one. This lets the reverse-localization witness use a uniform
 resource scaling instead of a measurable direction selection. -/
 theorem GaussianPopulationSolution.resource_mean_lt_one {m σ : ℝ}
-    (p : GaussianPopulationSolution m σ) (hm : 0<m) :
-    ⟪populationGaussianOne,p.r⟫_ℝ<1 := by
+    (p : GaussianPopulationSolution m σ) (hm : 0 < m) :
+    ⟪populationGaussianOne,p.r⟫_ℝ < 1 := by
   have hn := populationGaussian_mean_pos p.n p.consumer_pos p.consumer_nonzero
   have h := p.mass_balance
   linarith only [h,mul_pos hm hn]
@@ -7252,7 +7252,10 @@ theorem GaussianPopulationSolution.reverse_ray_test_formula {m σ : ℝ}
   simp only [real_inner_smul_right,real_inner_smul_left,norm_smul,
     Real.norm_of_nonneg hk,Real.norm_of_nonneg htpos.le,h0,mul_zero,add_zero]
   rw [hE]
-  change _=_
+  change (populationResourceEnergy populationGaussianLaw r).toReal + t*u - Real.log (1+t) +
+    (1+t)*(k*⟪n,r⟫_ℝ) + ((1+t)*u-m)*(k*v) +
+    σ*((1+t)*‖r‖)*(k*⟪g,n⟫_ℝ) + σ*(k*‖n‖)*((1+t)*⟪h,r⟫_ℝ) =
+    (populationResourceEnergy populationGaussianLaw r).toReal + t*(u+k*(1-u))-Real.log (1+t)
   have hlin1 := congrArg (fun z : ℝ => k*(1+t)*z) hlinear
   have hlin2 := congrArg (fun z : ℝ => k*z) hL
   nlinarith only [hlin1,hlin2]
@@ -7331,7 +7334,8 @@ theorem GaussianPopulationSolution.forward_slack_bound {m σ : ℝ}
     have hDeq : Δ=U-V := rfl
     linarith only [hh,heq,hDeq,hF']
   have hN : ‖z‖≤b*‖n‖+E := by
-    have hh := (le_div_iff₀ hK).mpr (by simpa only [mul_comm] using hmax)
+    have hh : ‖z‖+σ*⟪h,x⟫_ℝ ≤ (Δ+‖w‖*ε)/K :=
+      (le_div_iff₀ hK).mpr (by simpa only [mul_comm K] using hmax)
     have hhh := mul_le_mul_of_nonneg_left hH'.1 hσ.le
     unfold E
     nlinarith only [hh,hhh,hd]
