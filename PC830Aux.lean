@@ -12697,9 +12697,9 @@ theorem GaussianPopulationSolution.fixed_population_packing_limit
     calc
       μ j (Bad j) ≤ μ j (F0 j)+μ j (R0 j ∪ (F1 j ∪ (R1 j ∪ D j))) := measure_union_le _ _
       _ ≤ μ j (F0 j)+(μ j (R0 j)+μ j (F1 j ∪ (R1 j ∪ D j))) :=
-        add_le_add_left (measure_union_le _ _) _
+        add_le_add le_rfl (measure_union_le _ _)
       _ ≤ μ j (F0 j)+(μ j (R0 j)+(μ j (F1 j)+μ j (R1 j ∪ D j))) :=
-        add_le_add_left (add_le_add_left (measure_union_le _ _) _) _
+        add_le_add le_rfl (add_le_add le_rfl (measure_union_le _ _))
       _ ≤ _ := add_le_add le_rfl (add_le_add le_rfl (add_le_add le_rfl (measure_union_le _ _)))
   letI (j : ℕ) : IsProbabilityMeasure (μ j) := by unfold μ gaussianProduct; infer_instance
   apply measure_tendsto_one_of_eventual_good (fun j => Fin (j+1) × Fin (j+1) → ℝ)
