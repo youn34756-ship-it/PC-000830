@@ -7171,6 +7171,86 @@ theorem populationGaussian_mean_pos
   have hi : Integrable n populationGaussianLaw := (Lp.memLp n).integrable (by norm_num)
   exact hn0 (Lp.eq_zero_iff_ae_eq_zero.mpr ((integral_eq_zero_iff_of_nonneg_ae hn hi).mp hz))
 
+
+/-- The actual population saddle obeys the exact mass identity. -/
+theorem GaussianPopulationSolution.mass_balance {m σ : ℝ}
+    (p : GaussianPopulationSolution m σ) :
+    ⟪populationGaussianOne,p.r⟫_ℝ-1+m*⟪populationGaussianOne,p.n⟫_ℝ=0 := by
+  let b := -σ*⟪populationGaussianH,p.r⟫_ℝ/‖p.n‖
+  have hp : 0<‖p.n‖ := norm_pos_iff.mpr p.consumer_nonzero
+  have hd : -σ*⟪populationGaussianH,p.r⟫_ℝ=b*‖p.n‖ := by
+    unfold b
+    field_simp [hp.ne']
+  exact gaussianPopulation_mass_balance p.r p.n p.s m σ b p.energy_finite
+    p.resource_euler p.slack_eq p.complementary_inner hd
+
+/-- For a positive mortality the population resource mean is strictly
+below one. This lets the reverse-localization witness use a uniform
+resource scaling instead of a measurable direction selection. -/
+theorem GaussianPopulationSolution.resource_mean_lt_one {m σ : ℝ}
+    (p : GaussianPopulationSolution m σ) (hm : 0<m) :
+    ⟪populationGaussianOne,p.r⟫_ℝ<1 := by
+  have hn := populationGaussian_mean_pos p.n p.consumer_pos p.consumer_nonzero
+  have h := p.mass_balance
+  linarith only [h,mul_pos hm hn]
+
+/-- Exact value along the nonnegative multiplier ray and a uniformly
+scaled resource. It supplies the strict reverse-localization test
+for every ray scale k different from one. -/
+theorem GaussianPopulationSolution.reverse_ray_test_formula {m σ : ℝ}
+    (p : GaussianPopulationSolution m σ) (k t : ℝ) (hk : 0≤k) (ht : |t|<1/2) :
+    populationSignedSlackPayoff ((1+t) • p.r) p.s (k • p.n) m σ=
+      populationSignedSlackPayoff p.r p.s p.n m σ+
+        t*(⟪populationGaussianOne,p.r⟫_ℝ+k*(1-⟪populationGaussianOne,p.r⟫_ℝ))-
+        Real.log (1+t) := by
+  let r := p.r
+  let n := p.n
+  let e := populationGaussianOne
+  let g := populationGaussianG
+  let h := populationGaussianH
+  let a := σ*⟪g,n⟫_ℝ/‖r‖
+  let u := ⟪e,r⟫_ℝ
+  let v := ⟪e,n⟫_ℝ
+  have hq : 0<‖r‖ := norm_pos_iff.mpr (populationResourceEnergy_nonzero _ r p.energy_finite)
+  have htpos : 0<1+t := by
+    have ht' := (abs_lt.mp ht).1
+    linarith only [ht']
+  have hE := (populationResourceEnergy_scale_near r p.energy_finite t ht).2
+  have hR := gaussianPopulation_resource_inner_balance r n σ p.energy_finite p.resource_euler
+  change ⟪n+v • e+a • r+(σ*‖n‖) • h,r⟫_ℝ=1-u at hR
+  simp only [inner_add_left,real_inner_smul_left,real_inner_self_eq_norm_sq] at hR
+  have ha : a*‖r‖^2=σ*⟪g,n⟫_ℝ * ‖r‖ := by
+    unfold a
+    field_simp [hq.ne']
+    <;> ring
+  rw [ha] at hR
+  have hN := p.value_eq
+  rw [populationSignedSlackPayoff_expand] at hN
+  unfold populationRealPayoff at hN
+  rw [p.complementary_inner,add_zero] at hN
+  change (populationResourceEnergy populationGaussianLaw r).toReal+⟪n,r⟫_ℝ+
+    (u-m)*v+σ*‖r‖*⟪g,n⟫_ℝ+σ*‖n‖*⟪h,r⟫_ℝ=
+    (populationResourceEnergy populationGaussianLaw r).toReal at hN
+  have hlinear : ⟪n,r⟫_ℝ+u*v+σ*‖r‖*⟪g,n⟫_ℝ+σ*‖n‖*⟪h,r⟫_ℝ=1-u := by
+    change ⟪n,r⟫_ℝ+v*⟪e,r⟫_ℝ+σ*⟪g,n⟫_ℝ * ‖r‖+
+      σ*‖n‖*⟪h,r⟫_ℝ=1-u at hR
+    change ⟪n,r⟫_ℝ+⟪e,r⟫_ℝ *v+σ*‖r‖*⟪g,n⟫_ℝ+σ*‖n‖*⟪h,r⟫_ℝ=1-u
+    nlinarith only [hR]
+  have hL : ⟪n,r⟫_ℝ+u*v+σ*‖r‖*⟪g,n⟫_ℝ+σ*‖n‖*⟪h,r⟫_ℝ=m*v := by
+    linarith only [hN]
+  have h0 : ⟪n,p.s⟫_ℝ=0 := p.complementary_inner
+  change populationSignedSlackPayoff ((1+t) • r) p.s (k • n) m σ=
+    populationSignedSlackPayoff r p.s n m σ+t*(u+k*(1-u))-Real.log (1+t)
+  rw [p.value_eq,populationSignedSlackPayoff_expand]
+  unfold populationRealPayoff
+  simp only [real_inner_smul_right,real_inner_smul_left,norm_smul,
+    Real.norm_of_nonneg hk,Real.norm_of_nonneg htpos.le,h0,mul_zero,add_zero]
+  rw [hE]
+  change _=_
+  have hlin1 := congrArg (fun z : ℝ => k*(1+t)*z) hlinear
+  have hlin2 := congrArg (fun z : ℝ => k*z) hL
+  nlinarith only [hlin1,hlin2]
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -7497,5 +7577,9 @@ theorem populationGaussian_mean_pos
 #print axioms populationSlackCoeff_lipschitz
 #print axioms populationResourceEnergy_scale_near
 #print axioms populationGaussian_mean_pos
+
+#print axioms GaussianPopulationSolution.mass_balance
+#print axioms GaussianPopulationSolution.resource_mean_lt_one
+#print axioms GaussianPopulationSolution.reverse_ray_test_formula
 
 end PC830Aux
