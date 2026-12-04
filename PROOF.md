@@ -2,7 +2,7 @@
 
 **Physics Commons PC-830 (PC-000830): mathematical proof of the machine-checkable target**
 
-**Status:** Mathematical proof, using Gordon's Gaussian min–max comparison theorem. Not yet formalized or kernel-checked in Lean. This addresses the precise fixed-disorder target of the official checker, not an exhaustive classification of every structured consumer–resource ensemble.
+**Status:** Mathematical proof, using Gordon's Gaussian min–max comparison theorem. The exact registered PC-830 target now has a separate full Lean proof, including successful comparator and kernel replay (see README.md). The explicit numerical threshold and the stronger limit as disorder tends to zero in this manuscript are not part of the validated formal theorem. This addresses the precise fixed-disorder target of the official checker, not an exhaustive classification of every structured consumer–resource ensemble.
 
 ## Abstract
 
@@ -452,7 +452,7 @@ Replacing \(M\) by \(n+1\) is exactly the indexing used in the formal target `pc
 
 The proof does not assume a finite-size absence of extinctions, an asymptotically vanishing disorder, nonnegative consumption coefficients, or any distribution of maintenance costs other than the constant prescribed in the problem. It provides a deterministic limit, not merely a high-probability lower bound. The construction of the population saddle supplies an implicit expectation characterization of that limit; an explicit numerical value for the threshold is not required.
 
-**Verification scope:** the mathematical proof invokes standard finite/infinite-dimensional convex duality, Gaussian min–max comparison, and elementary probability and Hilbert-space facts. It has not been independently reviewed or formalized in Lean. The gated official task files are not redistributed. The more general open-ended website question about arbitrary structured preference ensembles is not claimed to be exhaustively classified.
+**Verification scope:** the mathematical proof invokes standard finite/infinite-dimensional convex duality, Gaussian min–max comparison, and elementary probability and Hilbert-space facts. The exact registered theorem has been formalized and checked by Lean's comparator and kernel; the stronger claims in this manuscript are not certified by that formal theorem. Physics Commons platform verification and independent scientific review remain pending. The gated official task files are not redistributed. The more general open-ended website question about arbitrary structured preference ensembles is not claimed to be exhaustively classified.
 
 ## References
 
