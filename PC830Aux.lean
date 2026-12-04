@@ -4660,6 +4660,7 @@ theorem standardGaussian_positive_second_moment :
         apply integral_congr_ae
         apply ae_of_all
         intro x
+        change (max 0 x)^2+(max 0 (-x))^2=x^2
         by_cases h : 0 ≤ x
         · rw [max_eq_right h,max_eq_left (neg_nonpos.mpr h)]
           ring
@@ -4731,7 +4732,10 @@ theorem populationResourceEnergy_nonzero {Ω : Type*} [MeasurableSpace Ω]
     filter_upwards [h,Lp.coeFn_zero (E := ℝ) (p := (2 : ℝ≥0∞)) (μ := μ)] with z hz hz0
     rw [hz0] at hz
     exact (lt_irrefl 0) hz
-  simpa using hfalse
+  have hz : μ = 0 := by simpa using hfalse
+  have hu : μ Set.univ = 1 := measure_univ
+  rw [hz,Measure.zero_apply] at hu
+  norm_num at hu
 
 /-- The paper's actual test multiplier r/||r||+2g_+ is feasible,
 and supplies the lower bound in (12). -/
