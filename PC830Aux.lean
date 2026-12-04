@@ -9115,6 +9115,145 @@ theorem gaussianSample_prefix_law (M : ℕ) :
   exact (gaussianSample_eval_law i.val).map_eq
 
 
+
+/-- Approximate every fixed population L2 vector by simple functions.
+The squared error is integrated directly, avoiding a transport or
+Wasserstein library dependency. -/
+noncomputable def populationSimpleApprox
+    (x : Lp ℝ 2 populationGaussianLaw) (j : ℕ) : SimpleFunc (ℝ × ℝ) ℝ :=
+  SimpleFunc.approxOn (fun z => x z) (Lp.stronglyMeasurable x).measurable
+    Set.univ 0 (Set.mem_univ 0) j
+
+theorem populationSimpleApprox_pointwise
+    (x : Lp ℝ 2 populationGaussianLaw) (z : ℝ × ℝ) :
+    Tendsto (fun j => populationSimpleApprox x j z) atTop (𝓝 (x z)) := by
+  unfold populationSimpleApprox
+  exact SimpleFunc.tendsto_approxOn _ _ (by simp)
+
+theorem populationSimpleApprox_error_le
+    (x : Lp ℝ 2 populationGaussianLaw) (j : ℕ) (z : ℝ × ℝ) :
+    |populationSimpleApprox x j z-x z|≤|x z| := by
+  have h := SimpleFunc.nnnorm_approxOn_le
+    (Lp.stronglyMeasurable x).measurable (Set.mem_univ (0:ℝ)) z j
+  change ‖populationSimpleApprox x j z-x z‖₊ ≤ ‖x z-(0:ℝ)‖₊ at h
+  have hh : ‖populationSimpleApprox x j z-x z‖ ≤ ‖x z-(0:ℝ)‖ := by exact_mod_cast h
+  simpa only [sub_zero,Real.norm_eq_abs] using hh
+
+theorem populationSimpleApprox_error_integrable
+    (x : Lp ℝ 2 populationGaussianLaw) (j : ℕ) :
+    Integrable (fun z => (populationSimpleApprox x j z-x z)^2) populationGaussianLaw := by
+  apply ((Lp.memLp x).integrable_sq).mono'
+    (((populationSimpleApprox x j).measurable.sub
+      (Lp.stronglyMeasurable x).measurable).pow_const 2).aestronglyMeasurable
+  apply ae_of_all
+  intro z
+  rw [Real.norm_of_nonneg (sq_nonneg _),← sq_abs (populationSimpleApprox x j z-x z),← sq_abs (x z)]
+  exact pow_le_pow_left₀ (abs_nonneg _) (populationSimpleApprox_error_le x j z) 2
+
+theorem populationSimpleApprox_error_tendsto
+    (x : Lp ℝ 2 populationGaussianLaw) :
+    Tendsto (fun j => ∫ z,(populationSimpleApprox x j z-x z)^2 ∂populationGaussianLaw)
+      atTop (𝓝 0) := by
+  have h := tendsto_integral_of_dominated_convergence
+    (fun z => (x z)^2)
+    (fun j => (populationSimpleApprox_error_integrable x j).aestronglyMeasurable)
+    ((Lp.memLp x).integrable_sq)
+    (fun j => ae_of_all _ (fun z => by
+      rw [Real.norm_of_nonneg (sq_nonneg _),← sq_abs (populationSimpleApprox x j z-x z),← sq_abs (x z)]
+      exact pow_le_pow_left₀ (abs_nonneg _) (populationSimpleApprox_error_le x j z) 2))
+    (ae_of_all _ (fun z => by
+      have hh := ((populationSimpleApprox_pointwise x z).sub tendsto_const_nhds).pow 2
+      simpa using hh))
+  simpa using h
+
+/-- A common finite label records the simple approximations of an
+arbitrary finite family of population variables. -/
+abbrev PopulationSimpleLabel {K : Type*}
+    (φ : K → SimpleFunc (ℝ × ℝ) ℝ) :=
+  ∀ k, {v : ℝ // v ∈ (φ k).range}
+
+noncomputable def populationSimpleLabel {K : Type*}
+    (φ : K → SimpleFunc (ℝ × ℝ) ℝ) (z : ℝ × ℝ) : PopulationSimpleLabel φ :=
+  fun k => ⟨φ k z,(φ k).mem_range_self z⟩
+
+theorem populationSimpleLabel_fiber_measurable {K : Type*} [Fintype K]
+    (φ : K → SimpleFunc (ℝ × ℝ) ℝ) (l : PopulationSimpleLabel φ) :
+    MeasurableSet {z | populationSimpleLabel φ z=l} := by
+  have he : {z | populationSimpleLabel φ z=l} =
+      ⋂ k, (φ k) ⁻¹' {(l k).val} := by
+    ext z
+    simp only [Set.mem_setOf_eq,Set.mem_iInter,Set.mem_preimage,Set.mem_singleton_iff]
+    constructor
+    · intro h k
+      exact congrArg (fun v : PopulationSimpleLabel φ => (v k).val) h
+    · intro h
+      funext k
+      apply Subtype.ext
+      exact h k
+  rw [he]
+  exact MeasurableSet.iInter (fun k => (φ k).measurableSet_fiber (l k).val)
+
+/-- For a given simple-label partition and any individual coordinate,
+the same-label part has zero simple-function error. The mismatch
+is uniformly bounded by the finite range. -/
+theorem GaussianEqualMassPartition.simple_coordinate_error {M : ℕ} {K : Type*}
+    [Fintype K] (P : GaussianEqualMassPartition M)
+    (φ : K → SimpleFunc (ℝ × ℝ) ℝ) (z : Fin M → ℝ × ℝ)
+    (E : Fin M → Set (ℝ × ℝ)) (hE : ∀ i, MeasurableSet (E i))
+    (hEP : ∀ i, E i ⊆ P.index ⁻¹' {i})
+    (hlabel : ∀ i x, x ∈ E i → populationSimpleLabel φ x=populationSimpleLabel φ (z i))
+    (k : K) :
+    (∫ x, (φ k (z (P.index x))-φ k x)^2 ∂populationGaussianLaw) ≤
+      4*(∑ v ∈ (φ k).range, |v|)^2*populationGaussianLaw.real (⋃ i,E i)ᶜ := by
+  classical
+  let μ := populationGaussianLaw
+  let B := ∑ v ∈ (φ k).range, |v|
+  let S := ⋃ i,E i
+  let Q : ℝ × ℝ → ℝ := fun x => (φ k (z (P.index x))-φ k x)^2
+  have hS : MeasurableSet S := MeasurableSet.iUnion hE
+  have hb (x : ℝ × ℝ) : |φ k x|≤B :=
+    Finset.single_le_sum (fun v _ => abs_nonneg v) ((φ k).mem_range_self x)
+  have hB : 0 ≤ B := Finset.sum_nonneg (fun v _ => abs_nonneg v)
+  have hmeas : Measurable Q := by
+    unfold Q
+    exact (((measurable_of_finite (fun i => φ k (z i))).comp P.measurable_index).sub
+      (φ k).measurable).pow_const 2
+  have hpt (x : ℝ × ℝ) : Q x≤4*B^2 := by
+    have hh := (abs_sub_le (φ k (z (P.index x))) (0:ℝ) (φ k x)).trans
+      (by simp only [sub_zero,zero_sub,abs_neg]; linarith only [hb (z (P.index x)),hb x] :
+        |φ k (z (P.index x))-0|+|0-φ k x|≤2*B)
+    have hs := pow_le_pow_left₀ (abs_nonneg _) hh 2
+    rw [sq_abs] at hs
+    unfold Q
+    nlinarith only [hs]
+  have hQ : Integrable Q μ := by
+    apply (integrable_const (4*B^2)).mono' hmeas.aestronglyMeasurable
+    apply ae_of_all
+    intro x
+    rw [Real.norm_of_nonneg (sq_nonneg _)]
+    exact hpt x
+  have hzero : ∀ x ∈ S, Q x=0 := by
+    intro x hx
+    obtain ⟨i,hi⟩ := Set.mem_iUnion.mp hx
+    have hidx : P.index x=i := hEP i hi
+    have hv := congrArg (fun l : PopulationSimpleLabel φ => (l k).val) (hlabel i x hi)
+    change φ k x=φ k (z i) at hv
+    unfold Q
+    rw [hidx,hv,sub_self]
+    norm_num
+  have hzeroI : (∫ x in S,Q x ∂μ)=0 := by
+    rw [setIntegral_congr_fun hS hzero]
+    simp
+  have hhi : (∫ x in Sᶜ,Q x ∂μ)≤4*B^2*μ.real Sᶜ := by
+    have h := integral_mono_ae hQ.restrict (integrable_const (4*B^2))
+      (ae_of_all (μ.restrict Sᶜ) hpt)
+    rw [integral_const,smul_eq_mul,measureReal_restrict_apply_univ] at h
+    linarith only [h]
+  change (∫ x,Q x ∂μ)≤4*B^2*μ.real Sᶜ
+  rw [← integral_add_compl hS hQ,hzeroI,zero_add]
+  exact hhi
+
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -9545,5 +9684,17 @@ theorem gaussianSample_prefix_law (M : ℕ) :
 #print axioms gaussianSample_strong_law_countable
 
 #print axioms gaussianSample_prefix_law
+
+#print axioms populationSimpleApprox_pointwise
+
+#print axioms populationSimpleApprox_error_le
+
+#print axioms populationSimpleApprox_error_integrable
+
+#print axioms populationSimpleApprox_error_tendsto
+
+#print axioms populationSimpleLabel_fiber_measurable
+
+#print axioms GaussianEqualMassPartition.simple_coordinate_error
 
 end PC830Aux
