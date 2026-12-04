@@ -1813,8 +1813,8 @@ theorem gordonFiniteStrictComparison {I J : Type*} [Fintype I] [Fintype J]
       have hcomp : HasDerivAt (fun y => deriv Real.smoothTransition (k*(y-c)))
           (deriv (deriv Real.smoothTransition) (k*(x-c))*k) x :=
         simpa only [Function.comp_apply] using
-          (HasDerivAt.comp (f := fun y : ℝ => k * (y-c))
-            (g := deriv Real.smoothTransition) x hbase (hl x))
+          (HasDerivAt.comp (h := fun y : ℝ => k * (y-c))
+            (h₂ := deriv Real.smoothTransition) x hbase (hl x))
       exact hcomp.mul_const k
     have hcφ : Continuous (gordonCutoff c n) := by
       unfold gordonCutoff
