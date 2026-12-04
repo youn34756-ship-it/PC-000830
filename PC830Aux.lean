@@ -5974,6 +5974,42 @@ theorem gaussianPopulation_consumer_euler
   rw [hval] at hz
   exact hz
 
+/-- Monotonicity of the consumer abundance in the Gaussian consumer
+coordinate, deduced directly from the two scalar Euler equations.
+No differentiability or selection theorem for the positive root is needed. -/
+theorem populationScalar_consumer_mono
+    (r₁ r₂ n₁ n₂ a b c u m v H g₁ g₂ : ℝ)
+    (hr₁ : 0 < r₁) (hr₂ : 0 < r₂)
+    (ha : 0 ≤ a) (hb : 0 < b) (hc : 0 ≤ c) (hg : g₁ ≤ g₂)
+    (he₁ : 1-r₁⁻¹+n₁+v+a*r₁+H=0)
+    (he₂ : 1-r₂⁻¹+n₂+v+a*r₂+H=0)
+    (hn₁ : b*n₁=max 0 (r₁+u-m+c*g₁))
+    (hn₂ : b*n₂=max 0 (r₂+u-m+c*g₂)) :
+    n₁ ≤ n₂ := by
+  by_contra! hlt
+  have hrlt : r₁ < r₂ := by
+    by_contra! hrge
+    have hi : r₁⁻¹ ≤ r₂⁻¹ := by
+      simpa only [one_div] using one_div_le_one_div_of_le hr₂ hrge
+    have ham := mul_le_mul_of_nonneg_left hrge ha
+    linarith only [he₁,he₂,hi,ham,hlt]
+  have hcg := mul_le_mul_of_nonneg_left hg hc
+  have hmax : max 0 (r₁+u-m+c*g₁) ≤ max 0 (r₂+u-m+c*g₂) :=
+    max_le_max le_rfl (by linarith only [hrlt,hcg])
+  rw [← hn₁,← hn₂] at hmax
+  exact (not_le.mpr (mul_lt_mul_of_pos_left hlt hb)) hmax
+
+/-- An affine positive-tail bound follows from the consumer Euler
+equation alone. It is used to prove strict, not merely weak, covariance. -/
+theorem populationScalar_consumer_tail
+    (r n b c u m g : ℝ) (hr : 0 ≤ r) (hb : 0 < b)
+    (hn : b*n=max 0 (r+u-m+c*g)) :
+    (u-m+c*g)/b ≤ n := by
+  apply (div_le_iff₀ hb).mpr
+  have he := le_max_right (0 : ℝ) (r+u-m+c*g)
+  rw [← hn] at he
+  linarith only [he,hr]
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -6253,5 +6289,8 @@ theorem gaussianPopulation_consumer_euler
 #print axioms populationPositiveCone_polar_nonpositive
 #print axioms populationPositiveCone_projection_formula
 #print axioms gaussianPopulation_consumer_euler
+
+#print axioms populationScalar_consumer_mono
+#print axioms populationScalar_consumer_tail
 
 end PC830Aux
