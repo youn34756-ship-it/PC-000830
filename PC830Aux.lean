@@ -2086,7 +2086,7 @@ theorem gordon_remove_scalar_factor_two
   have hh : μ S / 2 ≤ ν {ξ | Q ξ ≤ c} := by
     calc
       μ S / 2 = μ S * (1 / 2) := by simp [div_eq_mul_inv]
-      _ ≤ μ S * γ T := mul_le_mul_left' hhalf _
+      _ ≤ μ S * γ T := by gcongr
       _ ≤ _ := hprod
   exact (ENNReal.div_le_iff' (by norm_num) (by norm_num)).mp hh
 
