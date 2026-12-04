@@ -491,6 +491,102 @@ theorem weak_disorder_error_margin (σ : ℝ)
       (100 * σ + 2500 * (1 / 1000000000)) < 1 / 51200 := by
   linarith only [hσ]
 
+
+/-- The support squeeze on varying probability spaces. The official
+target uses a different matrix space for each system size, so a
+fixed-space TendstoInMeasure theorem alone is not enough. -/
+theorem packing_bad_probability_of_cutoffs
+    {ι : Type*} (Ω : ι → Type*) [∀ i, MeasurableSpace (Ω i)]
+    (μ : ∀ i, Measure (Ω i)) (l : Filter ι)
+    (packing : ∀ i, Ω i → ℝ)
+    (lower slack : ℝ → ∀ i, Ω i → ℝ)
+    (A B : ℝ → ℝ) (ρ : ℝ)
+    (hSandwich : ∀ δ > 0, ∀ i ω,
+      lower δ i ω ≤ packing i ω ∧ packing i ω ≤ 1 - slack δ i ω)
+    (hLower : ∀ δ > 0, ∀ ε > 0,
+      Tendsto (fun i => μ i {ω | ε ≤ |lower δ i ω - A δ|}) l (𝓝 0))
+    (hSlack : ∀ δ > 0, ∀ ε > 0,
+      Tendsto (fun i => μ i {ω | ε ≤ |slack δ i ω - B δ|}) l (𝓝 0))
+    (hClose : ∀ ε > 0, ∃ δ > 0,
+      ρ - ε < A δ ∧ 1 - ρ - ε < B δ) :
+    ∀ ε > 0, Tendsto (fun i => μ i {ω | ε ≤ |packing i ω - ρ|}) l (𝓝 0) := by
+  intro ε hε
+  have he : 0 < ε / 2 := by linarith
+  obtain ⟨δ, hδ, ha, hb⟩ := hClose (ε / 2) he
+  have hl := hLower δ hδ (ε / 2) he
+  have hs := hSlack δ hδ (ε / 2) he
+  have hlim : Tendsto (fun i =>
+      μ i {ω | ε / 2 ≤ |lower δ i ω - A δ|} +
+      μ i {ω | ε / 2 ≤ |slack δ i ω - B δ|}) l (𝓝 0) := by
+    simpa using hl.add hs
+  apply tendsto_of_tendsto_of_tendsto_of_le_of_le
+    tendsto_const_nhds hlim (fun _ => zero_le)
+  intro i
+  calc
+    μ i {ω | ε ≤ |packing i ω - ρ|} ≤
+      μ i ({ω | ε / 2 ≤ |lower δ i ω - A δ|} ∪
+         {ω | ε / 2 ≤ |slack δ i ω - B δ|}) := by
+      apply measure_mono
+      intro ω hω
+      change ε ≤ |packing i ω - ρ| at hω
+      change ε / 2 ≤ |lower δ i ω - A δ| ∨
+        ε / 2 ≤ |slack δ i ω - B δ|
+      by_cases h1 : ε / 2 ≤ |lower δ i ω - A δ|
+      · exact Or.inl h1
+      by_cases h2 : ε / 2 ≤ |slack δ i ω - B δ|
+      · exact Or.inr h2
+      exfalso
+      have h1' := abs_lt.mp (lt_of_not_ge h1)
+      have h2' := abs_lt.mp (lt_of_not_ge h2)
+      obtain ⟨hlo, hhi⟩ := hSandwich δ hδ i ω
+      exact (not_lt_of_ge hω) (abs_lt.mpr
+        ⟨by linarith only [h1'.1, ha, hlo],
+         by linarith only [h2'.1, hb, hhi]⟩)
+    _ ≤ _ := measure_union_le _ _
+
+/-- Convert a small exceptional probability and a packing convergence
+estimate to the success-event formulation used by the official target.
+Measurability, the exceptional-event estimate and the packing estimate
+are explicit prerequisites, not unproved claims about Gaussian matrices. -/
+theorem packing_success_probability_of_bad_bounds
+    {ι : Type*} (Ω : ι → Type*) [∀ i, MeasurableSpace (Ω i)]
+    (μ : ∀ i, Measure (Ω i)) [∀ i, IsProbabilityMeasure (μ i)]
+    (l : Filter ι) (packing : ∀ i, Ω i → ℝ)
+    (exceptional : ∀ i, Set (Ω i)) (success : ∀ i, Set (Ω i))
+    (ρ ε : ℝ)
+    (hMeasurable : ∀ i, MeasurableSet (success i))
+    (hInclude : ∀ i ω, ω ∉ exceptional i →
+      |packing i ω - ρ| < ε → ω ∈ success i)
+    (hExceptional : Tendsto (fun i => μ i (exceptional i)) l (𝓝 0))
+    (hPacking : Tendsto (fun i => μ i {ω | ε ≤ |packing i ω - ρ|}) l (𝓝 0)) :
+    Tendsto (fun i => μ i (success i)) l (𝓝 1) := by
+  have hlim : Tendsto (fun i =>
+      μ i (exceptional i) + μ i {ω | ε ≤ |packing i ω - ρ|}) l (𝓝 0) := by
+    simpa using hExceptional.add hPacking
+  have hle : ∀ i, μ i (success i) ≤ 1 := by
+    intro i
+    calc
+      μ i (success i) ≤ μ i Set.univ := measure_mono (Set.subset_univ _)
+      _ = 1 := measure_univ
+  apply (ENNReal.tendsto_const_sub_nhds_zero_iff (by simp) hle).1
+  apply tendsto_of_tendsto_of_tendsto_of_le_of_le
+    tendsto_const_nhds hlim (fun _ => zero_le)
+  intro i
+  calc
+    1 - μ i (success i) = μ i (success i)ᶜ := by
+      rw [measure_compl (hMeasurable i) (measure_ne_top (μ i) _), measure_univ]
+    _ ≤ μ i (exceptional i ∪ {ω | ε ≤ |packing i ω - ρ|}) := by
+      apply measure_mono
+      intro ω hω
+      change ω ∉ success i at hω
+      change ω ∈ exceptional i ∨ ε ≤ |packing i ω - ρ|
+      by_cases hx : ω ∈ exceptional i
+      · exact Or.inl hx
+      · right
+        by_contra hbad
+        exact hω (hInclude i ω hx (lt_of_not_ge hbad))
+    _ ≤ _ := measure_union_le _ _
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -511,5 +607,8 @@ theorem weak_disorder_error_margin (σ : ℝ)
 #print axioms ray_distance_sq
 #print axioms restricted_minmax_localization
 #print axioms weak_disorder_error_margin
+
+#print axioms packing_bad_probability_of_cutoffs
+#print axioms packing_success_probability_of_bad_bounds
 
 end PC830Aux
