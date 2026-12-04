@@ -9874,6 +9874,127 @@ theorem empiricalAuxiliaryPayoff_ball {M : ℕ} (hM : 0 < M)
     linarith only [he]
 
 
+
+/-- Uniformly bounded empirical energies imply that no resource sample
+can touch the exponentially small floor, including for scaled tests. -/
+theorem empirical_resource_floor_of_energy_tendsto
+    (r : (j : ℕ) → Fin (j+1) → ℝ) (hr : ∀ j i, 0 < r j i)
+    (F : ℝ)
+    (hE : Tendsto (fun j => empiricalResourceEnergy (r j)) atTop (𝓝 F)) :
+    ∀ᶠ j : ℕ in atTop, ∀ i, Real.exp (-((j+1:ℕ):ℝ)^2)<r j i := by
+  obtain ⟨B,hB⟩ := exists_nat_gt (F+1)
+  have hbound := hE.eventually (eventually_lt_nhds (show F < F+1 by linarith))
+  filter_upwards [hbound,eventually_ge_atTop B] with j hF hj
+  have hjr : (0:ℝ)<((j+1:ℕ):ℝ) := by exact_mod_cast (show 0<j+1 by omega)
+  have hBj : (B:ℝ)≤((j+1:ℕ):ℝ) := by exact_mod_cast (show B≤j+1 by omega)
+  have hh : resourceObjective (r j)/((j+1:ℕ):ℝ)<((j+1:ℕ):ℝ) := by
+    change empiricalResourceEnergy (r j)<((j+1:ℕ):ℝ)
+    linarith only [hF,hB,hBj]
+  have hobj : resourceObjective (r j)<((j+1:ℕ):ℝ)^2 := by
+    simpa only [pow_two] using (div_lt_iff₀ hjr).mp hh
+  exact resource_floor_inactive (show 0<j+1 by omega) (r j) (hr j) hobj
+
+/-- A pointwise family of auxiliary test arrays. All limit and
+feasibility properties of these arrays are derived on the actual
+Gaussian product space by the next theorem. -/
+structure GaussianPopulationSampleApprox {m σ : ℝ}
+    (p : GaussianPopulationSolution m σ) (z : ℕ → ℝ × ℝ) where
+  partition : (j : ℕ) → GaussianEqualMassPartition (j+1)
+  resource_pos : ∀ i : ℕ, 0 < p.r (z i)
+  consumer_pos : ∀ i : ℕ, 0 ≤ p.n (z i)
+  slack_pos : ∀ i : ℕ, 0 ≤ p.s (z i)
+  g_limit : Tendsto (fun j => (partition j).step (fun i => (z i.val).1))
+    atTop (𝓝 populationGaussianG)
+  h_limit : Tendsto (fun j => (partition j).step (fun i => (z i.val).2))
+    atTop (𝓝 populationGaussianH)
+  resource_limit : Tendsto (fun j => (partition j).step (fun i => p.r (z i.val)))
+    atTop (𝓝 p.r)
+  consumer_limit : Tendsto (fun j => (partition j).step (fun i => p.n (z i.val)))
+    atTop (𝓝 p.n)
+  slack_limit : Tendsto (fun j => (partition j).step (fun i => p.s (z i.val)))
+    atTop (𝓝 p.s)
+  energy_limit : Tendsto (fun j => empiricalResourceEnergy
+    (fun i : Fin (j+1) => p.r (z i.val)))
+    atTop (𝓝 (populationResourceEnergy populationGaussianLaw p.r).toReal)
+  scaled_energy_limit : ∀ t : ℝ, |t|<1/2 →
+    Tendsto (fun j => empiricalResourceEnergy
+      (fun i : Fin (j+1) => (1+t)*p.r (z i.val)))
+      atTop (𝓝 (populationResourceEnergy populationGaussianLaw ((1+t) • p.r)).toReal)
+
+/-- Almost surely, the two actual Gaussian fields and all three
+population optimizer coordinates have one joint approximation.
+Empirical resource energies converge for the base test and every
+small real scaling on the very same event. -/
+theorem GaussianPopulationSolution.sample_approximation {m σ : ℝ}
+    (p : GaussianPopulationSolution m σ) :
+    ∀ᵐ z ∂gaussianSampleLaw, Nonempty (GaussianPopulationSampleApprox p z) := by
+  let x : Fin 5 → Lp ℝ 2 populationGaussianLaw :=
+    ![populationGaussianG,populationGaussianH,p.r,p.n,p.s]
+  have hP := gaussianSample_joint_partition_sequence x
+  have hF := gaussianSample_fields_and_positive p.n p.s p.consumer_pos p.slack_pos
+  have hR := gaussianSample_resource_energy_floor p.r p.energy_finite
+  have hScale := gaussianSample_scaled_resource_energy p.r p.energy_finite
+  have hshift : Tendsto (fun j : ℕ => j+1) atTop atTop := by
+    apply tendsto_atTop.mpr
+    intro B
+    filter_upwards [eventually_ge_atTop B] with j hj
+    omega
+  filter_upwards [hP,hF,hR,hScale] with z hzP hzF hzR hzScale
+  obtain ⟨P,hP⟩ := hzP
+  have hG : Tendsto (fun j => (P j).step (fun i => populationGaussianG (z i.val)))
+      atTop (𝓝 populationGaussianG) := hP 0
+  have hH : Tendsto (fun j => (P j).step (fun i => populationGaussianH (z i.val)))
+      atTop (𝓝 populationGaussianH) := hP 1
+  have hg (j : ℕ) : (fun i : Fin (j+1) => populationGaussianG (z i.val))=
+      fun i => (z i.val).1 := by
+    funext i
+    exact (hzF i.val).1
+  have hh (j : ℕ) : (fun i : Fin (j+1) => populationGaussianH (z i.val))=
+      fun i => (z i.val).2 := by
+    funext i
+    exact (hzF i.val).2.1
+  refine ⟨{
+    partition := P
+    resource_pos := hzR.1
+    consumer_pos := fun i => (hzF i).2.2.1
+    slack_pos := fun i => (hzF i).2.2.2
+    g_limit := by simpa only [hg] using hG
+    h_limit := by simpa only [hh] using hH
+    resource_limit := hP 2
+    consumer_limit := hP 3
+    slack_limit := hP 4
+    energy_limit := hzR.2.1.comp hshift
+    scaled_energy_limit := fun t ht => (hzScale t ht).comp hshift }⟩
+
+/-- Every fixed small scaling is a feasible resource test eventually
+whenever its population norm is strictly inside the radius. -/
+theorem GaussianPopulationSampleApprox.scaled_resource_feasible
+    {m σ : ℝ} {p : GaussianPopulationSolution m σ} {z : ℕ → ℝ × ℝ}
+    (w : GaussianPopulationSampleApprox p z)
+    (KR t : ℝ) (ht : |t|<1/2) (hr : ‖(1+t) • p.r‖<KR) :
+    ∀ᶠ j : ℕ in atTop,
+      (∀ i : Fin (j+1), Real.exp (-((j+1:ℕ):ℝ)^2)<(1+t)*p.r (z i.val)) ∧
+      empiricalNorm (fun i : Fin (j+1) => (1+t)*p.r (z i.val))<KR := by
+  let r := fun (j : ℕ) (i : Fin (j+1)) => (1+t)*p.r (z i.val)
+  have ha : 0<1+t := by have hh := (abs_lt.mp ht).1; linarith
+  have hpos (j : ℕ) (i : Fin (j+1)) : 0<r j i :=
+    mul_pos ha (w.resource_pos i.val)
+  have hfloor := empirical_resource_floor_of_energy_tendsto r hpos _
+    (w.scaled_energy_limit t ht)
+  have hL : Tendsto (fun j => (w.partition j).step (r j))
+      atTop (𝓝 ((1+t) • p.r)) := by
+    have he (j : ℕ) : (w.partition j).step (r j)=
+        (1+t) • (w.partition j).step (fun i => p.r (z i.val)) :=
+      (w.partition j).step_smul _ _
+    simpa only [he] using (tendsto_const_nhds.smul w.resource_limit :
+      Tendsto (fun j => (1+t) • (w.partition j).step (fun i => p.r (z i.val)))
+        atTop (𝓝 ((1+t) • p.r)))
+  have hn : Tendsto (fun j => empiricalNorm (r j)) atTop (𝓝 ‖(1+t) • p.r‖) := by
+    simpa only [GaussianEqualMassPartition.norm_step] using hL.norm
+  filter_upwards [hfloor,hn.eventually (eventually_lt_nhds hr)] with j hj hj'
+  exact ⟨hj,hj'⟩
+
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -10341,5 +10462,9 @@ theorem empiricalAuxiliaryPayoff_ball {M : ℕ} (hM : 0 < M)
 #print axioms GaussianEqualMassPartition.empirical_inner_smul_self
 #print axioms empirical_multiplier_ball_max
 #print axioms empiricalAuxiliaryPayoff_ball
+
+#print axioms empirical_resource_floor_of_energy_tendsto
+#print axioms GaussianPopulationSolution.sample_approximation
+#print axioms GaussianPopulationSampleApprox.scaled_resource_feasible
 
 end PC830Aux
