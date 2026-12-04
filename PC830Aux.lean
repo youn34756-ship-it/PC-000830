@@ -596,7 +596,7 @@ open ProbabilityTheory
 theorem standardGaussianDensity_hasDerivAt (x : ℝ) :
     HasDerivAt (gaussianPDFReal 0 1) (-x * gaussianPDFReal 0 1 x) x := by
   have hpow : HasDerivAt (fun y : ℝ => y ^ 2) (2 * x) x := by
-    simpa [id] using (hasDerivAt_id x).pow 2
+    simpa using hasDerivAt_pow 2 x
   have hq : HasDerivAt (fun y : ℝ => -(y ^ 2) / 2) (-x) x := by
     convert (hpow.neg.div_const (2 : ℝ)) using 1 <;> ring
   have he := hq.exp.const_mul ((Real.sqrt (2 * Real.pi))⁻¹)
