@@ -1812,9 +1812,9 @@ theorem gordonFiniteStrictComparison {I J : Type*} [Fintype I] [Fintype J]
         (h1.differentiable (by norm_num) (k*(x-c))).hasDerivAt
       have hcomp : HasDerivAt (fun y => deriv Real.smoothTransition (k*(y-c)))
           (deriv (deriv Real.smoothTransition) (k*(x-c))*k) x := by
-        simpa only [Function.comp_apply] using
-          (HasDerivAt.comp (h := fun y : ℝ => k * (y-c))
-            (h₂ := deriv Real.smoothTransition) x hbase (hl x))
+        simpa only [Function.comp_def, smul_eq_mul, mul_comm] using
+          (HasDerivAt.scomp (h := fun y : ℝ => k * (y-c))
+            (g₁ := deriv Real.smoothTransition) x hbase (hl x))
       exact hcomp.mul_const k
     have hcφ : Continuous (gordonCutoff c n) := by
       unfold gordonCutoff
@@ -1956,7 +1956,8 @@ theorem lowerTailComparison_of_pointwise_limits
     have hh : δ m ≤ δ n := by
       unfold δ
       apply one_div_le_one_div_of_le (by positivity)
-      exact add_le_add_right (by exact_mod_cast hnm) _
+      have hnm' : (n : ℝ) ≤ (m : ℝ) := by exact_mod_cast hnm
+      linarith
     change P ω ≤ c - δ n - δ n at hw
     change P ω ≤ c - δ m - δ m
     linarith
@@ -2006,7 +2007,7 @@ theorem finiteMinmax_net_error
   constructor
   · have hlow : V - ε ≤ finiteMinmax (fun i j => p (xs i) (ys j)) := by
       unfold finiteMinmax
-      apply Finset.le_inf'_iff.mpr
+      apply (Finset.le_inf'_iff _).mpr
       intro i _
       obtain ⟨y, hy⟩ := hrowMax (xs i)
       obtain ⟨j, hj⟩ := hys y
@@ -2020,7 +2021,7 @@ theorem finiteMinmax_net_error
     have hup : finiteMinmax (fun i j => p (xs i) (ys j)) ≤ V + ε := by
       unfold finiteMinmax
       apply (Finset.inf'_le _ (Finset.mem_univ i)).trans
-      apply Finset.sup'_le_iff.mpr
+      apply (Finset.sup'_le_iff _).mpr
       intro j _
       have ha := (abs_le.mp (hi (ys j))).2
       linarith only [ha, hrow x (ys j), hx]
