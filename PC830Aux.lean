@@ -2757,7 +2757,7 @@ theorem dualLog_coercive_bound {I J : Type*} [Fintype I] [Fintype J]
   have hs : 0 ≤ ∑ i, N i := Finset.sum_nonneg (fun i _ => hn i)
   have hload (j : J) : dualLoad C N j ≤ 1 + L * ∑ i, N i := by
     unfold dualLoad
-    apply add_le_add_left
+    apply add_le_add_right
     rw [Finset.mul_sum]
     apply Finset.sum_le_sum
     intro i _
@@ -2887,7 +2887,7 @@ theorem dualLog_coordinate_derivative {I J : Type*} [Fintype I] [Fintype J]
     have hlog : HasDerivAt Real.log (dualLoad C N j)⁻¹
         ((fun t : ℝ => dualLoad C N j+t*C i j) 0) := by
       simpa using Real.hasDerivAt_log (hp j).ne'
-    simpa only [Function.comp_apply, mul_comm] using hlog.comp 0 hlin
+    simpa only [Function.comp_def, smul_eq_mul, mul_comm] using hlog.scomp 0 hlin
   have hcost : HasDerivAt (fun t : ℝ => m*((∑ k, N k)+t)) m 0 := by
     simpa using ((hasDerivAt_id' (0 : ℝ)).const_add (∑ k,N k)).const_mul m
   have heq : (fun t => dualLog C m (Function.update N i (N i+t))) =
@@ -2931,7 +2931,8 @@ theorem dualLog_maximizer_equilibrium {M : ℕ}
     have hpos : ∀ᶠ t : ℝ in 𝓝 0, ∀ j, 0 < dualLoad C (p t) j := by
       apply Filter.eventually_all.mpr
       intro j
-      have hc := ((dualLoad_continuous C j).comp hpc).continuousAt
+      have hc : ContinuousAt (fun t : ℝ => dualLoad C (p t) j) 0 :=
+        ((dualLoad_continuous C j).comp hpc).continuousAt
       have hz : 0 < dualLoad C (p 0) j := by rw [hp0]; exact hp j
       exact hc.eventually (eventually_gt_nhds hz)
     have hd : HasDerivAt f d 0 := dualLog_coordinate_derivative C (1/10) N hp i
@@ -2952,8 +2953,8 @@ theorem dualLog_maximizer_equilibrium {M : ℕ}
       rw [zero_add,segment_eq_Icc (by norm_num : (0 : ℝ) ≤ 1)]
       exact fun t ht => ht.1
     have hdle : d ≤ 0 := by
-      simpa only [ContinuousLinearMap.smulRight_apply, one_apply_eq_self, one_smul]
-        using hright.hasFDerivWithinAt_nonpos hd.hasFDerivAt.hasFDerivWithinAt htan
+      simpa [ContinuousLinearMap.toSpanSingleton_apply] using
+        hright.hasFDerivWithinAt_nonpos hd.hasFDerivAt.hasFDerivWithinAt htan
     have hcomp : N i*d = 0 := by
       by_cases h : N i = 0
       · simp [h]
