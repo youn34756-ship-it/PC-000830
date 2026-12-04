@@ -19,10 +19,21 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: leanprover/lean-action@v1
-        with:
-          build: true
-      - name: Check auxiliary theorem and print axioms
+      - name: Install pinned Lean toolchain
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh
+          sh /tmp/elan-init.sh -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Resolve dependencies and fetch Mathlib cache
+        run: |
+          set -euo pipefail
+          lean --version
+          lake update
+          lake exe cache get
+      - name: Build auxiliary proofs
+        run: lake build
+      - name: Check auxiliary theorems and print axioms
         run: |
           set -euo pipefail
           lake env lean PC830Aux.lean | tee lean-axioms.log
@@ -31,11 +42,14 @@ jobs:
           from pathlib import Path
           output = Path("lean-axioms.log").read_text()
           allowed = {"propext", "Classical.choice", "Quot.sound"}
-          pattern = r"'PC830Aux\.total_balance' depends on axioms: \[(.*?)\]"
-          match = re.search(pattern, output, re.S)
-          if match:
-              actual = {x.strip() for x in match.group(1).split(",") if x.strip()}
-              assert actual <= allowed, f"Unexpected axioms: {actual - allowed}"
-          else:
-              assert "'PC830Aux.total_balance' does not depend on any axioms" in output, output
+          names = ["total_balance", "total_abundance_bound", "zero_disorder_equilibrium", "zero_disorder_packing"]
+          for name in names:
+              full = "PC830Aux." + name
+              pattern = "'" + re.escape(full) + r"' depends on axioms: \[(.*?)\]"
+              match = re.search(pattern, output, re.S)
+              if match:
+                  actual = {x.strip() for x in match.group(1).split(",") if x.strip()}
+                  assert actual <= allowed, f"{full}: unexpected axioms: {actual - allowed}"
+              else:
+                  assert f"'{full}' does not depend on any axioms" in output, output
           PY
