@@ -72,7 +72,7 @@ private theorem zeroPreference_col (M : ℕ) (hM : 0 < M) (j : Fin M) :
   rw [Finset.sum_add_distrib]
   have hdiag : (∑ i : Fin M, if i = j then (1 : ℝ) else 0) = 1 := by simp
   rw [hdiag]
-  simp [nsmul_eq_mul, hm]
+  norm_num [nsmul_eq_mul, hm]
 
 private theorem zeroPreference_row (M : ℕ) (hM : 0 < M) (i : Fin M) :
     (∑ j, zeroPreference M i j) = 2 := by
