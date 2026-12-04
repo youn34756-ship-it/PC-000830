@@ -2304,6 +2304,124 @@ theorem gordonCompactLowerTailComparison {X Y : Type*}
     (fun a b hab => by simp only [hab]; exact hrow _ _ _)
     (fun a b _ => hcov _ _ _ _)
 
+
+/-- Independent coordinates of the augmented matrix process and
+the auxiliary vector process. The left block contains the matrix and
+the variance-correcting scalar; the right block contains g and h. -/
+abbrev GordonCoordinates (I J : Type*) := ((I × J) ⊕ Unit) ⊕ (I ⊕ J)
+
+noncomputable def gordonMatrixCoeff {I J : Type*} [Fintype I] [Fintype J]
+    (r : EuclideanSpace ℝ J) (n : EuclideanSpace ℝ I) :
+    GordonCoordinates I J → ℝ
+  | Sum.inl (Sum.inl ij) => n ij.1 * r ij.2
+  | Sum.inl (Sum.inr _) => ‖r‖ * ‖n‖
+  | Sum.inr _ => 0
+
+noncomputable def gordonVectorCoeff {I J : Type*} [Fintype I] [Fintype J]
+    (r : EuclideanSpace ℝ J) (n : EuclideanSpace ℝ I) :
+    GordonCoordinates I J → ℝ
+  | Sum.inl _ => 0
+  | Sum.inr (Sum.inl i) => ‖r‖ * n i
+  | Sum.inr (Sum.inr j) => ‖n‖ * r j
+
+theorem gordonMatrixVector_orthogonal {I J : Type*} [Fintype I] [Fintype J]
+    (r r' : EuclideanSpace ℝ J) (n n' : EuclideanSpace ℝ I) :
+    (∑ k, gordonMatrixCoeff r n k * gordonVectorCoeff r' n' k) = 0 := by
+  classical
+  apply Finset.sum_eq_zero
+  intro k _
+  rcases k with k | k <;> simp [gordonMatrixCoeff, gordonVectorCoeff]
+
+/-- Actual coefficient sum for the matrix plus scalar normal.
+This establishes the covariance formula of the primary process,
+not merely a formal identity between two abstract inner products. -/
+theorem gordonMatrixCoeff_covariance {I J : Type*} [Fintype I] [Fintype J]
+    (r r' : EuclideanSpace ℝ J) (n n' : EuclideanSpace ℝ I) :
+    (∑ k, gordonMatrixCoeff r n k * gordonMatrixCoeff r' n' k) =
+      ⟪r,r'⟫_ℝ * ⟪n,n'⟫_ℝ + (‖r‖ * ‖r'‖) * (‖n‖ * ‖n'‖) := by
+  classical
+  simp only [Fintype.sum_sum_type, Fintype.sum_prod_type, gordonMatrixCoeff,
+    zero_mul, Finset.sum_const_zero, add_zero, Finset.sum_const,
+    Fintype.card_unit, one_nsmul, PiLp.inner_apply, RCLike.inner_apply',
+    RCLike.conj_to_real]
+  have he : (∑ i : I, ∑ j : J, n i * r j * (n' i * r' j)) =
+      (∑ i : I, n i * n' i) * (∑ j : J, r j * r' j) := by
+    rw [Finset.sum_mul]
+    apply Finset.sum_congr rfl
+    intro i _
+    rw [Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro j _
+    ring
+  rw [he]
+  ring
+
+/-- Actual coefficient sum of the auxiliary Gaussian vector process. -/
+theorem gordonVectorCoeff_covariance {I J : Type*} [Fintype I] [Fintype J]
+    (r r' : EuclideanSpace ℝ J) (n n' : EuclideanSpace ℝ I) :
+    (∑ k, gordonVectorCoeff r n k * gordonVectorCoeff r' n' k) =
+      (‖r‖ * ‖r'‖) * ⟪n,n'⟫_ℝ + (‖n‖ * ‖n'‖) * ⟪r,r'⟫_ℝ := by
+  classical
+  simp only [Fintype.sum_sum_type, gordonVectorCoeff, zero_mul,
+    Finset.sum_const_zero, zero_add, PiLp.inner_apply, RCLike.inner_apply',
+    RCLike.conj_to_real]
+  rw [Finset.mul_sum, Finset.mul_sum]
+  congr 1
+  all_goals
+    apply Finset.sum_congr rfl
+    intro i _
+    ring
+
+/-- The covariance ordering needed by the comparison theorem now
+follows for the explicit matrix and vector coefficient arrays. -/
+theorem gordonActualCovariance_order {I J : Type*} [Fintype I] [Fintype J]
+    (r r' : EuclideanSpace ℝ J) (n n' : EuclideanSpace ℝ I) :
+    (∑ k, gordonVectorCoeff r n k * gordonVectorCoeff r' n' k) ≤
+      ∑ k, gordonMatrixCoeff r n k * gordonMatrixCoeff r' n' k := by
+  rw [gordonMatrixCoeff_covariance, gordonVectorCoeff_covariance]
+  exact sub_nonneg.mp (gordon_covariance_nonneg r r' n n')
+
+theorem gordonActualCovariance_same_min {I J : Type*} [Fintype I] [Fintype J]
+    (r : EuclideanSpace ℝ J) (n n' : EuclideanSpace ℝ I) :
+    (∑ k, gordonMatrixCoeff r n k * gordonMatrixCoeff r n' k) =
+      ∑ k, gordonVectorCoeff r n k * gordonVectorCoeff r n' k := by
+  rw [gordonMatrixCoeff_covariance, gordonVectorCoeff_covariance]
+  exact sub_eq_zero.mp (gordon_covariance_same_left r n n')
+
+/-- The augmented random matrix payoff expressed by a single linear
+Gaussian coefficient family. The stochastic inputs in this formula
+are the actual independent matrix and scalar coordinates. -/
+theorem gordonMatrixCoeff_expand {I J : Type*} [Fintype I] [Fintype J]
+    (r : EuclideanSpace ℝ J) (n : EuclideanSpace ℝ I)
+    (z : GordonCoordinates I J → ℝ) :
+    (∑ k, gordonMatrixCoeff r n k * z k) =
+      (∑ i : I, ∑ j : J, n i * z (.inl (.inl (i,j))) * r j) +
+      ‖r‖ * ‖n‖ * z (.inl (.inr ())) := by
+  classical
+  simp only [Fintype.sum_sum_type, Fintype.sum_prod_type, gordonMatrixCoeff,
+    zero_mul, Finset.sum_const_zero, add_zero, Fintype.sum_unique, Unit.default_eq]
+  congr 1
+  apply Finset.sum_congr rfl
+  intro i _
+  apply Finset.sum_congr rfl
+  intro j _
+  ring
+
+theorem gordonVectorCoeff_expand {I J : Type*} [Fintype I] [Fintype J]
+    (r : EuclideanSpace ℝ J) (n : EuclideanSpace ℝ I)
+    (z : GordonCoordinates I J → ℝ) :
+    (∑ k, gordonVectorCoeff r n k * z k) =
+      ‖r‖ * (∑ i : I, z (.inr (.inl i)) * n i) +
+      ‖n‖ * (∑ j : J, z (.inr (.inr j)) * r j) := by
+  classical
+  simp only [Fintype.sum_sum_type, gordonVectorCoeff, zero_mul,
+    Finset.sum_const_zero, zero_add, Finset.mul_sum]
+  congr 1
+  all_goals
+    apply Finset.sum_congr rfl
+    intro i _
+    ring
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -2394,5 +2512,13 @@ theorem gordonCompactLowerTailComparison {X Y : Type*}
 #print axioms compactMinmaxValue_eq_of_attainment
 #print axioms finiteMinmax_continuous
 #print axioms gordonCompactLowerTailComparison
+
+#print axioms gordonMatrixVector_orthogonal
+#print axioms gordonMatrixCoeff_covariance
+#print axioms gordonVectorCoeff_covariance
+#print axioms gordonActualCovariance_order
+#print axioms gordonActualCovariance_same_min
+#print axioms gordonMatrixCoeff_expand
+#print axioms gordonVectorCoeff_expand
 
 end PC830Aux
