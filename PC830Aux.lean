@@ -6653,7 +6653,7 @@ theorem gaussianPopulation_resource_inner_balance
       populationResourceEnergy_positive_ae populationGaussianLaw r hr] with z hz hp
     have hi := inv_mul_cancel₀ hp.ne'
     have h := congrArg (fun y : ℝ => y*r z) hz
-    dsimp at h
+    change (1-(r z)⁻¹)*r z=(-populationResourceGradient r n σ z)*r z at h
     nlinarith only [h,hi]
   rw [integral_congr_ae hpoint,integral_sub (integrable_const 1) hi,integral_const]
   simp
@@ -6687,7 +6687,7 @@ theorem gaussianPopulation_mass_balance
   have hN := congrArg (fun x : Lp ℝ 2 populationGaussianLaw => ⟪n,x⟫_ℝ) hc
   change ⟪n,r+(⟪e,r⟫_ℝ-m) • e+(σ*‖r‖) • g+s⟫_ℝ=⟪n,b • n⟫_ℝ at hN
   simp only [inner_add_right,real_inner_smul_right,real_inner_self_eq_norm_sq,hzero,add_zero] at hN
-  rw [real_inner_comm n e,real_inner_comm n g] at hN
+  rw [real_inner_comm e n,real_inner_comm g n] at hN
   change -σ*⟪h,r⟫_ℝ=b*‖n‖ at hd
   have hD := congrArg (fun x : ℝ => x*‖n‖) hd
   change ⟪e,r⟫_ℝ-1+m*⟪e,n⟫_ℝ=0
@@ -6730,7 +6730,7 @@ theorem resource_ratio_tangent (x r w k : ℝ) (hx : 0 < x) (hr : 0 < r)
   have hi : r⁻¹*r=1 := inv_mul_cancel₀ hr.ne'
   have h1 : w*r=1-r := by
     have hh := congrArg (fun z : ℝ => z*r) hwr
-    dsimp at hh
+    change (1+w)*r=r⁻¹*r at hh
     nlinarith only [hh,hi]
   rw [hwr]
   unfold resourceCost
