@@ -2601,10 +2601,10 @@ theorem compactMinmaxValue_mono {X Y : Type*}
     compactMinmaxValue p ≤ compactMinmaxValue q := by
   obtain ⟨r,V,_,hr,hm,hl,ha⟩ := compactMinmax_attainment p hp
   obtain ⟨s,W,_,hs,hms,hls,hb⟩ := compactMinmax_attainment q hq
-  obtain ⟨x,hx⟩ := hb
-  obtain ⟨y,hy⟩ := hm x
   have hV := compactMinmaxValue_eq_of_attainment p r V hr hm hl ha
   have hW := compactMinmaxValue_eq_of_attainment q s W hs hms hls hb
+  obtain ⟨x,hx⟩ := hb
+  obtain ⟨y,hy⟩ := hm x
   rw [hV,hW]
   exact (hl x).trans (by rw [← hy, ← hx]; exact (hle x y).trans (hs x y))
 
@@ -2675,7 +2675,7 @@ theorem gordonMatrixLowerTailComparison {X Y I J : Type*}
     intro z hz
     change compactMinmaxValue (P (fun k => z (.inl k))) < c ∧ z (.inr ()) ≤ 0 at hz
     change compactMinmaxValue (U z) < c
-    apply (compactMinmaxValue_mono (U z) (P (fun k => z (.inl k))) (hU z) (hP _) ?_).trans_lt hz.1
+    apply (compactMinmaxValue_mono (U z) (P (fun k => z (.inl k))) (hU z) (hP (fun k : I × J => z (.inl k))) ?_).trans_lt hz.1
     intro x y
     have hnoise : ‖r x‖ * ‖n y‖ * z (.inr ()) ≤ 0 :=
       mul_nonpos_of_nonneg_of_nonpos (mul_nonneg (norm_nonneg _) (norm_nonneg _)) hz.2
