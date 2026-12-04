@@ -10465,6 +10465,112 @@ theorem GaussianPopulationSampleApprox.reverse_scaled_test_close
     w.slack_limit (w.scaled_energy_limit t ht) hn
 
 
+
+/-- For every positive tolerance, all feasible forward rows are
+eventually bounded below by the population saddle value minus that
+tolerance, simultaneously over the entire finite domain. -/
+theorem GaussianPopulationSampleApprox.forward_uniform_lower
+    {m σ : ℝ} {p : GaussianPopulationSolution m σ} {z : ℕ → ℝ × ℝ}
+    (w : GaussianPopulationSampleApprox p z) (hσ : 0≤σ)
+    (KR KN : ℝ) (hKR : 0≤KR) (hKN : ‖p.n‖≤KN) (ε : ℝ) (hε : 0<ε) :
+    ∀ᶠ j : ℕ in atTop, ∀ r s : Fin (j+1) → ℝ,
+      (∀ i, 0 < r i) → (∀ i, 0 ≤ s i) → empiricalNorm r≤KR →
+      populationSignedSlackPayoff p.r p.s p.n m σ-ε≤
+        empiricalForwardValue r s (fun i => (z i.val).1) (fun i => (z i.val).2) m σ KN := by
+  have hKN0 : 0≤KN := (norm_nonneg _).trans hKN
+  let E := fun j =>
+    ‖(w.partition j).step (fun i => (z i.val).1)-populationGaussianG‖+
+    ‖(w.partition j).step (fun i => (z i.val).2)-populationGaussianH‖
+  have hE : Tendsto E atTop (𝓝 0) := w.field_error_tendsto
+  have hU : Tendsto (fun j => σ*KR*KN*E j) atTop (𝓝 0) := by
+    simpa only [mul_zero] using (tendsto_const_nhds :
+      Tendsto (fun _ : ℕ => σ*KR*KN) atTop (𝓝 (σ*KR*KN))).mul hE
+  filter_upwards [hU.eventually (eventually_lt_nhds hε)] with j hj
+  intro r s hr hs hB
+  have hp := (p.forward_value_min KN hKN0 hKN).1
+    ((w.partition j).step r) ((w.partition j).step s)
+    ((w.partition j).energy_step r hr).1 ((w.partition j).step_positive s hs)
+  have he := (w.partition j).forward_value_error r s
+    (fun i => (z i.val).1) (fun i => (z i.val).2) m σ KN hσ hKN0 hr
+  change |empiricalForwardValue r s (fun i => (z i.val).1)
+    (fun i => (z i.val).2) m σ KN-
+      populationForwardValue ((w.partition j).step r) ((w.partition j).step s) m σ KN|
+      ≤σ*empiricalNorm r*KN*E j at he
+  have hh := mul_le_mul_of_nonneg_right
+    (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hB hσ) hKN0)
+    (show 0≤E j from add_nonneg (norm_nonneg _) (norm_nonneg _))
+  have hbound := (abs_le.mp (he.trans hh)).1
+  linarith only [hp,hbound,hj]
+
+/-- The actual sampled slack is eventually strictly within any
+strictly larger radius. -/
+theorem GaussianPopulationSampleApprox.slack_feasible
+    {m σ : ℝ} {p : GaussianPopulationSolution m σ} {z : ℕ → ℝ × ℝ}
+    (w : GaussianPopulationSampleApprox p z) (KS : ℝ) (hKS : ‖p.s‖<KS) :
+    ∀ᶠ j : ℕ in atTop,
+      empiricalNorm (fun i : Fin (j+1) => p.s (z i.val))<KS := by
+  have h : Tendsto (fun j => empiricalNorm (fun i : Fin (j+1) => p.s (z i.val)))
+      atTop (𝓝 ‖p.s‖) := by
+    simpa only [GaussianEqualMassPartition.norm_step] using w.slack_limit.norm
+  exact h.eventually (eventually_lt_nhds hKS)
+
+/-- Any near-optimal reverse row must pass every fixed interior
+resource scaling test. These tests force the multiplier's scale
+as well as its direction to converge. -/
+theorem GaussianPopulationSampleApprox.reverse_localization
+    {m σ : ℝ} {p : GaussianPopulationSolution m σ} {z : ℕ → ℝ × ℝ}
+    (w : GaussianPopulationSampleApprox p z) (hm : 0<m) (hσ : 0<σ)
+    (KR KS KN : ℝ) (hKR : ‖p.r‖<KR) (hKS : ‖p.s‖<KS) (hKN : 0≤KN)
+    (n : (j : ℕ) → Fin (j+1) → ℝ) (hn : ∀ j, empiricalNorm (n j)≤KN)
+    (W : ℕ → ℝ)
+    (hW : Tendsto W atTop (𝓝 (-populationSignedSlackPayoff p.r p.s p.n m σ)))
+    (hrow : ∀ j (r s : Fin (j+1) → ℝ),
+      (∀ i, Real.exp (-((j+1:ℕ):ℝ)^2)≤r i) →
+      (∀ i, 0 ≤ s i) → empiricalNorm r≤KR → empiricalNorm s≤KS →
+      -empiricalAuxiliaryPayoff r s (n j) (fun i => (z i.val).1)
+        (fun i => (z i.val).2) m σ≤W j) :
+    Tendsto (fun j => (w.partition j).step (n j)) atTop (𝓝 p.n) := by
+  let Y := fun j => (w.partition j).step (n j)
+  let V := populationSignedSlackPayoff p.r p.s p.n m σ
+  have hY (j : ℕ) : ‖Y j‖≤KN := by
+    change ‖(w.partition j).step (n j)‖≤KN
+    rw [(w.partition j).norm_step]
+    exact hn j
+  have hTest : ∀ t : ℝ, |t|<1/2 → ‖(1+t) • p.r‖<KR →
+      ∀ ε > 0, ∀ᶠ j in atTop,
+        V-ε≤populationSignedSlackPayoff ((1+t) • p.r) p.s (Y j) m σ := by
+    intro t ht htR ε hε
+    let A := fun j => empiricalAuxiliaryPayoff
+      (fun i : Fin (j+1) => (1+t)*p.r (z i.val)) (fun i => p.s (z i.val)) (n j)
+      (fun i => (z i.val).1) (fun i => (z i.val).2) m σ
+    let L := fun j => populationSignedSlackPayoff ((1+t) • p.r) p.s (Y j) m σ
+    have hErr : Tendsto (fun j => A j-L j) atTop (𝓝 0) :=
+      w.reverse_scaled_test_close hσ.le KN t hKN ht n hn
+    have hW' : Tendsto W atTop (𝓝 (-V)) := hW
+    have hL : Tendsto (fun j => -W j-(A j-L j)) atTop (𝓝 V) := by
+      simpa only [neg_neg,sub_zero] using hW'.neg.sub hErr
+    have hlt : V-ε<V := by linarith
+    filter_upwards [w.scaled_resource_feasible KR t ht htR,w.slack_feasible KS hKS,
+      hL.eventually (eventually_gt_nhds hlt)] with j hj hs hj'
+    have hA : -A j≤W j :=
+      hrow j _ _ (fun i => (hj.1 i).le) (fun i => w.slack_pos i.val) hj.2.le hs.le
+    change V-ε≤L j
+    linarith only [hA,hj']
+  have hBase : Tendsto (fun j => V-populationSignedSlackPayoff p.r p.s (Y j) m σ)
+      atTop (𝓝 0) := by
+    apply Metric.tendsto_nhds.mpr
+    intro ε hε
+    have hT := hTest 0 (by norm_num) (by simpa using hKR) (ε/2) (by positivity)
+    filter_upwards [hT] with j hj
+    have hh : V-ε/2≤populationSignedSlackPayoff p.r p.s (Y j) m σ := by
+      simpa only [add_zero,one_smul] using hj
+    have h0 : 0≤V-populationSignedSlackPayoff p.r p.s (Y j) m σ :=
+      sub_nonneg.mpr (p.max_signed (Y j))
+    rw [Real.dist_eq,sub_zero,abs_of_nonneg h0]
+    linarith only [hh,hε]
+  exact p.reverse_localization_sequence hm hσ KR KN hKR Y hY hBase hTest
+
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -10951,5 +11057,9 @@ theorem GaussianPopulationSampleApprox.reverse_scaled_test_close
 #print axioms populationSignedSlackPayoff_test_error
 #print axioms GaussianPopulationSampleApprox.reverse_test_close
 #print axioms GaussianPopulationSampleApprox.reverse_scaled_test_close
+
+#print axioms GaussianPopulationSampleApprox.forward_uniform_lower
+#print axioms GaussianPopulationSampleApprox.slack_feasible
+#print axioms GaussianPopulationSampleApprox.reverse_localization
 
 end PC830Aux
