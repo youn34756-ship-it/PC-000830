@@ -2341,8 +2341,8 @@ theorem gordonMatrixCoeff_covariance {I J : Type*} [Fintype I] [Fintype J]
       ⟪r,r'⟫_ℝ * ⟪n,n'⟫_ℝ + (‖r‖ * ‖r'‖) * (‖n‖ * ‖n'‖) := by
   classical
   simp only [Fintype.sum_sum_type, Fintype.sum_prod_type, gordonMatrixCoeff,
-    zero_mul, Finset.sum_const_zero, add_zero, Finset.sum_const,
-    Fintype.card_unit, one_nsmul, PiLp.inner_apply, RCLike.inner_apply',
+    zero_mul, Finset.sum_const_zero, add_zero, Fintype.sum_unique,
+    PiLp.inner_apply, RCLike.inner_apply',
     RCLike.conj_to_real]
   have he : (∑ i : I, ∑ j : J, n i * r j * (n' i * r' j)) =
       (∑ i : I, n i * n' i) * (∑ j : J, r j * r' j) := by
@@ -2399,7 +2399,7 @@ theorem gordonMatrixCoeff_expand {I J : Type*} [Fintype I] [Fintype J]
       ‖r‖ * ‖n‖ * z (.inl (.inr ())) := by
   classical
   simp only [Fintype.sum_sum_type, Fintype.sum_prod_type, gordonMatrixCoeff,
-    zero_mul, Finset.sum_const_zero, add_zero, Fintype.sum_unique, PUnit.default_eq_unit]
+    zero_mul, Finset.sum_const_zero, add_zero, Fintype.sum_unique, show (default : Unit) = () by rfl]
   congr 1
   apply Finset.sum_congr rfl
   intro i _
