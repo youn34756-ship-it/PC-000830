@@ -3950,7 +3950,7 @@ theorem weak_quasiconvex_of_sublevels {E β : Type*}
     · intro hx
       exact ⟨(toWeakSpace ℝ E).symm x,hx.2,(toWeakSpace ℝ E).apply_symm_apply x⟩
     · rintro ⟨y,hy,rfl⟩
-      exact ⟨Set.mem_univ _,by simpa only [LinearEquiv.symm_apply_apply] using hy⟩
+      exact ⟨Set.mem_univ _,by simpa only [LinearEquiv.symm_apply_apply, Set.mem_setOf_eq] using hy⟩
   rw [he]
   exact (h t).linear_image (toWeakSpace ℝ E).toLinearMap
 
@@ -4029,7 +4029,8 @@ theorem populationPayoff_consumer_weak {Ω : Type*} [MeasurableSpace Ω]
   have hc : ConvexOn ℝ Set.univ p := linear_norm_convex v k 0 hk
   by_cases hF : populationResourceEnergy μ r = ⊤
   · have hform (n : Lp ℝ 2 μ) : populationPayoff μ e g h m σ r n = ⊤ := by
-      simp [populationPayoff,hF]
+      unfold populationPayoff
+      rw [hF,EReal.coe_ennreal_top,EReal.top_add_coe]
     simp_rw [hform]
     refine ⟨continuous_const.upperSemicontinuous,?_⟩
     exact quasiconcaveOn_iff_min_le.mpr ⟨convex_univ,fun x _ y _ a b _ _ _ => by simp⟩
@@ -4055,7 +4056,8 @@ theorem populationPayoff_consumer_weak {Ω : Type*} [MeasurableSpace Ω]
     intro x y hxy
     exact EReal.coe_le_coe_iff.mpr (sub_le_sub_left hxy _)
   simp_rw [hform]
-  exact ⟨hT.comp_lowerSemicontinuous_antitone hl hanti,hq.antitone_comp hanti⟩
+  change UpperSemicontinuous (T ∘ pw) ∧ QuasiconcaveOn ℝ Set.univ (T ∘ pw)
+  exact ⟨hT.comp_lowerSemicontinuous_antitone hl hanti,QuasiconvexOn.antitone_comp hanti hq⟩
 
 /-- Existence of the actual finite-valued population saddle (9)--(10)
 on L2. The hypothesis is only a finite-energy feasible reference
