@@ -9176,6 +9176,16 @@ abbrev PopulationSimpleLabel {K : Type*}
     (φ : K → SimpleFunc (ℝ × ℝ) ℝ) :=
   ∀ k, {v : ℝ // v ∈ (φ k).range}
 
+noncomputable instance populationSimpleLabel_fintype {K : Type*} [Fintype K]
+    (φ : K → SimpleFunc (ℝ × ℝ) ℝ) : Fintype (PopulationSimpleLabel φ) := by
+  classical
+  unfold PopulationSimpleLabel
+  infer_instance
+
+noncomputable instance populationSimpleLabel_decidableEq {K : Type*}
+    (φ : K → SimpleFunc (ℝ × ℝ) ℝ) : DecidableEq (PopulationSimpleLabel φ) :=
+  Classical.decEq _
+
 noncomputable def populationSimpleLabel {K : Type*}
     (φ : K → SimpleFunc (ℝ × ℝ) ℝ) (z : ℝ × ℝ) : PopulationSimpleLabel φ :=
   fun k => ⟨φ k z,(φ k).mem_range_self z⟩
@@ -9303,7 +9313,8 @@ theorem GaussianEqualMassPartition.approx_coordinate_error {M : ℕ} {K : Type*}
     nlinarith only [sq_nonneg (a w+b w),sq_nonneg (a w+c w),sq_nonneg (b w-c w)]
   have hInt := integral_mono hQ (((ha.add hb).add hc).const_mul 3) hpt
   change (∫ w,Q w ∂μ)≤∫ w,3*((a w)^2+(b w)^2+(c w)^2) ∂μ at hInt
-  rw [integral_const_mul,integral_add (ha.add hb) hc,integral_add ha hb] at hInt
+  have hab : Integrable (fun w => (a w)^2+(b w)^2) μ := ha.add hb
+  rw [integral_const_mul,integral_add hab hc,integral_add ha hb] at hInt
   have hA : (∫ w,(a w)^2 ∂μ)=
       (∑ i,(φ (z i)-x k (z i))^2)/(M:ℝ) :=
     P.integral_array (fun i => (φ (z i)-x k (z i))^2)
