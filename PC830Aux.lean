@@ -7256,9 +7256,11 @@ theorem GaussianPopulationSolution.reverse_ray_test_formula {m σ : ℝ}
     (1+t)*(k*⟪n,r⟫_ℝ) + ((1+t)*u-m)*(k*v) +
     σ*((1+t)*‖r‖)*(k*⟪g,n⟫_ℝ) + σ*(k*‖n‖)*((1+t)*⟪h,r⟫_ℝ) =
     (populationResourceEnergy populationGaussianLaw r).toReal + t*(u+k*(1-u))-Real.log (1+t)
-  have hlin1 := congrArg (fun z : ℝ => k*(1+t)*z) hlinear
-  have hlin2 := congrArg (fun z : ℝ => k*z) hL
-  nlinarith only [hlin1,hlin2]
+  have hmv : m*v=1-u := hL.symm.trans hlinear
+  calc
+    _ = (populationResourceEnergy populationGaussianLaw r).toReal+t*u-Real.log (1+t)+
+        k*(1+t)*(⟪n,r⟫_ℝ+u*v+σ*‖r‖*⟪g,n⟫_ℝ+σ*‖n‖*⟪h,r⟫_ℝ)-k*(m*v) := by ring
+    _ = _ := by rw [hlinear,hmv]; ring
 
 
 /-- Norm and inner-product localization of the combined invasion
