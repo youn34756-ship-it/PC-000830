@@ -3410,7 +3410,12 @@ theorem hilbert_weak_lsc_of_closed_convex_sublevels {E β : Type*}
       exact ⟨(toWeakSpace ℝ E).symm x,hx,(toWeakSpace ℝ E).apply_symm_apply x⟩
     · rintro ⟨y,hy,rfl⟩
       simpa only [Set.mem_preimage,Set.mem_Iic,LinearEquiv.symm_apply_apply] using hy
-  rw [he,← isClosed_iff_closure_eq,← (hv t).toWeakSpace_closure ℝ,(hc t).closure_eq]
+  rw [he]
+  have hclosure : closure (toWeakSpace ℝ E '' {x | F x ≤ t}) =
+      toWeakSpace ℝ E '' {x | F x ≤ t} := by
+    rw [← (hv t).toWeakSpace_closure ℝ,(hc t).closure_eq]
+  rw [← hclosure]
+  exact isClosed_closure
 
 /-- A closed convex bounded set, on the weak topology, is a compact
 domain for Sion's theorem. The payoff is extended-real to handle
