@@ -10520,26 +10520,26 @@ resource scaling test. These tests force the multiplier's scale
 as well as its direction to converge. -/
 theorem GaussianPopulationSampleApprox.reverse_localization
     {m σ : ℝ} {p : GaussianPopulationSolution m σ} {z : ℕ → ℝ × ℝ}
-    (w : GaussianPopulationSampleApprox p z) (hm : 0<m) (hσ : 0<σ)
-    (KR KS KN : ℝ) (hKR : ‖p.r‖<KR) (hKS : ‖p.s‖<KS) (hKN : 0≤KN)
-    (n : (j : ℕ) → Fin (j+1) → ℝ) (hn : ∀ j, empiricalNorm (n j)≤KN)
+    (w : GaussianPopulationSampleApprox p z) (hm : 0 < m) (hσ : 0 < σ)
+    (KR KS KN : ℝ) (hKR : ‖p.r‖ < KR) (hKS : ‖p.s‖ < KS) (hKN : 0 ≤ KN)
+    (n : (j : ℕ) → Fin (j+1) → ℝ) (hn : ∀ j, empiricalNorm (n j) ≤ KN)
     (W : ℕ → ℝ)
     (hW : Tendsto W atTop (𝓝 (-populationSignedSlackPayoff p.r p.s p.n m σ)))
     (hrow : ∀ j (r s : Fin (j+1) → ℝ),
-      (∀ i, Real.exp (-((j+1:ℕ):ℝ)^2)≤r i) →
-      (∀ i, 0 ≤ s i) → empiricalNorm r≤KR → empiricalNorm s≤KS →
+      (∀ i, Real.exp (-((j+1:ℕ):ℝ)^2) ≤ r i) →
+      (∀ i, 0 ≤ s i) → empiricalNorm r ≤ KR → empiricalNorm s ≤ KS →
       -empiricalAuxiliaryPayoff r s (n j) (fun i => (z i.val).1)
-        (fun i => (z i.val).2) m σ≤W j) :
+        (fun i => (z i.val).2) m σ ≤ W j) :
     Tendsto (fun j => (w.partition j).step (n j)) atTop (𝓝 p.n) := by
   let Y := fun j => (w.partition j).step (n j)
   let V := populationSignedSlackPayoff p.r p.s p.n m σ
-  have hY (j : ℕ) : ‖Y j‖≤KN := by
-    change ‖(w.partition j).step (n j)‖≤KN
+  have hY (j : ℕ) : ‖Y j‖ ≤ KN := by
+    change ‖(w.partition j).step (n j)‖ ≤ KN
     rw [(w.partition j).norm_step]
     exact hn j
-  have hTest : ∀ t : ℝ, |t|<1/2 → ‖(1+t) • p.r‖<KR →
+  have hTest : ∀ t : ℝ, |t| < 1/2 → ‖(1+t) • p.r‖ < KR →
       ∀ ε > 0, ∀ᶠ j in atTop,
-        V-ε≤populationSignedSlackPayoff ((1+t) • p.r) p.s (Y j) m σ := by
+        V-ε ≤ populationSignedSlackPayoff ((1+t) • p.r) p.s (Y j) m σ := by
     intro t ht htR ε hε
     let A := fun j => empiricalAuxiliaryPayoff
       (fun i : Fin (j+1) => (1+t)*p.r (z i.val)) (fun i => p.s (z i.val)) (n j)
@@ -10550,12 +10550,12 @@ theorem GaussianPopulationSampleApprox.reverse_localization
     have hW' : Tendsto W atTop (𝓝 (-V)) := hW
     have hL : Tendsto (fun j => -W j-(A j-L j)) atTop (𝓝 V) := by
       simpa only [neg_neg,sub_zero] using hW'.neg.sub hErr
-    have hlt : V-ε<V := by linarith
+    have hlt : V-ε < V := by linarith
     filter_upwards [w.scaled_resource_feasible KR t ht htR,w.slack_feasible KS hKS,
       hL.eventually (eventually_gt_nhds hlt)] with j hj hs hj'
-    have hA : -A j≤W j :=
+    have hA : -A j ≤ W j :=
       hrow j _ _ (fun i => (hj.1 i).le) (fun i => w.slack_pos i.val) hj.2.le hs.le
-    change V-ε≤L j
+    change V-ε ≤ L j
     linarith only [hA,hj']
   have hBase : Tendsto (fun j => V-populationSignedSlackPayoff p.r p.s (Y j) m σ)
       atTop (𝓝 0) := by
@@ -10563,9 +10563,9 @@ theorem GaussianPopulationSampleApprox.reverse_localization
     intro ε hε
     have hT := hTest 0 (by norm_num) (by simpa using hKR) (ε/2) (by positivity)
     filter_upwards [hT] with j hj
-    have hh : V-ε/2≤populationSignedSlackPayoff p.r p.s (Y j) m σ := by
+    have hh : V-ε/2 ≤ populationSignedSlackPayoff p.r p.s (Y j) m σ := by
       simpa only [add_zero,one_smul] using hj
-    have h0 : 0≤V-populationSignedSlackPayoff p.r p.s (Y j) m σ :=
+    have h0 : 0 ≤ V-populationSignedSlackPayoff p.r p.s (Y j) m σ :=
       sub_nonneg.mpr (p.max_signed (Y j))
     rw [Real.dist_eq,sub_zero,abs_of_nonneg h0]
     linarith only [hh,hε]
