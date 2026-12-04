@@ -6522,6 +6522,75 @@ theorem gaussianPopulation_signed_slack_saddle
     rw [heq]
     linarith only [hgap,hq,hpos]
 
+
+/-- A continuous graph over the second coordinate has zero mass under
+the actual independent standard Gaussian pair. -/
+theorem populationGaussian_graph_null (f : ℝ → ℝ) (hf : Continuous f) :
+    ∀ᵐ z ∂populationGaussianLaw, z.1 ≠ f z.2 := by
+  let γ := gaussianReal 0 1
+  let S : Set (ℝ × ℝ) := {z | z.1 = f z.2}
+  have hm : MeasurableSet S :=
+    (isClosed_eq continuous_fst (hf.comp continuous_snd)).measurableSet
+  letI : NullSingletonClass γ := nullSingletonClass_gaussianReal (by norm_num : (1 : NNReal) ≠ 0)
+  have hz : (γ.prod γ) S=0 := by
+    rw [Measure.prod_apply_symm hm]
+    have hsec : ∀ y : ℝ, (fun x : ℝ => (x,y)) ⁻¹' S = {f y} := by
+      intro y
+      ext x
+      rfl
+    simp only [hsec,measure_singleton,lintegral_zero]
+  change ∀ᵐ z ∂γ.prod γ, z.1 ≠ f z.2
+  rw [ae_iff]
+  simpa only [not_ne_iff] using hz
+
+/-- The zero abundance / zero slack boundary is null. The proof gives
+the measurable graph explicitly using the unique positive quadratic
+root of the resource Euler equation at zero abundance (equation 29). -/
+theorem gaussianPopulation_zero_boundary_null
+    (r n s : Lp ℝ 2 populationGaussianLaw) (a c u m v t : ℝ)
+    (ha : 0 < a) (hc : 0 < c)
+    (hr : ∀ᵐ z ∂populationGaussianLaw, 0 < r z)
+    (he : ∀ᵐ z ∂populationGaussianLaw,
+      1-(r z)⁻¹+n z+v+a*r z+t*z.2=0)
+    (hs : ∀ᵐ z ∂populationGaussianLaw, n z=0 → s z=0 →
+      r z+u-m+c*z.1=0) :
+    ∀ᵐ z ∂populationGaussianLaw, ¬(n z=0 ∧ s z=0) := by
+  let D : ℝ → ℝ := fun y => 1+v+t*y
+  let R : ℝ → ℝ := fun y => (Real.sqrt ((D y)^2+4*a)-D y)/(2*a)
+  let f : ℝ → ℝ := fun y => (m-u-R y)/c
+  have hD : Continuous D := by unfold D; fun_prop
+  have hR : Continuous R := by unfold R; fun_prop
+  have hf : Continuous f := by unfold f; fun_prop
+  filter_upwards [hr,he,hs,populationGaussian_graph_null f hf] with z hz hez hsz hg
+  rintro ⟨hn0,hs0⟩
+  have hpol := hsz hn0 hs0
+  have hInv : (r z)⁻¹*r z=1 := inv_mul_cancel₀ hz.ne'
+  have hI : 0 < (r z)⁻¹ := inv_pos.mpr hz
+  rw [hn0] at hez
+  have hDval : D z.2 + a*r z=(r z)⁻¹ := by
+    unfold D
+    linarith only [hez]
+  have hQ : a*(r z)^2+D z.2*r z=1 := by
+    calc
+      _ = (D z.2+a*r z)*r z := by ring
+      _ = 1 := by rw [hDval,hInv]
+  have hp : 0 < 2*a*r z+D z.2 := by
+    linarith only [hDval,hI,mul_pos ha hz]
+  have hsq : (2*a*r z+D z.2)^2=(D z.2)^2+4*a := by
+    nlinarith only [congrArg (fun x : ℝ => 4*a*x) hQ]
+  have hsqrt : Real.sqrt ((D z.2)^2+4*a)=2*a*r z+D z.2 := by
+    rw [← hsq,Real.sqrt_sq hp.le]
+  have hroot : r z=R z.2 := by
+    unfold R
+    rw [hsqrt]
+    field_simp [ha.ne']
+    <;> ring
+  apply hg
+  unfold f
+  apply (eq_div_iff hc.ne').mpr
+  rw [← hroot]
+  linarith only [hpol]
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -6822,5 +6891,8 @@ theorem gaussianPopulation_signed_slack_saddle
 #print axioms populationSignedSlackPayoff_expand
 #print axioms gaussianPopulation_signed_resource_gap
 #print axioms gaussianPopulation_signed_slack_saddle
+
+#print axioms populationGaussian_graph_null
+#print axioms gaussianPopulation_zero_boundary_null
 
 end PC830Aux
