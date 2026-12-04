@@ -5797,6 +5797,175 @@ theorem populationConsumer_polar {Ω : Type*} [MeasurableSpace Ω]
   have h := hvar x hx hxG
   rwa [inner_sub_right,he,sub_zero] at h
 
+
+/-- Positive part of an arbitrary real L2 vector. -/
+theorem populationPositivePart_memLp {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (x : Lp ℝ 2 μ) :
+    MemLp (fun z => max 0 (x z)) 2 μ := by
+  have hm : AEStronglyMeasurable (fun z => max 0 (x z)) μ :=
+    aestronglyMeasurable_const.max (Lp.aestronglyMeasurable x)
+  apply (Lp.memLp x).of_le hm
+  apply ae_of_all
+  intro z
+  rw [Real.norm_of_nonneg (le_max_left _ _),Real.norm_eq_abs]
+  exact max_le (abs_nonneg _) (le_abs_self _)
+
+noncomputable def populationPositivePart {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (x : Lp ℝ 2 μ) : Lp ℝ 2 μ :=
+  (populationPositivePart_memLp μ x).toLp (fun z => max 0 (x z))
+
+theorem populationPositivePart_ae {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (x : Lp ℝ 2 μ) :
+    populationPositivePart μ x =ᵐ[μ] (fun z => max 0 (x z)) :=
+  MemLp.coeFn_toLp (populationPositivePart_memLp μ x)
+
+theorem populationPositivePart_positive {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (x : Lp ℝ 2 μ) :
+    populationPositivePart μ x ∈ populationPositiveCone μ := by
+  change ∀ᵐ z ∂μ, 0 ≤ populationPositivePart μ x z
+  filter_upwards [populationPositivePart_ae μ x] with z hz
+  rw [hz]
+  exact le_max_left _ _
+
+/-- The polar of the positive L2 cone is exactly the almost-everywhere
+nonpositive cone. The proof uses the actual positive-part test. -/
+theorem populationPositiveCone_polar_nonpositive {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (w : Lp ℝ 2 μ)
+    (hp : ∀ x ∈ populationPositiveCone μ, ⟪w,x⟫_ℝ≤0) :
+    ∀ᵐ z ∂μ, w z≤0 := by
+  let p := populationPositivePart μ w
+  have h := hp p (populationPositivePart_positive μ w)
+  have he : ⟪w,p⟫_ℝ=‖p‖^2 := by
+    rw [← real_inner_self_eq_norm_sq,population_inner_integral_mul,population_inner_integral_mul]
+    apply integral_congr_ae
+    filter_upwards [populationPositivePart_ae μ w] with z hz
+    change p z=max 0 (w z) at hz
+    rw [hz]
+    by_cases h : 0 ≤ w z
+    · simp [max_eq_right h]
+    · simp [max_eq_left (le_of_not_ge h)]
+  rw [he] at h
+  have hn : ‖p‖=0 := by nlinarith only [h,norm_nonneg p]
+  have hz : p=0 := norm_eq_zero.mp hn
+  filter_upwards [Lp.eq_zero_iff_ae_eq_zero.mp hz,populationPositivePart_ae μ w] with z hp0 hpp
+  have hmax : max 0 (w z)=0 := hpp.symm.trans hp0
+  have hh := le_max_right (0 : ℝ) (w z)
+  linarith only [hh,hmax]
+
+/-- Pointwise normal-cone complementarity yields an exact positive-part
+formula, with no additional KKT assumption. -/
+theorem populationPositiveCone_projection_formula {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (c n : Lp ℝ 2 μ) (b : ℝ) (hb : 0 < b)
+    (hn : n ∈ populationPositiveCone μ)
+    (hp : ∀ x ∈ populationPositiveCone μ, ⟪c-b • n,x⟫_ℝ≤0)
+    (hc : ⟪c-b • n,n⟫_ℝ=0) :
+    ∀ᵐ z ∂μ, n z=max 0 (c z)/b := by
+  let w := c-b • n
+  have hw := populationPositiveCone_polar_nonpositive μ w hp
+  have hi := population_inner_mul_integrable μ w n
+  have hnon : 0 ≤ᵐ[μ] (fun z => -(w z*n z)) := by
+    filter_upwards [hw,hn] with z h1 h2
+    exact neg_nonneg.mpr (mul_nonpos_of_nonpos_of_nonneg h1 h2)
+  have hzero : (∫ z,-(w z*n z) ∂μ)=0 := by
+    rw [integral_neg,← population_inner_integral_mul]
+    change -⟪c-b • n,n⟫_ℝ=0
+    rw [hc,neg_zero]
+  have hcomp := (integral_eq_zero_iff_of_nonneg_ae hnon hi.neg).mp hzero
+  filter_upwards [hw,hn,hcomp,Lp.coeFn_sub c (b • n),Lp.coeFn_smul b n] with z hwz hnz hcz hsub hsm
+  have he : w z=c z-b*n z := by
+    unfold w
+    rw [hsub]
+    change c z-(b • n : Lp ℝ 2 μ) z=c z-b*n z
+    rw [hsm]
+    rfl
+  have hle : c z≤b*n z := by rw [he] at hwz; linarith
+  have hproduct : (c z-b*n z)*n z=0 := by
+    change -(w z*n z)=0 at hcz
+    rw [he] at hcz
+    linarith
+  by_cases hz : n z=0
+  · rw [hz,mul_zero] at hle
+    simp [hz,max_eq_left hle]
+  · have h : c z-b*n z=0 := (mul_eq_zero.mp hproduct).resolve_right hz
+    have hpos : 0 ≤ c z := by
+      have hh := mul_nonneg hb.le hnz
+      linarith
+    rw [max_eq_right hpos]
+    apply (eq_div_iff hb.ne').mpr
+    linarith only [h]
+
+/-- The actual consumer stationarity equation (15) with a nonnegative
+multiplier for G(n)>=0 and its complementarity relation. -/
+theorem gaussianPopulation_consumer_euler
+    (r n : Lp ℝ 2 populationGaussianLaw) (m σ KN : ℝ)
+    (hσ : 0 < σ)
+    (hf : populationResourceEnergy populationGaussianLaw r ≠ ⊤)
+    (hH : ⟪populationGaussianH,r⟫_ℝ<0)
+    (hn : n ∈ populationDomain populationGaussianLaw populationGaussianG KN)
+    (hn0 : n≠0) (hnB : ‖n‖<KN)
+    (hmax : ∀ n' ∈ populationDomain populationGaussianLaw populationGaussianG KN,
+      populationPayoff populationGaussianLaw populationGaussianOne populationGaussianG populationGaussianH m σ r n' ≤
+      populationPayoff populationGaussianLaw populationGaussianOne populationGaussianG populationGaussianH m σ r n) :
+    ∃ λ : ℝ, 0 ≤ λ ∧ λ*⟪populationGaussianG,n⟫_ℝ=0 ∧
+      ∀ᵐ z ∂populationGaussianLaw,
+        n z=max 0 (r z+⟪populationGaussianOne,r⟫_ℝ-m+
+          (σ*‖r‖+λ)*z.1)/(-σ*⟪populationGaussianH,r⟫_ℝ/‖n‖) := by
+  let μ := populationGaussianLaw
+  let g := populationGaussianG
+  let e := populationGaussianOne
+  let h := populationGaussianH
+  let b := -σ*⟪h,r⟫_ℝ/‖n‖
+  have hb : 0 < b := by
+    unfold b
+    apply div_pos _ (norm_pos_iff.mpr hn0)
+    nlinarith only [mul_neg_of_pos_of_neg hσ hH]
+  let u := r+(⟪e,r⟫_ℝ-m) • e+(σ*‖r‖) • g+
+    (σ*⟪h,r⟫_ℝ/‖n‖) • n
+  have hp : (∀ x ∈ populationPositiveCone μ, 0 ≤ ⟪g,x⟫_ℝ → ⟪u,x⟫_ℝ ≤ 0) ∧
+      ⟪u,n⟫_ℝ=0 :=
+    populationConsumer_polar μ e g h r n m σ KN hf hn hn0 hnB hmax
+  let w := populationGaussianTail 0 (by norm_num)
+  have hwG : 0 < ⟪g,w⟫_ℝ := by
+    change 0 < ⟪populationGaussianG,populationGaussianTail 0 (by norm_num)⟫_ℝ
+    rw [populationGaussian_positive_correlation]
+    norm_num
+  obtain ⟨λ,hλ,hpol⟩ := hilbert_single_constraint_multiplier (populationPositiveCone μ) g u
+    (fun x hx y hy => populationPositiveCone_add μ x y hx hy)
+    (fun x hx t ht => populationPositiveCone_smul μ x hx t ht)
+    hp.1 w (populationGaussianTail_positive 0 (by norm_num)) hwG
+  have hc : λ*⟪g,n⟫_ℝ=0 := by
+    have hh := hpol n hn.1
+    rw [inner_add_left,real_inner_smul_left,hp.2,zero_add] at hh
+    exact le_antisymm hh (mul_nonneg hλ hn.2.2)
+  let c := r+(⟪e,r⟫_ℝ-m) • e+(σ*‖r‖+λ) • g
+  have he : c-b • n=u+λ • g := by
+    unfold c b u
+    module
+  have hnormal := populationPositiveCone_projection_formula μ c n b hb hn.1
+    (fun x hx => by rw [he]; exact hpol x hx)
+    (by rw [he,inner_add_left,real_inner_smul_left,hp.2,hc,add_zero])
+  refine ⟨λ,hλ,hc,?_⟩
+  filter_upwards [hnormal,populationGaussianOne_ae,populationGaussianG_ae,
+    Lp.coeFn_add r ((⟪e,r⟫_ℝ-m) • e),
+    Lp.coeFn_add (r+(⟪e,r⟫_ℝ-m) • e) ((σ*‖r‖+λ) • g),
+    Lp.coeFn_smul (⟪e,r⟫_ℝ-m) e,Lp.coeFn_smul (σ*‖r‖+λ) g]
+    with z hz he1 hg h1 h2 h3 h4
+  have hval : c z=r z+⟪e,r⟫_ℝ-m+(σ*‖r‖+λ)*z.1 := by
+    unfold c
+    rw [h2]
+    change (r+(⟪e,r⟫_ℝ-m) • e : Lp ℝ 2 μ) z+((σ*‖r‖+λ) • g : Lp ℝ 2 μ) z=_
+    rw [h1,h4]
+    change r z+((⟪e,r⟫_ℝ-m) • e : Lp ℝ 2 μ) z+(σ*‖r‖+λ)*g z=_
+    rw [h3]
+    change r z+(⟪e,r⟫_ℝ-m)*e z+(σ*‖r‖+λ)*g z=_
+    change e z=1 at he1
+    change g z=z.1 at hg
+    rw [he1,hg]
+    ring
+  change n z=max 0 (c z)/b at hz
+  rw [hval] at hz
+  exact hz
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -6069,5 +6238,12 @@ theorem populationConsumer_polar {Ω : Type*} [MeasurableSpace Ω]
 #print axioms hilbert_single_constraint_multiplier
 #print axioms populationConsumerPayoff_derivative
 #print axioms populationConsumer_polar
+
+#print axioms populationPositivePart_memLp
+#print axioms populationPositivePart_ae
+#print axioms populationPositivePart_positive
+#print axioms populationPositiveCone_polar_nonpositive
+#print axioms populationPositiveCone_projection_formula
+#print axioms gaussianPopulation_consumer_euler
 
 end PC830Aux
