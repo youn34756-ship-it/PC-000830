@@ -9792,7 +9792,7 @@ theorem GaussianEqualMassPartition.empirical_cauchy {M : ℕ}
 
 theorem GaussianEqualMassPartition.empirical_norm_smul {M : ℕ}
     (P : GaussianEqualMassPartition M) (a : ℝ) (c : Fin M → ℝ) :
-    empiricalNorm (fun i => a*c i)=|a|*empiricalNorm c := by
+    empiricalNorm (fun i => a*c i) = |a| * empiricalNorm c := by
   rw [← P.norm_step (fun i => a*c i),P.step_smul,norm_smul,Real.norm_eq_abs,P.norm_step]
 
 theorem GaussianEqualMassPartition.empirical_inner_smul_self {M : ℕ}
@@ -9825,14 +9825,15 @@ theorem empirical_multiplier_ball_max {M : ℕ} (hM : 0 < M)
   by_cases ha : empiricalNorm c+a≤0
   · refine ⟨fun _ => 0,?_,?_⟩
     · simpa [empiricalNorm,empiricalInner] using hK
-    · simp [empiricalNorm,empiricalInner,max_eq_left ha]
+    · rw [max_eq_left ha]
+      simp [empiricalNorm,empiricalInner]
   by_cases hc : empiricalNorm c=0
   · let u : Fin M → ℝ := fun _ => 1
     let n : Fin M → ℝ := fun i => K*u i
     have hMr : (M:ℝ)≠0 := by exact_mod_cast (Nat.ne_of_gt hM)
     have hu : empiricalNorm u=1 := by simp [empiricalNorm,empiricalInner,u,hMr]
     have hn : empiricalNorm n=K := by
-      rw [P.empirical_norm_smul,hu,abs_of_nonneg hK,mul_one]
+      rw [show n = (fun i => K*u i) by rfl, P.empirical_norm_smul K u,hu,abs_of_nonneg hK,mul_one]
     have hi := P.empirical_cauchy n c
     rw [hc,mul_zero] at hi
     have hi0 : empiricalInner n c=0 :=
@@ -9843,7 +9844,8 @@ theorem empirical_multiplier_ball_max {M : ℕ} (hM : 0 < M)
   · have hc' : 0<empiricalNorm c := lt_of_le_of_ne (hnon c) (Ne.symm hc)
     let n : Fin M → ℝ := fun i => (K/empiricalNorm c)*c i
     have hn : empiricalNorm n=K := by
-      rw [P.empirical_norm_smul,abs_of_nonneg (div_nonneg hK hc'.le)]
+      rw [show n = (fun i => (K/empiricalNorm c)*c i) by rfl,
+        P.empirical_norm_smul (K/empiricalNorm c) c,abs_of_nonneg (div_nonneg hK hc'.le)]
       exact div_mul_cancel₀ _ hc
     have hi : empiricalInner n c=K*empiricalNorm c := by
       rw [P.empirical_inner_smul_self]
