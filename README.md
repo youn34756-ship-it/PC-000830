@@ -12,6 +12,6 @@ Problem: https://openrsi.foundation/openrsi-physics/#commons/p/PC-830
 ## Lean formalization
 
 - Standalone development: [PC830Aux.lean](PC830Aux.lean), Lean and Mathlib pinned by the project configuration.
-- [Verified snapshot](https://github.com/youn34756-ship-it/PC-000830/actions/runs/47310479345): 57 audited theorems, successful `lake build`, all printed dependencies contained in `propext`, `Classical.choice`, `Quot.sound`. This snapshot includes the smooth Gaussian min-max event comparison and the dominated-convergence passage to event probabilities.
-- The finite-array probability comparison is being assembled in subsequent commits. The compact-index extension, application to the ecological random matrix, and population-saddle asymptotics are not yet completely formalized.
+- [Verified snapshot](https://github.com/youn34756-ship-it/PC-000830/actions/runs/47313449530): 70 audited theorems, successful `lake build`, all printed dependencies contained in `propext`, `Classical.choice`, `Quot.sound`. This snapshot includes the finite-array and compact-index Gaussian lower-tail comparisons, the scalar factor-two lemma, and exact finite-net convergence.
+- Subsequent commits instantiate the comparison with actual independent matrix, scalar and vector coordinates and split the joint probability measure into the matrix and auxiliary laws. These newer proofs remain under CI verification. The ecological equilibrium existence, population-saddle and random-matrix asymptotics still require complete formalization.
 - [Current CI runs](https://github.com/youn34756-ship-it/PC-000830/actions). The official main theorem and official checker have **not** passed Lean verification. Auxiliary proof counts are not a measure of completion of the official theorem.
