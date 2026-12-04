@@ -11615,6 +11615,82 @@ theorem compactMinmaxValue_saddle {X Y : Type*}
     obtain ⟨y,hy⟩ := (compactMinmaxValue_lt_iff _ hq _).1 h
     exact (not_lt_of_ge (neg_le_neg (hmax y))) (hy x₀)
 
+
+/-- Once the norm constraints are strict and the primary saddle
+value is bounded by M, the logarithmic floor is inactive. The
+compact saddle then solves precisely the unconstrained ecological
+equilibrium, not an artificial truncated system. -/
+theorem finitePrimary_saddle_interior_equilibrium {M : ℕ} (hM : 0 < M)
+    (C : Fin M → Fin M → ℝ) (KR KS KN : ℝ)
+    (hKR : 0 < KR) (hKS : 0 < KS) (hKN : 0 < KN)
+    (r s n : Fin M → ℝ)
+    (hx : (r,s) ∈ empiricalPrimalSet M KR KS)
+    (hn : n ∈ empiricalBall M KN)
+    (hrB : empiricalNorm r < KR) (hsB : empiricalNorm s < KS)
+    (hnB : empiricalNorm n < KN)
+    (hmax : ∀ y ∈ empiricalBall M KN,
+      finitePrimaryPayoff C r s y (1/10) ≤ finitePrimaryPayoff C r s n (1/10))
+    (hmin : ∀ y ∈ empiricalPrimalSet M KR KS,
+      finitePrimaryPayoff C r s n (1/10) ≤ finitePrimaryPayoff C y.1 y.2 n (1/10))
+    (hV : finitePrimaryPayoff C r s n (1/10) < (M:ℝ)) :
+    Equilibrium C n r ∧ s = invasionSlack C (1/10) r := by
+  have hMr : (0:ℝ) < M := by exact_mod_cast hM
+  have hr : r ∈ empiricalResourceSet M KR := hx.1
+  have hs : s ∈ empiricalSlackSet M KS := hx.2
+  have hrpos (i : Fin M) : 0 < r i := (Real.exp_pos _).trans_le (hr.2 i)
+  have hzero : (0 : Fin M → ℝ) ∈ empiricalBall M KN := by
+    change empiricalNorm (0 : Fin M → ℝ) ≤ KN
+    simpa [empiricalNorm,empiricalInner] using hKN.le
+  have he : empiricalResourceEnergy r < (M:ℝ) := by
+    have h := (hmax 0 hzero).trans_lt hV
+    rwa [finitePrimaryPayoff,flooredResourceEnergy_eq KR r hr,
+      show (∑ i : Fin M, (0 : Fin M → ℝ) i *
+        ((∑ j, C i j*r j)+s i-1/10))=0 by simp,zero_div,add_zero] at h
+  have hF : resourceObjective r < (M:ℝ)^2 := by
+    unfold empiricalResourceEnergy at he
+    have h := (div_lt_iff₀ hMr).mp he
+    simpa [resourceObjective,pow_two] using h
+  have hfloor := resource_floor_inactive hM r hrpos hF
+  apply interior_compact_slack_saddle_equilibrium C (Real.exp (-(M:ℝ)^2))
+    ((M:ℝ)*KR^2) ((M:ℝ)*KS^2) ((M:ℝ)*KN^2) (Real.exp_pos _)
+    r s n hfloor hs.2
+    ((empiricalNorm_lt_iff hM r KR hKR).mp hrB)
+    ((empiricalNorm_lt_iff hM s KS hKS).mp hsB)
+    ((empiricalNorm_lt_iff hM n KN hKN).mp hnB)
+  · intro n' hn'
+    have h := hmax n' ((empiricalNorm_le_iff hM n' KN hKN.le).mpr hn')
+    rw [finitePrimaryPayoff_eq KR C r s n' _ hr,
+      finitePrimaryPayoff_eq KR C r s n _ hr] at h
+    exact (div_le_div_iff_of_pos_right hMr).mp h
+  · intro r' s' hr' hs' hrB' hsB'
+    have hx' : (r',s') ∈ empiricalPrimalSet M KR KS :=
+      ⟨⟨(empiricalNorm_le_iff hM r' KR hKR.le).mpr hrB',hr'⟩,
+        ⟨(empiricalNorm_le_iff hM s' KS hKS.le).mpr hsB',hs'⟩⟩
+    have h := hmin (r',s') hx'
+    change finitePrimaryPayoff C r s n (1/10) ≤
+      finitePrimaryPayoff C r' s' n (1/10) at h
+    rw [finitePrimaryPayoff_eq KR C r s n _ hr,
+      finitePrimaryPayoff_eq KR C r' s' n _ hx'.1] at h
+    exact (div_le_div_iff_of_pos_right hMr).mp h
+
+/-- The final support squeeze: two lower bounds on soft support
+statistics suffice, using the exact ecological complementarity. -/
+theorem equilibrium_packing_of_cutoffs {M : ℕ} (hM : 0 < M)
+    (C : Fin M → Fin M → ℝ) (n r s : Fin M → ℝ)
+    (he : Equilibrium C n r) (hs : s = invasionSlack C (1/10) r)
+    (ρ ε δ : ℝ) (hδ : 0 < δ)
+    (hn : ρ-ε < (∑ i,softSupport δ (n i))/(M:ℝ))
+    (hsl : 1-ρ-ε < (∑ i,softSupport δ (s i))/(M:ℝ)) :
+    |packingFraction n-ρ| < ε := by
+  have hc (i : Fin M) : n i*s i=0 := by
+    rw [hs]
+    unfold invasionSlack
+    have h := (he.2 i).2.2
+    linarith only [h]
+  obtain ⟨hlo,hhi⟩ := normalized_support_sandwich hM n s δ hδ hc
+  apply abs_lt.mpr
+  constructor <;> linarith only [hn,hsl,hlo,hhi]
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -12156,5 +12232,8 @@ theorem compactMinmaxValue_saddle {X Y : Type*}
 #print axioms compactMinmaxValue_le_iff
 #print axioms compactMinmaxValue_lt_iff
 #print axioms compactMinmaxValue_saddle
+
+#print axioms finitePrimary_saddle_interior_equilibrium
+#print axioms equilibrium_packing_of_cutoffs
 
 end PC830Aux
