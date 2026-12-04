@@ -10728,7 +10728,7 @@ theorem empiricalNorm_le_iff {M : ℕ} (hM : 0 < M) (x : Fin M → ℝ)
   · intro hx
     have hsq := Real.sq_sqrt (div_nonneg h0 hMr.le)
     have hn := mul_nonneg (sub_nonneg.mpr hx)
-      (add_nonneg hK (Real.sqrt_nonneg _))
+      (add_nonneg hK (Real.sqrt_nonneg (coordinateNormSq x/(M:ℝ))))
     have hle : coordinateNormSq x/(M:ℝ) ≤ K^2 := by nlinarith only [hsq,hn]
     exact (div_le_iff₀ hMr).mp hle |>.trans_eq (mul_comm _ _)
   · intro hx
@@ -10783,9 +10783,9 @@ theorem empiricalBall_compact (M : ℕ) (hM : 0<M) (K : ℝ) (hK : 0≤K) :
       have hi : (x i)^2 ≤ coordinateNormSq x := by
         exact Finset.single_le_sum (fun j _ => sq_nonneg (x j)) (Finset.mem_univ i)
       have hh := sq_nonneg (|x i|-1/2)
-      rw [sq_abs] at hh
+      have he : |x i|^2=(x i)^2 := sq_abs _
       unfold B
-      nlinarith only [hi,hsq,hh]
+      nlinarith only [hi,hsq,hh,he]
     exact ⟨fun i => (abs_le.mp (hpt i)).1,fun i => (abs_le.mp (hpt i)).2⟩
   exact isCompact_Icc.of_isClosed_subset (empiricalBall_closed M K) hsub
 
@@ -10821,13 +10821,15 @@ def empiricalSlackSet (M : ℕ) (KS : ℝ) : Set (Fin M → ℝ) :=
 theorem empiricalResourceSet_closed (M : ℕ) (KR : ℝ) :
     IsClosed (empiricalResourceSet M KR) := by
   apply (empiricalBall_closed M KR).inter
-  change IsClosed (⋂ i : Fin M, {r : Fin M → ℝ | Real.exp (-(M:ℝ)^2)≤r i})
+  rw [show {r : Fin M → ℝ | ∀ i, Real.exp (-(M:ℝ)^2) ≤ r i} =
+    ⋂ i : Fin M, {r : Fin M → ℝ | Real.exp (-(M:ℝ)^2) ≤ r i} by ext r; simp]
   exact isClosed_iInter (fun i => isClosed_le continuous_const (continuous_apply i))
 
 theorem empiricalSlackSet_closed (M : ℕ) (KS : ℝ) :
     IsClosed (empiricalSlackSet M KS) := by
   apply (empiricalBall_closed M KS).inter
-  change IsClosed (⋂ i : Fin M, {s : Fin M → ℝ | 0≤s i})
+  rw [show {s : Fin M → ℝ | ∀ i, 0 ≤ s i} =
+    ⋂ i : Fin M, {s : Fin M → ℝ | 0 ≤ s i} by ext s; simp]
   exact isClosed_iInter (fun i => isClosed_le continuous_const (continuous_apply i))
 
 theorem empiricalResourceSet_compact (M : ℕ) (hM : 0<M) (KR : ℝ) (hKR : 0≤KR) :
