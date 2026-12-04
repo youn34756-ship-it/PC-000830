@@ -10143,6 +10143,8 @@ theorem GaussianPopulationSolution.forward_value_min {m σ : ℝ}
       ((populationSignedSlackPayoff_ball r s m σ K hK).1 p.n hn)
   · have hball := populationSignedSlackPayoff_ball p.r p.s m σ K hK
     obtain ⟨n,_,hn'⟩ := hball.2
+    change populationSignedSlackPayoff p.r p.s n m σ=
+      populationForwardValue p.r p.s m σ K at hn'
     apply le_antisymm
     · rw [← hn']
       exact p.max_signed n
