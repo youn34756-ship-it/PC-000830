@@ -3727,7 +3727,10 @@ theorem populationResourceEnergy_convex_sublevel {Ω : Type*} [MeasurableSpace �
         ENNReal.ofReal b * populationResourceEnergy μ y :=
       populationResourceEnergy_jensen μ x y a b ha hb hab
     _ ≤ ENNReal.ofReal a*t + ENNReal.ofReal b*t :=
-      add_le_add (mul_le_mul_left' hx _) (mul_le_mul_left' hy _)
+      by
+        change populationResourceEnergy μ x ≤ t at hx
+        change populationResourceEnergy μ y ≤ t at hy
+        gcongr
     _ = t := by rw [← add_mul,← ENNReal.ofReal_add ha hb,hab,ENNReal.ofReal_one,one_mul]
 
 /-- The extended population resource energy is weakly lower
