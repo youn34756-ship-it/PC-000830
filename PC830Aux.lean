@@ -660,6 +660,100 @@ theorem standardGaussian_integration_by_parts
   rw [hneg, integral_neg, neg_neg] at hparts
   exact hparts
 
+
+/-- Smooth surrogate for the event that at least one entry of a
+maximizing row exceeds a threshold. -/
+noncomputable def gordonRowScore {J : Type*} [Fintype J]
+    (φ : ℝ → ℝ) (x : J → ℝ) : ℝ :=
+  1 - ∏ j, (1 - φ (x j))
+
+/-- The smooth surrogate for "every row has a successful entry." -/
+noncomputable def gordonEventScore {I J : Type*} [Fintype I] [Fintype J]
+    (φ : ℝ → ℝ) (x : I → J → ℝ) : ℝ :=
+  ∏ i, gordonRowScore φ (x i)
+
+theorem gordonRowScore_nonneg {J : Type*} [Fintype J]
+    (φ : ℝ → ℝ) (hφ : ∀ t, 0 ≤ φ t ∧ φ t ≤ 1) (x : J → ℝ) :
+    0 ≤ gordonRowScore φ x := by
+  unfold gordonRowScore
+  apply sub_nonneg.mpr
+  exact Finset.prod_le_one (fun j _ => sub_nonneg.mpr (hφ (x j)).2)
+    (fun j _ => by linarith only [(hφ (x j)).1])
+
+theorem gordonEventScore_nonneg {I J : Type*} [Fintype I] [Fintype J]
+    (φ : ℝ → ℝ) (hφ : ∀ t, 0 ≤ φ t ∧ φ t ≤ 1) (x : I → J → ℝ) :
+    0 ≤ gordonEventScore φ x := by
+  unfold gordonEventScore
+  exact Finset.prod_nonneg (fun i _ => gordonRowScore_nonneg φ hφ (x i))
+
+/-- Varying one entry factors the row score into a constant
+times the scalar transition function. -/
+theorem gordonRowScore_update {J : Type*} [Fintype J] [DecidableEq J]
+    (φ : ℝ → ℝ) (x : J → ℝ) (j : J) (t : ℝ) :
+    gordonRowScore φ (Function.update x j t) =
+      1 - (∏ k ∈ Finset.univ.erase j, (1 - φ (x k))) * (1 - φ t) := by
+  unfold gordonRowScore
+  rw [← Finset.prod_erase_mul Finset.univ
+    (fun k => 1 - φ (Function.update x j t k)) (Finset.mem_univ j)]
+  have hprod :
+      (∏ k ∈ Finset.univ.erase j, (1 - φ (Function.update x j t k))) =
+      ∏ k ∈ Finset.univ.erase j, (1 - φ (x k)) := by
+    apply Finset.prod_congr rfl
+    intro k hk
+    rw [Function.update_of_ne (Finset.ne_of_mem_erase hk)]
+  rw [hprod, Function.update_self]
+
+/-- The mixed derivative of two different rows is nonnegative:
+all other row factors are absorbed in K, and the other entries
+of the selected two rows in a and b. This is the cross-row
+analytic condition in the Gaussian interpolation proof. -/
+theorem gordon_cross_row_mixed_derivative
+    (f g : ℝ → ℝ) (x y df dg K a b : ℝ)
+    (hf : HasDerivAt f df x) (hg : HasDerivAt g dg y)
+    (hK : 0 ≤ K) (ha : 0 ≤ a) (hb : 0 ≤ b)
+    (hdf : 0 ≤ df) (hdg : 0 ≤ dg) :
+    HasDerivAt
+      (fun z => deriv (fun w => K * (1 - a + a * f w) *
+        (1 - b + b * g z)) x)
+      (K * (a * df) * (b * dg)) y ∧
+    0 ≤ K * (a * df) * (b * dg) := by
+  have hfx : HasDerivAt (fun w => 1 - a + a * f w) (a * df) x :=
+    (hf.const_mul a).const_add (1 - a)
+  have hgy : HasDerivAt (fun z => 1 - b + b * g z) (b * dg) y :=
+    (hg.const_mul b).const_add (1 - b)
+  have hfun :
+      (fun z => deriv (fun w => K * (1 - a + a * f w) *
+        (1 - b + b * g z)) x) =
+      (fun z => K * (a * df) * (1 - b + b * g z)) := by
+    funext z
+    exact ((hfx.const_mul K).mul_const (1 - b + b * g z)).deriv
+  rw [hfun]
+  exact ⟨hgy.const_mul (K * (a * df)), by positivity⟩
+
+/-- Sign of the covariance-weighted Hessian contraction.
+The within-row contributions vanish; every cross-row contribution
+is nonnegative. The stochastic differentiation of the interpolated
+Gaussian expectation is a separate proof obligation. -/
+theorem gordon_hessian_contraction_nonneg
+    {I J : Type*} [Fintype I] [Fintype J]
+    (D H : (I × J) → (I × J) → ℝ)
+    (hzero : ∀ i j k, D (i, j) (i, k) = 0)
+    (hD : ∀ a b, 0 ≤ D a b)
+    (hH : ∀ a b, a.1 ≠ b.1 → 0 ≤ H a b) :
+    0 ≤ ∑ a, ∑ b, D a b * H a b := by
+  classical
+  apply Finset.sum_nonneg
+  intro a _
+  apply Finset.sum_nonneg
+  intro b _
+  by_cases h : a.1 = b.1
+  · obtain ⟨i, j⟩ := a
+    obtain ⟨k, l⟩ := b
+    change i = k at h
+    subst k
+    rw [hzero, zero_mul]
+  · exact mul_nonneg (hD a b) (hH a b h)
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -687,5 +781,11 @@ theorem standardGaussian_integration_by_parts
 #print axioms standardGaussianDensity_hasDerivAt
 #print axioms standardGaussianDensity_derivative_integrable
 #print axioms standardGaussian_integration_by_parts
+
+#print axioms gordonRowScore_nonneg
+#print axioms gordonEventScore_nonneg
+#print axioms gordonRowScore_update
+#print axioms gordon_cross_row_mixed_derivative
+#print axioms gordon_hessian_contraction_nonneg
 
 end PC830Aux
