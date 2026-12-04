@@ -6132,14 +6132,14 @@ theorem gaussianPopulation_strict_correlation_of_euler
     exact ⟨hz,h1,h2⟩
   have hswap : ∀ᵐ z ∂γ.prod γ, P z.1 z.2 := by
     have hm : MeasurePreserving Prod.swap (γ.prod γ) (γ.prod γ) :=
-      measurePreserving_swap
+      Measure.measurePreserving_swap
     have h := hP
     change ∀ᵐ z ∂γ.prod γ, P z.2 z.1 at h
     have h' : ∀ᵐ z ∂Measure.map Prod.swap (γ.prod γ), P z.2 z.1 := by
       rw [hm.map_eq]
       exact h
     exact ae_of_ae_map measurable_swap.aemeasurable h'
-  have hslice : ∀ᵐ h ∂γ, ∀ᵐ g ∂γ, P h g := ae_ae_of_ae_prod hswap
+  have hslice : ∀ᵐ h ∂γ, ∀ᵐ g ∂γ, P h g := Measure.ae_ae_of_ae_prod hswap
   have hni : Integrable n populationGaussianLaw := (Lp.memLp n).integrable (by norm_num)
   have hgn : Integrable (fun z : ℝ × ℝ => z.1*n z) populationGaussianLaw := by
     apply (population_inner_mul_integrable populationGaussianLaw populationGaussianG n).congr
