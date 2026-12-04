@@ -7861,7 +7861,7 @@ theorem gaussianPopulation_signed_noise_norm_uniform (m : ℝ) (hm : 0 < m) :
   have hv := populationGaussian_mean_nonneg p.n p.consumer_pos
   have hF := populationResourceEnergy_real_ge_one _ p.r p.energy_finite
   have hmin := p.min_resource r 0 (populationReference_energy_finite m hm) (populationPositiveCone_zero _)
-  rw [populationSignedSlackPayoff_expand,inner_zero_right,add_zero] at hmin
+  rw [p.value_eq,populationSignedSlackPayoff_expand r 0 p.n m σ,inner_zero_right,add_zero] at hmin
   have h := hupper σ hσ hs p.n p.consumer_pos
   rw [populationPayoff_coe_real _ _ _ _ _ _ _ _ (populationReference_energy_finite m hm),
     EReal.coe_le_coe_iff] at h
@@ -7947,12 +7947,13 @@ theorem GaussianPopulationSolution.zero_disorder_energy_gap {σ : ℝ}
   let n0 := (19/2:ℝ) • e
   have hr0 := populationConstantResource_energy (1/20) (by norm_num)
   have hn0 : n0 ∈ populationPositiveCone populationGaussianLaw :=
-    populationPositiveCone_smul _ _ _ (by norm_num) populationGaussianOne_positive
+    populationPositiveCone_smul populationGaussianLaw populationGaussianOne
+      populationGaussianOne_positive (19/2) (by norm_num)
   have hslack := population_inner_nonneg _ n0 p.s hn0 p.slack_pos
   have hmax := p.max_signed n0
-  rw [populationSignedSlackPayoff_expand] at hmax
+  rw [p.value_eq,populationSignedSlackPayoff_expand p.r p.s n0 (1/10) σ] at hmax
   have hmin := p.min_resource r0 0 hr0.1 (populationPositiveCone_zero _)
-  rw [p.value_eq,populationSignedSlackPayoff_expand,inner_zero_right,add_zero] at hmin
+  rw [p.value_eq,populationSignedSlackPayoff_expand r0 0 p.n (1/10) σ,inner_zero_right,add_zero] at hmin
   have he : ⟪e,e⟫_ℝ=1 := by rw [real_inner_self_eq_norm_sq]; simp [e,populationGaussianOne_norm]
   have hg : ⟪g,e⟫_ℝ=0 := populationGaussianG_centered
   have hh : ⟪h,e⟫_ℝ=0 := populationGaussianH_centered
@@ -7963,10 +7964,10 @@ theorem GaussianPopulationSolution.zero_disorder_energy_gap {σ : ℝ}
     exact (abs_le.mp hh).1
   have hcor' := mul_le_mul_of_nonneg_left hcor (show 0 ≤ σ*(19/2) by positivity)
   change (populationRealPayoff populationGaussianLaw e g h (1/10) σ p.r n0+
-      ⟪n0,p.s⟫_ℝ) ≤ populationSignedSlackPayoff p.r p.s p.n (1/10) σ at hmax
+      ⟪n0,p.s⟫_ℝ) ≤ (populationResourceEnergy populationGaussianLaw p.r).toReal at hmax
   -- The right hand side of the preceding display is the saddle energy;
   -- the slack pairing remains nonnegative.
-  change populationSignedSlackPayoff p.r p.s p.n (1/10) σ ≤
+  change (populationResourceEnergy populationGaussianLaw p.r).toReal ≤
     populationRealPayoff populationGaussianLaw e g h (1/10) σ r0 p.n at hmin
   unfold populationRealPayoff n0 at hmax
   simp only [real_inner_smul_left,real_inner_smul_right,norm_smul,
