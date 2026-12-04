@@ -8369,6 +8369,228 @@ theorem populationPayoff_noise_error
     _ = _ := by ring
 
 
+
+/-- Slicing any Gaussian-measurable set by the second coordinate gives
+a continuous distribution function, even for an irregular set. -/
+noncomputable def gaussianSliceMass (S : Set (ℝ × ℝ)) (a : ℝ) : ℝ :=
+  populationGaussianLaw.real (S ∩ Prod.snd ⁻¹' Set.Iic a)
+
+theorem gaussianSliceMass_mono (S : Set (ℝ × ℝ)) : Monotone (gaussianSliceMass S) := by
+  intro a b hab
+  apply measureReal_mono
+  intro z hz
+  exact ⟨hz.1,le_trans hz.2 hab⟩
+
+theorem gaussianSliceMass_increment (S : Set (ℝ × ℝ)) (hS : MeasurableSet S)
+    (a b : ℝ) (hab : a ≤ b) :
+    gaussianSliceMass S b-gaussianSliceMass S a ≤ b-a := by
+  let A := S ∩ Prod.snd ⁻¹' Set.Iic a
+  let B := S ∩ Prod.snd ⁻¹' Set.Iic b
+  have hA : MeasurableSet A := hS.inter (measurable_snd measurableSet_Iic)
+  have hAB : A ⊆ B := fun z hz => ⟨hz.1,le_trans hz.2 hab⟩
+  have hsub : B \ A ⊆ Prod.snd ⁻¹' Set.Icc a b := by
+    intro z hz
+    refine ⟨?_,hz.1.2⟩
+    by_contra! h
+    exact hz.2 ⟨hz.1.1,h.le⟩
+  change populationGaussianLaw.real B-populationGaussianLaw.real A ≤ b-a
+  rw [← measureReal_sdiff hAB hA]
+  calc
+    _ ≤ populationGaussianLaw.real (Prod.snd ⁻¹' Set.Icc a b) :=
+      measureReal_mono hsub
+    _ = _ := populationGaussian_snd_measureReal _ measurableSet_Icc
+    _ ≤ _ := standardGaussian_interval_real_le a b hab
+
+theorem gaussianSliceMass_continuous (S : Set (ℝ × ℝ)) (hS : MeasurableSet S) :
+    Continuous (gaussianSliceMass S) := by
+  apply (show LipschitzWith 1 (gaussianSliceMass S) from ?_).continuous
+  apply LipschitzWith.of_dist_le_mul
+  intro a b
+  simp only [NNReal.coe_one,one_mul,Real.dist_eq]
+  rcases le_total a b with hab | hba
+  · rw [abs_of_nonpos (sub_nonpos.mpr (gaussianSliceMass_mono S hab)),
+      abs_of_nonpos (sub_nonpos.mpr hab),neg_sub,neg_sub]
+    exact gaussianSliceMass_increment S hS a b hab
+  · rw [abs_of_nonneg (sub_nonneg.mpr (gaussianSliceMass_mono S hba)),
+      abs_of_nonneg (sub_nonneg.mpr hba)]
+    exact gaussianSliceMass_increment S hS b a hba
+
+theorem gaussianSnd_tail (R : ℝ) (hR : 0 < R) :
+    populationGaussianLaw.real {z | R ≤ |z.2|} ≤ 1/R^2 := by
+  have hMark := mul_meas_ge_le_integral_of_nonneg
+    (ae_of_all populationGaussianLaw (fun z : ℝ × ℝ => sq_nonneg z.2))
+    populationGaussian_snd_memLp.integrable_sq (R^2)
+  rw [populationGaussian_snd_second_moment] at hMark
+  have hsub : {z : ℝ × ℝ | R ≤ |z.2|} ⊆ {z : ℝ × ℝ | R^2 ≤ z.2^2} := by
+    intro z hz
+    change R ≤ |z.2| at hz
+    change R^2 ≤ z.2^2
+    rw [← sq_abs z.2]
+    exact pow_le_pow_left₀ hR.le hz 2
+  have hle := measureReal_mono (μ := populationGaussianLaw) hsub
+  apply (le_div_iff₀ (sq_pos_of_pos hR)).mpr
+  have hh := mul_le_mul_of_nonneg_left hle (sq_nonneg R)
+  nlinarith only [hh,hMark]
+
+/-- Arbitrary prescribed mass can be cut out of any measurable subset
+of the actual two-dimensional Gaussian law. No abstract nonatomic
+splitting or transport hypothesis is needed. -/
+theorem populationGaussian_exists_subset_mass
+    (S : Set (ℝ × ℝ)) (hS : MeasurableSet S)
+    (c : ℝ) (hc : 0 ≤ c) (hcm : c ≤ populationGaussianLaw.real S) :
+    ∃ T ⊆ S, MeasurableSet T ∧ populationGaussianLaw.real T=c := by
+  by_cases hc0 : c=0
+  · exact ⟨∅,Set.empty_subset _,MeasurableSet.empty,by simp [hc0]⟩
+  by_cases hcS : c=populationGaussianLaw.real S
+  · exact ⟨S,Set.Subset.rfl,hS,hcS.symm⟩
+  let d := min c (populationGaussianLaw.real S-c)
+  have hd : 0 < d := lt_min (lt_of_le_of_ne hc (Ne.symm hc0))
+    (sub_pos.mpr (lt_of_le_of_ne hcm hcS))
+  let R := Real.sqrt (2/d)
+  have hR : 0 < R := Real.sqrt_pos.2 (by positivity)
+  have hR2 : R^2=2/d := Real.sq_sqrt (by positivity)
+  have htail := gaussianSnd_tail R hR
+  have hrecip : 1/R^2=d/2 := by rw [hR2]; field_simp [hd.ne']
+  rw [hrecip] at htail
+  have hd1 : d ≤ c := min_le_left _ _
+  have hd2 : d ≤ populationGaussianLaw.real S-c := min_le_right _ _
+  have hlow : gaussianSliceMass S (-R) ≤ c := by
+    have hsub : S ∩ Prod.snd ⁻¹' Set.Iic (-R) ⊆ {z | R ≤ |z.2|} := by
+      intro z hz
+      have hz' : z.2 ≤ -R := hz.2
+      change R ≤ |z.2|
+      rw [abs_of_nonpos (by linarith : z.2 ≤ 0)]
+      linarith
+    have hh := measureReal_mono (μ := populationGaussianLaw) hsub
+    change gaussianSliceMass S (-R) ≤ _ at hh
+    linarith only [hh,htail,hd1,hd]
+  have hhigh : c ≤ gaussianSliceMass S R := by
+    let U := S ∩ Prod.snd ⁻¹' Set.Iic R
+    have hU : MeasurableSet U := hS.inter (measurable_snd measurableSet_Iic)
+    have hsub : S \ U ⊆ {z | R ≤ |z.2|} := by
+      intro z hz
+      have hz' : R < z.2 := by
+        by_contra! h
+        exact hz.2 ⟨hz.1,h⟩
+      change R ≤ |z.2|
+      exact hz'.le.trans (le_abs_self _)
+    have hh := measureReal_mono (μ := populationGaussianLaw) hsub
+    rw [measureReal_sdiff (show U ⊆ S from Set.inter_subset_left) hU] at hh
+    change populationGaussianLaw.real S-gaussianSliceMass S R ≤ _ at hh
+    linarith only [hh,htail,hd2,hd]
+  obtain ⟨a,ha⟩ := intermediate_value_univ₂
+    (gaussianSliceMass_continuous S hS) (continuous_const : Continuous (fun _ : ℝ => c))
+    hlow hhigh
+  exact ⟨S ∩ Prod.snd ⁻¹' Set.Iic a,Set.inter_subset_left,
+    hS.inter (measurable_snd measurableSet_Iic),ha⟩
+
+/-- Finite lists of prescribed nonnegative masses can be allocated
+disjointly within an arbitrary measurable Gaussian set. -/
+theorem populationGaussian_allocate_masses (n : ℕ)
+    (S : Set (ℝ × ℝ)) (hS : MeasurableSet S) (w : Fin n → ℝ)
+    (hw : ∀ i, 0 ≤ w i) (ht : (∑ i,w i) ≤ populationGaussianLaw.real S) :
+    ∃ E : Fin n → Set (ℝ × ℝ),
+      (∀ i, E i ⊆ S) ∧ (∀ i, MeasurableSet (E i)) ∧
+      (∀ i, populationGaussianLaw.real (E i)=w i) ∧
+      Pairwise (Disjoint on E) := by
+  induction n generalizing S with
+  | zero =>
+    exact ⟨Fin.elim0,fun i => Fin.elim0 i,fun i => Fin.elim0 i,
+      fun i => Fin.elim0 i,fun i => Fin.elim0 i⟩
+  | succ n ih =>
+    rw [Fin.sum_univ_succ] at ht
+    have hrest : 0 ≤ ∑ i : Fin n,w i.succ :=
+      Finset.sum_nonneg (fun i _ => hw i.succ)
+    obtain ⟨T,hTS,hTm,hT⟩ := populationGaussian_exists_subset_mass S hS
+      (w 0) (hw 0) (by linarith)
+    have hrem : (∑ i : Fin n,w i.succ) ≤ populationGaussianLaw.real (S \ T) := by
+      rw [measureReal_sdiff hTS hTm,hT]
+      linarith
+    obtain ⟨F,hFS,hFm,hF,hFd⟩ := ih (S \ T) (hS.diff hTm)
+      (fun i => w i.succ) (fun i => hw i.succ) hrem
+    let E : Fin (n+1) → Set (ℝ × ℝ) := Fin.cases T F
+    refine ⟨E,?_,?_,?_,?_⟩
+    · intro i
+      refine Fin.cases ?_ (fun j => ?_) i
+      · exact hTS
+      · exact (hFS j).trans Set.sdiff_subset
+    · intro i
+      exact Fin.cases hTm hFm i
+    · intro i
+      exact Fin.cases hT hF i
+    · intro i j hij
+      revert j
+      refine Fin.cases ?_ (fun k => ?_) i
+      · intro j hj
+        refine Fin.cases ?_ (fun l => ?_) j
+        · exact (hj rfl).elim
+        · apply Set.disjoint_left.mpr
+          intro z hz hzf
+          exact (hFS l hzf).2 hz
+      · intro j hj
+        refine Fin.cases ?_ (fun l => ?_) j
+        · apply Set.disjoint_left.mpr
+          intro z hzf hz
+          exact (hFS k hzf).2 hz
+        · exact hFd (fun h => hj (congrArg Fin.succ h))
+
+/-- L2 control implies convergence of the precise bounded support
+tests, with a deterministic Lipschitz error bound. -/
+theorem population_integral_abs_le_norm (x : Lp ℝ 2 populationGaussianLaw) :
+    (∫ z,|x z| ∂populationGaussianLaw) ≤ ‖x‖ := by
+  let μ := populationGaussianLaw
+  have hm : MemLp (fun z => |x z|) 2 μ := by
+    simpa only [Real.norm_eq_abs] using (Lp.memLp x).norm
+  let y := hm.toLp (fun z => |x z|)
+  have hAE : y =ᵐ[μ] (fun z => |x z|) := MemLp.coeFn_toLp hm
+  have hn : ‖y‖=‖x‖ := by
+    have hs : ‖y‖^2=‖x‖^2 := by
+      rw [← real_inner_self_eq_norm_sq,← real_inner_self_eq_norm_sq,
+        population_inner_integral_mul,population_inner_integral_mul]
+      apply integral_congr_ae
+      filter_upwards [hAE] with z hz
+      rw [hz]
+      nlinarith only [sq_abs (x z)]
+    nlinarith only [hs,norm_nonneg y,norm_nonneg x]
+  have hi := populationGaussian_mean_le_norm y
+  rw [populationGaussian_mean_integral,hn] at hi
+  rwa [integral_congr_ae hAE] at hi
+
+theorem populationSoftSupport_integrable (δ : ℝ) (x : Lp ℝ 2 populationGaussianLaw) :
+    Integrable (fun z => softSupport δ (x z)) populationGaussianLaw := by
+  apply (integrable_const (1:ℝ)).mono'
+    ((softSupport_continuous δ).comp_aestronglyMeasurable (Lp.aestronglyMeasurable x))
+  exact ae_of_all _ (fun z => by
+    rw [Real.norm_of_nonneg (softSupport_nonneg _ _)]
+    exact softSupport_le_one _ _)
+
+theorem populationSoftSupport_integral_gap (δ : ℝ) (hδ : 0 < δ)
+    (x y : Lp ℝ 2 populationGaussianLaw) :
+    |(∫ z,softSupport δ (x z) ∂populationGaussianLaw)-
+      (∫ z,softSupport δ (y z) ∂populationGaussianLaw)| ≤ ‖x-y‖/δ := by
+  let μ := populationGaussianLaw
+  have hi : Integrable (fun z => |(x-y) z|/δ) μ :=
+    (((Lp.memLp (x-y)).integrable (by norm_num)).abs).div_const δ
+  have hbound := norm_integral_le_of_norm_le hi
+    (show ∀ᵐ z ∂μ, ‖softSupport δ (x z)-softSupport δ (y z)‖ ≤ |(x-y) z|/δ from by
+      filter_upwards [Lp.coeFn_sub x y] with z hz
+      rw [Real.norm_eq_abs,hz]
+      exact softSupport_abs_gap δ (x z) (y z) hδ)
+  rw [Real.norm_eq_abs,integral_sub (populationSoftSupport_integrable δ x)
+    (populationSoftSupport_integrable δ y),integral_div] at hbound
+  exact hbound.trans (div_le_div_of_nonneg_right (population_integral_abs_le_norm (x-y)) hδ.le)
+
+/-- Empirical support tests are controlled by L2 distance under any
+exact equal-mass realization. -/
+theorem GaussianEqualMassPartition.softSupport_gap {M : ℕ}
+    (P : GaussianEqualMassPartition M) (v : Fin M → ℝ)
+    (x : Lp ℝ 2 populationGaussianLaw) (δ : ℝ) (hδ : 0 < δ) :
+    |(∑ i,softSupport δ (v i))/(M:ℝ)-
+      (∫ z,softSupport δ (x z) ∂populationGaussianLaw)| ≤ ‖P.step v-x‖/δ := by
+  rw [← P.integral_test v (softSupport δ)]
+  exact populationSoftSupport_integral_gap δ hδ (P.step v) x
+
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -8749,5 +8971,25 @@ theorem populationPayoff_noise_error
 #print axioms GaussianEqualMassPartition.energy_step
 #print axioms GaussianEqualMassPartition.auxiliary_payoff
 #print axioms populationPayoff_noise_error
+
+#print axioms gaussianSliceMass_mono
+
+#print axioms gaussianSliceMass_increment
+
+#print axioms gaussianSliceMass_continuous
+
+#print axioms gaussianSnd_tail
+
+#print axioms populationGaussian_exists_subset_mass
+
+#print axioms populationGaussian_allocate_masses
+
+#print axioms population_integral_abs_le_norm
+
+#print axioms populationSoftSupport_integrable
+
+#print axioms populationSoftSupport_integral_gap
+
+#print axioms GaussianEqualMassPartition.softSupport_gap
 
 end PC830Aux
