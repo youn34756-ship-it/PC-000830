@@ -10614,11 +10614,14 @@ theorem standardGaussianPi_mvPolynomial_ne_zero (d : ℕ)
     have hc : q.coeff k ≠ 0 := Polynomial.mem_support_iff.mp hk
     let γ : Measure ℝ := gaussianReal 0 1
     let ν : Measure (Fin d → ℝ) := standardGaussianPi d
+    letI : IsProbabilityMeasure ν := by
+      dsimp [ν, standardGaussianPi]
+      infer_instance
     let e := MeasurableEquiv.piFinSuccAbove (fun _ : Fin (d+1) => ℝ) (0 : Fin (d+1))
     have hm : MeasurePreserving e (standardGaussianPi (d+1)) (γ.prod ν) :=
       measurePreserving_piFinSuccAbove (fun _ : Fin (d+1) => γ) (0 : Fin (d+1))
-    have he (t : ℝ) (y : Fin d → ℝ) : e.symm (t,y) = Fin.cons t y := by
-      change (0 : Fin (d+1)).insertNth t y = Fin.cons t y
+    have he (t : ℝ) (y : Fin d → ℝ) : e.symm (t,y) = (Fin.cons t y : Fin (d+1) → ℝ) := by
+      change (0 : Fin (d+1)).insertNth t y = (Fin.cons t y : Fin (d+1) → ℝ)
       funext i
       refine Fin.cases ?_ (fun j => ?_) i
       · simp [Fin.insertNth_apply_same]
@@ -10671,8 +10674,8 @@ theorem gaussianProduct_mvPolynomial_ne_zero {K : Type*} [Fintype K]
   rw [MvPolynomial.eval_rename] at hz
   have he : E z ∘ e = z := by
     funext i
-    change z (e.symm (e i)) = z i
-    rw [e.symm_apply_apply]
+    change E z (e i) = z i
+    simp only [E, MeasurableEquiv.piCongrLeft_apply_apply, e.symm_apply_apply]
   rwa [he] at hz
 
 /-- Every square matrix with independent nondegenerate Gaussian
@@ -10681,14 +10684,14 @@ deterministic mean matrix. -/
 theorem affine_gaussian_matrix_det_ne_zero (M : ℕ)
     (A : Matrix (Fin M) (Fin M) ℝ) (a : ℝ) (ha : a ≠ 0) :
     ∀ᵐ z ∂gaussianProduct (Fin M × Fin M),
-      (fun i j => A i j + a*z (i,j) : Matrix (Fin M) (Fin M) ℝ).det ≠ 0 := by
+      Matrix.det (fun i j => A i j + a*z (i,j) : Matrix (Fin M) (Fin M) ℝ) ≠ 0 := by
   classical
   let B : Matrix (Fin M) (Fin M) (MvPolynomial (Fin M × Fin M) ℝ) :=
     fun i j => MvPolynomial.C (A i j) + MvPolynomial.C a * MvPolynomial.X (i,j)
   let p := B.det
   have he (z : (Fin M × Fin M) → ℝ) :
       MvPolynomial.eval z p =
-        (fun i j => A i j + a*z (i,j) : Matrix (Fin M) (Fin M) ℝ).det := by
+        Matrix.det (fun i j => A i j + a*z (i,j) : Matrix (Fin M) (Fin M) ℝ) := by
     change (MvPolynomial.eval z) B.det = _
     rw [RingHom.map_det]
     congr 1
@@ -10698,7 +10701,7 @@ theorem affine_gaussian_matrix_det_ne_zero (M : ℕ)
     ((1 : Matrix (Fin M) (Fin M) ℝ) ij.1 ij.2 - A ij.1 ij.2)/a
   have hz : (fun i j => A i j + a*z₀ (i,j) : Matrix (Fin M) (Fin M) ℝ) = 1 := by
     ext i j
-    change A i j + a*((1 : Matrix (Fin M) (Fin M) ℝ) i j - A i j)/a = _
+    change A i j + a*(((1 : Matrix (Fin M) (Fin M) ℝ) i j - A i j)/a) = _
     field_simp [ha]
     <;> ring
   have hp : p ≠ 0 := by
