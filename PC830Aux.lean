@@ -6732,10 +6732,11 @@ theorem resource_ratio_tangent (x r w k : ℝ) (hx : 0 < x) (hr : 0 < r)
     have hh := congrArg (fun z : ℝ => z*r) hwr
     change (1+w)*r=r⁻¹*r at hh
     nlinarith only [hh,hi]
+  have hprod : (1+w)*x=r⁻¹*x := congrArg (fun z : ℝ => z*x) hwr
   rw [hwr]
   unfold resourceCost
   simp only [div_eq_mul_inv] at h
-  nlinarith only [h,h1,hw]
+  nlinarith only [h,h1,hprod]
 
 /-- A quantitative energy tangent bound using the mean resource ratio.
 No transport or compactness is needed for this deterministic estimate. -/
@@ -6792,13 +6793,14 @@ theorem populationEnergy_ratio_gap
     nlinarith only [h]
   have hL : Integrable (fun z => (1-M⁻¹)*(u z*x z)-Real.log M) μ :=
     (hi.const_mul _).sub (integrable_const _)
+  have h12 : Integrable (fun z => resourceCost (x z)-resourceCost (r z)) μ := hix.sub hir
   have hR : Integrable (fun z => resourceCost (x z)-resourceCost (r z)+
-      w z*(x-r : Lp ℝ 2 μ) z) μ := (hix.sub hir).add hwi
+      w z*(x-r : Lp ℝ 2 μ) z) μ := h12.add hwi
   have h := integral_mono_ae hL hR hpoint
   rw [integral_sub (hi.const_mul _) (integrable_const _),integral_const_mul,integral_const,
-    integral_add (hix.sub hir) hwi,integral_sub hix hir,
-    ← population_inner_integral_mul,← population_inner_integral_mul,← her,← hex] at h
-  simp only [measure_univ,ENNReal.toReal_one,one_smul] at h
+    integral_add h12 hwi,integral_sub hix hir,
+    ← population_inner_integral_mul μ u x,← population_inner_integral_mul μ w (x-r),← her,← hex] at h
+  simp at h
   change (1-M⁻¹)*M-Real.log M≤_ at h
   have hiM : M⁻¹*M=1 := inv_mul_cancel₀ hM.ne'
   change 0 < M ∧ (Real.sqrt M-1)^2≤_
@@ -6825,13 +6827,13 @@ theorem population_ray_anchor_bound {E : Type*}
     calc
       _ = |-(⟪u,x⟫_ℝ-k)+(⟪u,x⟫_ℝ-1)| := by congr 1; ring
       _ ≤ |-(⟪u,x⟫_ℝ-k)|+|⟪u,x⟫_ℝ-1| := abs_add_le _ _
-      _ ≤ _ := by rw [abs_neg]; exact add_le_add_right hC _
+      _ ≤ _ := by rw [abs_neg]; exact add_le_add hC le_rfl
   have he : x-r=d+(k-1) • r := by unfold d; module
   calc
     ‖x-r‖≤‖d‖+‖(k-1) • r‖ := by rw [he]; exact norm_add_le _ _
-    _ = ‖d‖+|k-1|*‖r‖ := by rw [norm_smul,Real.norm_eq_abs]
+    _ = ‖d‖+|k-1| * ‖r‖ := by rw [norm_smul,Real.norm_eq_abs]
     _ ≤ ‖d‖+(‖u‖*‖d‖+|⟪u,x⟫_ℝ-1|)*‖r‖ :=
-      add_le_add_left (mul_le_mul_of_nonneg_right hk (norm_nonneg r)) _
+      add_le_add le_rfl (mul_le_mul_of_nonneg_right hk (norm_nonneg r))
     _ = _ := by change _=(1+‖r‖*‖u‖)*‖d‖+‖r‖*|⟪u,x⟫_ℝ-1|; ring
 
 
@@ -6926,7 +6928,9 @@ theorem GaussianPopulationSolution.zero_boundary_null {m σ : ℝ}
   have ha : 0 < σ*⟪populationGaussianG,p.n⟫_ℝ/‖p.r‖ :=
     div_pos (mul_pos hσ p.G_pos) hq
   have hc : 0 < σ*‖p.r‖ := mul_pos hσ hq
-  have heq := Lp.ext_iff.mp p.slack_eq
+  have heq : (populationSlackCoeff p.r m σ+p.s : Lp ℝ 2 populationGaussianLaw) =ᵐ[populationGaussianLaw]
+      ((-σ*⟪populationGaussianH,p.r⟫_ℝ/‖p.n‖) • p.n : Lp ℝ 2 populationGaussianLaw) := by
+    rw [p.slack_eq]
   have hslack : ∀ᵐ z ∂populationGaussianLaw, p.n z=0 → p.s z=0 →
       p.r z+⟪populationGaussianOne,p.r⟫_ℝ-m+(σ*‖p.r‖)*z.1=0 := by
     let b := -σ*⟪populationGaussianH,p.r⟫_ℝ/‖p.n‖
