@@ -1275,6 +1275,94 @@ theorem gaussianSmoothComparison {I : Type*} [Fintype I] {d : ℕ}
   have hle := hmono (a := 0) (b := Real.pi / 2) ⟨le_rfl, hp⟩ ⟨hp, le_rfl⟩ hp
   simpa [Ψ, K, μ, Real.sin_pi_div_two, Real.cos_pi_div_two] using hle
 
+
+/-- First derivative of a smooth maximizing-row score along an
+arbitrary coordinatewise differentiable curve. -/
+theorem gordonRowScore_chain {J : Type*} [Fintype J] [DecidableEq J]
+    (φ φ' : ℝ → ℝ) (hφ : ∀ x, HasDerivAt φ (φ' x) x)
+    (x : ℝ → J → ℝ) (u : ℝ) (v : J → ℝ)
+    (hx : ∀ j, HasDerivAt (fun t => x t j) (v j) u) :
+    HasDerivAt (fun t => gordonRowScore φ (x t))
+      (∑ j, (∏ k ∈ Finset.univ.erase j, (1 - φ (x u k))) *
+        (φ' (x u j) * v j)) u := by
+  have hentry (j : J) :
+      HasDerivAt (fun t => 1 - φ (x t j)) (-(φ' (x u j) * v j)) u :=
+    ((hφ (x u j)).comp u (hx j)).const_sub 1
+  have hp := (HasDerivAt.fun_finsetProd (u := Finset.univ)
+    (fun j _ => hentry j)).const_sub 1
+  unfold gordonRowScore
+  simpa only [smul_eq_mul, mul_neg, Finset.sum_neg_distrib, neg_neg] using hp
+
+/-- The gradient entries of the smooth finite min-max event. -/
+noncomputable def gordonGradient {I J : Type*} [Fintype I] [Fintype J]
+    [DecidableEq I] [DecidableEq J] (φ φ' : ℝ → ℝ)
+    (a : I × J) (X : (I × J) → ℝ) : ℝ :=
+  (∏ i ∈ Finset.univ.erase a.1, gordonRowScore φ (fun j => X (i, j))) *
+    (∏ j ∈ Finset.univ.erase a.2, (1 - φ (X (a.1, j)))) * φ' (X a)
+
+/-- Full directional chain rule for the smooth min-max event.
+The gradient here is the explicit product formula, not an assumed
+abstract differentiability hypothesis. -/
+theorem gordonEventScore_chain {I J : Type*} [Fintype I] [Fintype J]
+    [DecidableEq I] [DecidableEq J]
+    (φ φ' : ℝ → ℝ) (hφ : ∀ x, HasDerivAt φ (φ' x) x)
+    (X : ℝ → (I × J) → ℝ) (u : ℝ) (v : (I × J) → ℝ)
+    (hX : ∀ a, HasDerivAt (fun t => X t a) (v a) u) :
+    HasDerivAt (fun t => gordonEventScore φ (fun i j => X t (i, j)))
+      (∑ a, gordonGradient φ φ' a (X u) * v a) u := by
+  have hrow (i : I) := gordonRowScore_chain φ φ' hφ
+    (fun t j => X t (i, j)) u (fun j => v (i, j)) (fun j => hX (i, j))
+  have hp := HasDerivAt.fun_finsetProd (u := Finset.univ) (fun i _ => hrow i)
+  unfold gordonEventScore
+  convert hp using 1
+  rw [Fintype.sum_prod_type]
+  simp only [gordonGradient, smul_eq_mul, Finset.mul_sum]
+  apply Finset.sum_congr rfl
+  intro i _
+  apply Finset.sum_congr rfl
+  intro j _
+  ring
+
+theorem gordonGradient_continuous {I J : Type*} [Fintype I] [Fintype J]
+    [DecidableEq I] [DecidableEq J] (φ φ' : ℝ → ℝ)
+    (hφ : Continuous φ) (hφ' : Continuous φ') (a : I × J) :
+    Continuous (gordonGradient φ φ' a) := by
+  unfold gordonGradient gordonRowScore
+  fun_prop
+
+theorem gordonGradient_bound {I J : Type*} [Fintype I] [Fintype J]
+    [DecidableEq I] [DecidableEq J] (φ φ' : ℝ → ℝ)
+    (hφ : ∀ x, 0 ≤ φ x ∧ φ x ≤ 1)
+    (D : ℝ) (hD : ∀ x, ‖φ' x‖ ≤ D)
+    (a : I × J) (X : (I × J) → ℝ) :
+    ‖gordonGradient φ φ' a X‖ ≤ D := by
+  let P := ∏ i ∈ Finset.univ.erase a.1, gordonRowScore φ (fun j => X (i, j))
+  let Q := ∏ j ∈ Finset.univ.erase a.2, (1 - φ (X (a.1, j)))
+  have hrow (i : I) : gordonRowScore φ (fun j => X (i, j)) ≤ 1 := by
+    unfold gordonRowScore
+    have hprod : 0 ≤ ∏ j, (1 - φ (X (i, j))) :=
+      Finset.prod_nonneg (fun j _ => sub_nonneg.mpr (hφ _).2)
+    linarith
+  have hP0 : 0 ≤ P :=
+    Finset.prod_nonneg (fun i _ => gordonRowScore_nonneg φ hφ _)
+  have hP1 : P ≤ 1 :=
+    Finset.prod_le_one₀ (fun i _ => gordonRowScore_nonneg φ hφ _) (fun i _ => hrow i)
+  have hQ0 : 0 ≤ Q := Finset.prod_nonneg (fun j _ => sub_nonneg.mpr (hφ _).2)
+  have hQ1 : Q ≤ 1 := Finset.prod_le_one₀
+    (fun j _ => sub_nonneg.mpr (hφ _).2) (fun j _ => by linarith [(hφ (X (a.1, j))).1])
+  change ‖P * Q * φ' (X a)‖ ≤ D
+  rw [norm_mul, norm_mul, Real.norm_of_nonneg hP0, Real.norm_of_nonneg hQ0]
+  have hPQ : P * Q ≤ 1 := by
+    calc
+      P * Q ≤ 1 * Q := mul_le_mul_of_nonneg_right hP1 hQ0
+      _ = Q := one_mul _
+      _ ≤ 1 := hQ1
+  calc
+    P * Q * ‖φ' (X a)‖ ≤ 1 * ‖φ' (X a)‖ :=
+      mul_le_mul_of_nonneg_right hPQ (norm_nonneg _)
+    _ = ‖φ' (X a)‖ := one_mul _
+    _ ≤ D := hD _
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -1326,5 +1414,10 @@ theorem gaussianSmoothComparison {I : Type*} [Fintype I] {d : ℕ}
 #print axioms gaussian_interpolation_covariance
 
 #print axioms gaussianSmoothComparison
+
+#print axioms gordonRowScore_chain
+#print axioms gordonEventScore_chain
+#print axioms gordonGradient_continuous
+#print axioms gordonGradient_bound
 
 end PC830Aux
