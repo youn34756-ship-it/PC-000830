@@ -1534,6 +1534,112 @@ theorem gordonGradient_chain {I J : Type*} [Fintype I] [Fintype J]
     exact Finset.sum_congr rfl hcross]
   ring
 
+
+/-- Gordon's smooth event comparison for finite arrays, allowing arbitrary
+deterministic shifts. The only covariance assumptions are the usual
+within-row equality and cross-row inequality. -/
+theorem gordonSmoothEventComparison {I J : Type*} [Fintype I] [Fintype J]
+    [DecidableEq I] [DecidableEq J] {d : ℕ}
+    (A B : (I × J) → Fin (d + 1) → ℝ)
+    (shift : (I × J) → ℝ)
+    (hAB : ∀ a b, (∑ i, A a i * B b i) = 0)
+    (hBA : ∀ a b, (∑ i, B a i * A b i) = 0)
+    (hrow : ∀ a b, a.1 = b.1 →
+      (∑ i, A a i * A b i) = ∑ i, B a i * B b i)
+    (hcross : ∀ a b, a.1 ≠ b.1 →
+      (∑ i, B a i * B b i) ≤ ∑ i, A a i * A b i)
+    (φ φ' φ'' : ℝ → ℝ)
+    (hdφ : ∀ x, HasDerivAt φ (φ' x) x)
+    (hdφ' : ∀ x, HasDerivAt φ' (φ'' x) x)
+    (hcφ : Continuous φ) (hcφ' : Continuous φ') (hcφ'' : Continuous φ'')
+    (hφ : ∀ x, 0 ≤ φ x ∧ φ x ≤ 1) (hφ' : ∀ x, 0 ≤ φ' x)
+    (D E : ℝ) (hD0 : 0 ≤ D) (hE0 : 0 ≤ E)
+    (hD : ∀ x, ‖φ' x‖ ≤ D) (hE : ∀ x, ‖φ'' x‖ ≤ E) :
+    (∫ z, gordonEventScore φ (fun i j => gaussianLinearImage B z (i,j) + shift (i,j))
+        ∂standardGaussianPi (d + 1)) ≤
+      ∫ z, gordonEventScore φ (fun i j => gaussianLinearImage A z (i,j) + shift (i,j))
+        ∂standardGaussianPi (d + 1) := by
+  let tr : ((I × J) → ℝ) → ((I × J) → ℝ) := fun x a => x a + shift a
+  let f : ((I × J) → ℝ) → ℝ := fun x => gordonEventScore φ (fun i j => tr x (i,j))
+  let G : (I × J) → ((I × J) → ℝ) → ℝ := fun a x => gordonGradient φ φ' a (tr x)
+  let H : (I × J) → (I × J) → ((I × J) → ℝ) → ℝ :=
+    fun a b x => gordonHessian φ φ' φ'' a b (tr x)
+  have htr : Continuous tr := by
+    unfold tr
+    fun_prop
+  have hf : Continuous f := by
+    unfold f tr gordonEventScore gordonRowScore
+    fun_prop
+  have hG (a : I × J) : Continuous (G a) :=
+    (gordonGradient_continuous φ φ' hcφ hcφ' a).comp htr
+  have hH (a b : I × J) : Continuous (H a b) :=
+    (gordonHessian_continuous φ φ' φ'' hcφ hcφ' hcφ'' a b).comp htr
+  have hchain (x : ℝ → (I × J) → ℝ) (u : ℝ) (v : (I × J) → ℝ)
+      (hx : ∀ a, HasDerivAt (fun t => x t a) (v a) u) :
+      HasDerivAt (fun t => f (x t)) (∑ a, G a (x u) * v a) u :=
+    gordonEventScore_chain φ φ' hdφ (fun t => tr (x t)) u v
+      (fun a => (hx a).add_const (shift a))
+  have hchainG (a : I × J) (x : ℝ → (I × J) → ℝ) (u : ℝ) (v : (I × J) → ℝ)
+      (hx : ∀ b, HasDerivAt (fun t => x t b) (v b) u) :
+      HasDerivAt (fun t => G a (x t)) (∑ b, H a b (x u) * v b) u :=
+    gordonGradient_chain φ φ' φ'' hdφ hdφ' a (fun t => tr (x t)) u v
+      (fun b => (hx b).add_const (shift b))
+  have hw (a b : I × J) (x : (I × J) → ℝ) :
+      0 ≤ ((∑ i, A a i * A b i) - (∑ i, B a i * B b i)) * H a b x := by
+    by_cases hab : a.1 = b.1
+    · rw [hrow a b hab, sub_self, zero_mul]
+    · exact mul_nonneg (sub_nonneg.mpr (hcross a b hab))
+        (gordonHessian_cross_nonneg φ φ' φ'' hφ hφ' a b (tr x) hab)
+  exact gaussianSmoothComparison A B hAB hBA f G H hf hG hH 1 D (max E (D * D)) hD0
+    (fun x => gordonEventScore_bound φ hφ _)
+    (fun a x => gordonGradient_bound φ φ' hφ D hD a (tr x))
+    (fun a b x => gordonHessian_bound φ φ' φ'' hφ D E hD0 hE0 hD hE a b (tr x))
+    hchain hchainG hw
+
+/-- A continuous function that vanishes outside [0,1] is bounded. -/
+private theorem bounded_of_zero_outside_unit (f : ℝ → ℝ) (hf : Continuous f)
+    (hz : ∀ x, x ∉ Set.Icc (0 : ℝ) 1 → f x = 0) :
+    ∃ D : ℝ, 0 ≤ D ∧ ∀ x, ‖f x‖ ≤ D := by
+  obtain ⟨b, hb⟩ := (isCompact_Icc : IsCompact (Set.Icc (0 : ℝ) 1)).bddAbove_image
+    (f := fun x => ‖f x‖) hf.norm.continuousOn
+  refine ⟨max 0 b, le_max_left _ _, fun x => ?_⟩
+  by_cases hx : x ∈ Set.Icc (0 : ℝ) 1
+  · exact (hb ⟨x, hx, rfl⟩).trans (le_max_right _ _)
+  · rw [hz x hx, norm_zero]
+    exact le_max_left _ _
+
+/-- The standard smooth transition has uniformly bounded first and
+second derivatives. The bounds follow from its constant tails and
+compactness, with no asymptotic regularity assumption. -/
+theorem smoothTransition_derivative_bounds :
+    ∃ D E : ℝ, 0 ≤ D ∧ 0 ≤ E ∧
+      (∀ x, ‖deriv Real.smoothTransition x‖ ≤ D) ∧
+      (∀ x, ‖deriv (deriv Real.smoothTransition) x‖ ≤ E) := by
+  have h2 : ContDiff ℝ 2 Real.smoothTransition := Real.smoothTransition.contDiff
+  have h1 : ContDiff ℝ 1 (deriv Real.smoothTransition) := h2.deriv'
+  have hz (x : ℝ) (hx : x ∉ Set.Icc (0 : ℝ) 1) : deriv Real.smoothTransition x = 0 := by
+    by_cases h : x < 0
+    · have he : Real.smoothTransition =ᶠ[𝓝 x] (fun _ : ℝ => (0 : ℝ)) := by
+        filter_upwards [eventually_lt_nhds h] with y hy
+        exact Real.smoothTransition.zero_of_nonpos hy.le
+      rw [he.deriv_eq, deriv_const]
+    · have hx' : 1 < x := by
+        by_contra! hn
+        exact hx ⟨le_of_not_gt h, hn⟩
+      have he : Real.smoothTransition =ᶠ[𝓝 x] (fun _ : ℝ => (1 : ℝ)) := by
+        filter_upwards [eventually_gt_nhds hx'] with y hy
+        exact Real.smoothTransition.one_of_one_le hy.le
+      rw [he.deriv_eq, deriv_const]
+  have hzz (x : ℝ) (hx : x ∉ Set.Icc (0 : ℝ) 1) :
+      deriv (deriv Real.smoothTransition) x = 0 := by
+    have he : deriv Real.smoothTransition =ᶠ[𝓝 x] (fun _ : ℝ => (0 : ℝ)) := by
+      filter_upwards [isClosed_Icc.isOpen_compl.mem_nhds hx] with y hy
+      exact hz y hy
+    rw [he.deriv_eq, deriv_const]
+  obtain ⟨D, hD, hDb⟩ := bounded_of_zero_outside_unit _ h1.continuous hz
+  obtain ⟨E, hE, hEb⟩ := bounded_of_zero_outside_unit _ h1.continuous_deriv_one hzz
+  exact ⟨D, E, hD, hE, hDb, hEb⟩
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -1596,5 +1702,8 @@ theorem gordonGradient_chain {I J : Type*} [Fintype I] [Fintype J]
 #print axioms gordonEventScore_bound
 #print axioms gordonHessian_bound
 #print axioms gordonGradient_chain
+
+#print axioms gordonSmoothEventComparison
+#print axioms smoothTransition_derivative_bounds
 
 end PC830Aux
