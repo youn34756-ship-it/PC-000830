@@ -589,6 +589,77 @@ theorem packing_success_probability_of_bad_bounds
         exact hω (hInclude i ω hx (lt_of_not_ge hbad))
     _ ≤ _ := measure_union_le _ _
 
+
+open ProbabilityTheory
+
+/-- Differentiation of the standard normal density. -/
+theorem standardGaussianDensity_hasDerivAt (x : ℝ) :
+    HasDerivAt (gaussianPDFReal 0 1) (-x * gaussianPDFReal 0 1 x) x := by
+  have hq : HasDerivAt (fun y : ℝ => -(y ^ 2) / 2) (-x) x := by
+    convert (((hasDerivAt_id x).pow 2).neg.div_const (2 : ℝ)) using 1 <;> ring
+  have he := hq.exp.const_mul ((Real.sqrt (2 * Real.pi))⁻¹)
+  simp only [gaussianPDFReal, NNReal.coe_one, mul_one, sub_zero]
+  convert he using 1 <;> ring
+
+/-- Absolute integrability of the derivative of the Gaussian density. -/
+theorem standardGaussianDensity_derivative_integrable :
+    Integrable (fun x : ℝ => -x * gaussianPDFReal 0 1 x) := by
+  have h : Integrable (fun x : ℝ => x * Real.exp (-(1 / 2 : ℝ) * x ^ 2)) :=
+    integrable_mul_exp_neg_mul_sq (by norm_num)
+  have h' := h.const_mul (-((Real.sqrt (2 * Real.pi))⁻¹))
+  apply h'.congr
+  filter_upwards [] with x
+  simp only [gaussianPDFReal, NNReal.coe_one, mul_one, sub_zero]
+  rw [show -(x ^ 2) / 2 = -(1 / 2 : ℝ) * x ^ 2 by ring]
+  ring
+
+private theorem integrable_mul_bounded_continuous (f g : ℝ → ℝ)
+    (hf : Integrable f) (hg : Continuous g) (B : ℝ)
+    (hB : ∀ x, ‖g x‖ ≤ B) :
+    Integrable (f * g) := by
+  refine (hf.norm.mul_const B).mono' (hf.aestronglyMeasurable.mul
+    hg.aestronglyMeasurable) ?_
+  filter_upwards [] with x
+  change ‖f x * g x‖ ≤ ‖f x‖ * B
+  rw [norm_mul]
+  exact mul_le_mul_of_nonneg_left (hB x) (norm_nonneg _)
+
+/-- One-dimensional Gaussian integration by parts (Stein's identity)
+for a C1 test function with bounded values and bounded derivative.
+The integrability assumptions of improper integration by parts are
+proved from the normal density and the bounds, not assumed as axioms.
+This is one analytic ingredient of Gaussian interpolation. -/
+theorem standardGaussian_integration_by_parts
+    (f f' : ℝ → ℝ)
+    (hderiv : ∀ x, HasDerivAt f (f' x) x)
+    (hf' : Continuous f') (B D : ℝ)
+    (hB : ∀ x, ‖f x‖ ≤ B) (hD : ∀ x, ‖f' x‖ ≤ D) :
+    (∫ x, f' x ∂gaussianReal 0 1) =
+      ∫ x, x * f x ∂gaussianReal 0 1 := by
+  let p : ℝ → ℝ := gaussianPDFReal 0 1
+  have hp : Integrable p := integrable_gaussianPDFReal 0 1
+  have hp' : Integrable (fun x => -x * p x) :=
+    standardGaussianDensity_derivative_integrable
+  have hf : Continuous f := continuous_iff_continuousAt.mpr
+    (fun x => (hderiv x).continuousAt)
+  have hparts := integral_mul_deriv_eq_deriv_mul_of_integrable
+    (u := p) (u' := fun x => -x * p x) (v := f) (v' := f')
+    (fun x _ => standardGaussianDensity_hasDerivAt x)
+    (fun x _ => hderiv x)
+    (integrable_mul_bounded_continuous p f' hp hf' D hD)
+    (integrable_mul_bounded_continuous (fun x => -x * p x) f hp' hf B hB)
+    (integrable_mul_bounded_continuous p f hp hf B hB)
+  rw [integral_gaussianReal_eq_integral_smul (by norm_num : (1 : ℝ≥0) ≠ 0),
+      integral_gaussianReal_eq_integral_smul (by norm_num : (1 : ℝ≥0) ≠ 0)]
+  simp only [smul_eq_mul]
+  change (∫ x, p x * f' x) = ∫ x, p x * (x * f x)
+  have hneg : (fun x : ℝ => (-x * p x) * f x) =
+      (fun x : ℝ => -(p x * (x * f x))) := by
+    funext x
+    ring
+  rw [hneg, integral_neg, neg_neg] at hparts
+  exact hparts
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -612,5 +683,9 @@ theorem packing_success_probability_of_bad_bounds
 
 #print axioms packing_bad_probability_of_cutoffs
 #print axioms packing_success_probability_of_bad_bounds
+
+#print axioms standardGaussianDensity_hasDerivAt
+#print axioms standardGaussianDensity_derivative_integrable
+#print axioms standardGaussian_integration_by_parts
 
 end PC830Aux
