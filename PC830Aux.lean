@@ -7251,6 +7251,111 @@ theorem GaussianPopulationSolution.reverse_ray_test_formula {m σ : ℝ}
   have hlin2 := congrArg (fun z : ℝ => k*z) hL
   nlinarith only [hlin1,hlin2]
 
+
+/-- Norm and inner-product localization of the combined invasion
+coefficient in any real Hilbert space. -/
+theorem population_slack_distance_sq_bound {E : Type*}
+    [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    (z n : E) (b e δ : ℝ) (hb : 0≤b) (he : 0≤e)
+    (hNorm : ‖z‖≤b*‖n‖+e) (hInner : b*‖n‖^2-δ≤⟪n,z⟫_ℝ) :
+    ‖z-b • n‖^2≤2*(b*‖n‖)*e+e^2+2*b*δ := by
+  rw [norm_sub_sq_real,norm_smul,Real.norm_of_nonneg hb,real_inner_smul_right,
+    real_inner_comm n z]
+  have hs : ‖z‖^2≤(b*‖n‖+e)^2 := by
+    have hp := mul_nonneg (sub_nonneg.mpr hNorm) (show 0≤b*‖n‖+e+‖z‖ by positivity)
+    nlinarith only [hp]
+  have hh := mul_le_mul_of_nonneg_left hInner (show 0≤2*b by positivity)
+  nlinarith only [hs,hh]
+
+/-- Quantitative slack localization in the forward orientation from
+the exact ball maximum, the resource tangent and the actual saddle. -/
+theorem GaussianPopulationSolution.forward_slack_bound {m σ : ℝ}
+    (p : GaussianPopulationSolution m σ) (hσ : 0<σ)
+    (x s : Lp ℝ 2 populationGaussianLaw) (K : ℝ)
+    (hK : 0<K) (hnK : ‖p.n‖≤K)
+    (hx : populationResourceEnergy populationGaussianLaw x≠⊤)
+    (hs : s ∈ populationPositiveCone populationGaussianLaw) :
+    let U := (populationResourceEnergy populationGaussianLaw x).toReal+
+      K*max 0 (‖populationSlackCoeff x m σ+s‖+σ*⟪populationGaussianH,x⟫_ℝ)
+    let Δ := U-populationSignedSlackPayoff p.r p.s p.n m σ
+    let ε := ‖x-p.r‖
+    let b := -σ*⟪populationGaussianH,p.r⟫_ℝ/‖p.n‖
+    let E := σ*ε+(Δ+‖populationResourceGradient p.r p.n σ‖*ε)/K
+    let δ := Δ+σ*‖p.n‖*ε
+    0≤Δ ∧ ‖s-p.s‖≤Real.sqrt (2*(b*‖p.n‖)*E+E^2+2*b*δ)+(2+σ)*ε := by
+  let r := p.r
+  let n := p.n
+  let h := populationGaussianH
+  let w := populationResourceGradient r n σ
+  let V := populationSignedSlackPayoff r p.s n m σ
+  let F := (populationResourceEnergy populationGaussianLaw x).toReal
+  let z := populationSlackCoeff x m σ+s
+  let U := F+K*max 0 (‖z‖+σ*⟪h,x⟫_ℝ)
+  let Δ := U-V
+  let ε := ‖x-r‖
+  let b := -σ*⟪h,r⟫_ℝ/‖n‖
+  let E := σ*ε+(Δ+‖w‖*ε)/K
+  let δ := Δ+σ*‖n‖*ε
+  have hp : 0<‖n‖ := norm_pos_iff.mpr p.consumer_nonzero
+  have hb : 0<b := div_pos (mul_pos_of_neg_of_neg (neg_neg_of_pos hσ) p.H_neg) hp
+  have hd : -σ*⟪h,r⟫_ℝ=b*‖n‖ := by unfold b; field_simp [hp.ne']
+  have hV : V=(populationResourceEnergy populationGaussianLaw r).toReal := p.value_eq
+  have hA : V≤populationSignedSlackPayoff x s n m σ := p.min_resource x s hx hs
+  have hAU : populationSignedSlackPayoff x s n m σ≤U :=
+    (populationSignedSlackPayoff_ball x s m σ K hK.le).1 n hnK
+  have hΔ : 0≤Δ := sub_nonneg.mpr (hA.trans hAU)
+  have hF : F≤U := by
+    unfold U
+    have hp := mul_nonneg hK.le (le_max_left 0 (‖z‖+σ*⟪h,x⟫_ℝ))
+    linarith only [hp]
+  have htan := populationEnergy_tangent populationGaussianLaw r x w p.energy_finite hx
+    (populationResourceGradient_ae r n σ p.resource_euler)
+  have hW : ⟪w,x-r⟫_ℝ≤‖w‖*ε := real_inner_le_norm _ _
+  have hF' : V-‖w‖*ε≤F := by
+    change (populationResourceEnergy populationGaussianLaw r).toReal-⟪w,x-r⟫_ℝ≤F at htan
+    linarith only [hV,htan,hW]
+  have hH : |⟪h,x⟫_ℝ-⟪h,r⟫_ℝ|≤ε := by
+    have hh := abs_real_inner_le_norm h (x-r)
+    rw [inner_sub_right] at hh
+    simpa [h,populationGaussianH_norm,ε] using hh
+  have hH' := (abs_le.mp hH)
+  have hmax : K*(‖z‖+σ*⟪h,x⟫_ℝ)≤Δ+‖w‖*ε := by
+    have hh := mul_le_mul_of_nonneg_left (le_max_right 0 (‖z‖+σ*⟪h,x⟫_ℝ)) hK.le
+    have heq : U=F+K*max 0 (‖z‖+σ*⟪h,x⟫_ℝ) := rfl
+    have hDeq : Δ=U-V := rfl
+    linarith only [hh,heq,hDeq,hF']
+  have hN : ‖z‖≤b*‖n‖+E := by
+    have hh := (le_div_iff₀ hK).mpr (by simpa only [mul_comm] using hmax)
+    have hhh := mul_le_mul_of_nonneg_left hH'.1 hσ.le
+    unfold E
+    nlinarith only [hh,hhh,hd]
+  have hI : b*‖n‖^2-δ≤⟪n,z⟫_ℝ := by
+    change V≤F+⟪n,z⟫_ℝ+σ*‖n‖*⟪h,x⟫_ℝ at hA
+    have hhh := mul_le_mul_of_nonneg_left hH'.2 (show 0≤σ*‖n‖ by positivity)
+    have hdd := congrArg (fun y : ℝ => y*‖n‖) hd
+    have hDeq : Δ=U-V := rfl
+    unfold δ
+    nlinarith only [hA,hF,hhh,hdd,hDeq]
+  have hE : 0≤E := by
+    unfold E ε
+    positivity
+  have hsq := population_slack_distance_sq_bound z n b E δ hb.le hE hN hI
+  have hZ : ‖z-b • n‖≤Real.sqrt (2*(b*‖n‖)*E+E^2+2*b*δ) := by
+    rw [← Real.sqrt_sq (norm_nonneg (z-b • n))]
+    exact Real.sqrt_le_sqrt hsq
+  have hc : populationSlackCoeff r m σ+p.s=b • n := p.slack_eq
+  have heq : s-p.s=(z-b • n)-(populationSlackCoeff x m σ-populationSlackCoeff r m σ) := by
+    rw [← hc]
+    unfold z
+    abel
+  change 0≤Δ ∧ ‖s-p.s‖≤_
+  refine ⟨hΔ,?_⟩
+  calc
+    ‖s-p.s‖≤‖z-b • n‖+‖populationSlackCoeff x m σ-populationSlackCoeff r m σ‖ := by
+      rw [heq]
+      exact norm_sub_le _ _
+    _≤_ := add_le_add hZ (populationSlackCoeff_lipschitz r x m σ hσ.le)
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -7581,5 +7686,8 @@ theorem GaussianPopulationSolution.reverse_ray_test_formula {m σ : ℝ}
 #print axioms GaussianPopulationSolution.mass_balance
 #print axioms GaussianPopulationSolution.resource_mean_lt_one
 #print axioms GaussianPopulationSolution.reverse_ray_test_formula
+
+#print axioms population_slack_distance_sq_bound
+#print axioms GaussianPopulationSolution.forward_slack_bound
 
 end PC830Aux
