@@ -4990,6 +4990,221 @@ theorem gaussianPopulation_exists_normInterior_saddle (m : ℝ) (hm : 0 < m) :
     hF hFR hVupper hVlower hKR hKN
   exact ⟨KN,by linarith,r,hr,n,hn,hf,hnorm.1,hnorm.2,hmax,hmin⟩
 
+
+theorem extendedResourceCost_ge_one (x : ℝ) : 1 ≤ extendedResourceCost x := by
+  by_cases hx : 0 < x
+  · rw [extendedResourceCost,if_pos hx,← ENNReal.ofReal_one]
+    exact ENNReal.ofReal_le_ofReal (resourceCost_ge_one x hx)
+  · simp [extendedResourceCost,hx]
+
+theorem extendedResourceCost_eq_one_iff (x : ℝ) :
+    extendedResourceCost x=1 ↔ x=1 := by
+  constructor
+  · intro h
+    by_cases hx : 0 < x
+    · by_contra hn
+      have hstrict : 1 < resourceCost x := by
+        unfold resourceCost
+        linarith only [Real.log_lt_sub_one_of_pos hx hn]
+      have ht : (1 : ℝ≥0∞) < ENNReal.ofReal (resourceCost x) := by
+        rw [← ENNReal.ofReal_one]
+        exact (ENNReal.ofReal_lt_ofReal_iff (by linarith : 0 < resourceCost x)).mpr hstrict
+      rw [extendedResourceCost,if_pos hx] at h
+      rw [h] at ht
+      exact (lt_irrefl 1) ht
+    · simp [extendedResourceCost,hx] at h
+  · rintro rfl
+    norm_num [extendedResourceCost,resourceCost]
+
+/-- The unique energy minimizer on a probability space has resources
+equal to one almost everywhere. -/
+theorem populationResourceEnergy_eq_one_ae {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) [IsProbabilityMeasure μ] (r : Lp ℝ 2 μ)
+    (h : populationResourceEnergy μ r = 1) :
+    ∀ᵐ ω ∂μ, r ω=1 := by
+  have hm : AEMeasurable (fun ω => extendedResourceCost (r ω)) μ :=
+    extendedResourceCost_measurable.comp_aemeasurable (Lp.aestronglyMeasurable r).aemeasurable
+  have hnon : (fun _ : Ω => (1 : ℝ≥0∞)) ≤ᵐ[μ] (fun ω => extendedResourceCost (r ω)) :=
+    ae_of_all _ (fun ω => extendedResourceCost_ge_one (r ω))
+  have hzero : (∫⁻ ω, extendedResourceCost (r ω)-1 ∂μ)=0 := by
+    have hs := lintegral_sub' (μ := μ) (f := fun ω => extendedResourceCost (r ω))
+      (g := fun _ : Ω => (1 : ℝ≥0∞)) aemeasurable_const (by simp) hnon
+    change (∫⁻ ω, extendedResourceCost (r ω)-1 ∂μ) =
+      populationResourceEnergy μ r - (∫⁻ _ : Ω, (1 : ℝ≥0∞) ∂μ) at hs
+    simpa [h] using hs
+  have hEq := (lintegral_eq_zero_iff' (hm.sub aemeasurable_const)).mp hzero
+  filter_upwards [hEq] with ω hω
+  have hle : extendedResourceCost (r ω) ≤ 1 := tsub_eq_zero_iff_le.mp hω
+  exact (extendedResourceCost_eq_one_iff _).mp
+    (le_antisymm hle (extendedResourceCost_ge_one _))
+
+theorem populationGaussian_energy_one_unique (r : Lp ℝ 2 populationGaussianLaw)
+    (h : populationResourceEnergy populationGaussianLaw r = 1) :
+    r=populationGaussianOne := by
+  apply Lp.ext
+  filter_upwards [populationResourceEnergy_eq_one_ae _ r h,populationGaussianOne_ae] with z hz ho
+  exact hz.trans ho.symm
+
+/-- The Gaussian tail direction is nonzero at every finite threshold,
+using equivalence of the Gaussian and Lebesgue null sets. -/
+theorem populationGaussianTail_nonzero (T : ℝ) (hT : 0 ≤ T) :
+    populationGaussianTail T hT ≠ 0 := by
+  intro hz
+  have hzero := Lp.eq_zero_iff_ae_eq_zero.mp hz
+  have hae : ∀ᵐ z ∂populationGaussianLaw, z.1 ≤ T := by
+    filter_upwards [hzero,populationGaussianTail_ae T hT] with z h0 h1
+    have hm : max 0 (z.1-T)=0 := h1.symm.trans h0
+    have hl := le_max_right (0 : ℝ) (z.1-T)
+    linarith only [hm,hl]
+  have hp : populationGaussianLaw {z : ℝ × ℝ | T < z.1}=0 := by
+    simpa only [ae_iff,not_le] using hae
+  have hm := measurePreserving_fst (μ := gaussianReal 0 1) (ν := gaussianReal 0 1)
+  have hγ : gaussianReal 0 1 (Set.Ioi T)=0 := by
+    rw [← hm.map_eq,Measure.map_apply measurable_fst measurableSet_Ioi]
+    exact hp
+  have hv := (gaussianReal_absolutelyContinuous' 0 (by norm_num : (1 : ℝ≥0) ≠ 0)) hγ
+  rw [Real.volume_Ioi] at hv
+  exact ENNReal.top_ne_zero hv
+
+/-- The positive-part tail obeys the exact identity
+<G,w> - T<1,w> = ||w||². -/
+theorem populationGaussianTail_correlation (T : ℝ) (hT : 0 ≤ T) :
+    ⟪populationGaussianG,populationGaussianTail T hT⟫_ℝ -
+      T*⟪populationGaussianOne,populationGaussianTail T hT⟫_ℝ =
+      ‖populationGaussianTail T hT‖^2 := by
+  let w := populationGaussianTail T hT
+  rw [← real_inner_smul_left,← inner_sub_left,← real_inner_self_eq_norm_sq]
+  rw [population_inner_integral_mul,population_inner_integral_mul]
+  apply integral_congr_ae
+  filter_upwards [populationGaussianG_ae,populationGaussianOne_ae,populationGaussianTail_ae T hT,
+    Lp.coeFn_sub populationGaussianG (T • populationGaussianOne),Lp.coeFn_smul T populationGaussianOne]
+    with z hg he hw hsub hsm
+  rw [hsub]
+  change (populationGaussianG z-(T • populationGaussianOne : Lp ℝ 2 populationGaussianLaw) z)*w z =
+    w z*w z
+  rw [hsm]
+  change (populationGaussianG z-T*populationGaussianOne z)*w z=w z*w z
+  rw [hg,he,mul_one]
+  change w z=max 0 (z.1-T) at hw
+  rw [hw]
+  by_cases h : 0 ≤ z.1-T
+  · simp [max_eq_right h]
+  · simp [max_eq_left (le_of_not_ge h)]
+
+/-- A finite-valued Gaussian saddle cannot have zero abundance when
+0 < m < 2 and a nonzero constant multiplier is feasible. -/
+theorem gaussianPopulation_saddle_consumer_nonzero (m σ KR KN : ℝ)
+    (hm : m < 2) (hKR : 1 ≤ KR) (hKN : 0 < KN)
+    (r n : Lp ℝ 2 populationGaussianLaw)
+    (hf : populationResourceEnergy populationGaussianLaw r ≠ ⊤)
+    (hmax : ∀ n' ∈ populationDomain populationGaussianLaw populationGaussianG KN,
+      populationPayoff populationGaussianLaw populationGaussianOne populationGaussianG populationGaussianH m σ r n' ≤
+      populationPayoff populationGaussianLaw populationGaussianOne populationGaussianG populationGaussianH m σ r n)
+    (hmin : ∀ r' ∈ populationDomain populationGaussianLaw (-populationGaussianH) KR,
+      populationPayoff populationGaussianLaw populationGaussianOne populationGaussianG populationGaussianH m σ r n ≤
+      populationPayoff populationGaussianLaw populationGaussianOne populationGaussianG populationGaussianH m σ r' n) :
+    n ≠ 0 := by
+  intro hz
+  subst n
+  have h := hmin populationGaussianOne (populationGaussianOne_feasible KR hKR)
+  have h1 : populationResourceEnergy populationGaussianLaw r ≤ 1 := by
+    simpa [populationPayoff,populationGaussianOne_energy] using h
+  have he : populationResourceEnergy populationGaussianLaw r = 1 :=
+    le_antisymm h1 (populationResourceEnergy_ge_one _ r)
+  have hr := populationGaussian_energy_one_unique r he
+  subst r
+  let t := KN/2
+  have ht : 0 < t := by unfold t; positivity
+  let n' := t • populationGaussianOne
+  have hn' : n' ∈ populationDomain populationGaussianLaw populationGaussianG KN := by
+    refine ⟨populationPositiveCone_smul _ _ populationGaussianOne_positive _ ht.le,?_,?_⟩
+    · unfold n' t
+      rw [norm_smul,Real.norm_of_nonneg (by positivity : 0 ≤ KN/2),populationGaussianOne_norm,mul_one]
+      linarith
+    · unfold n'
+      rw [real_inner_smul_right,populationGaussianG_centered,mul_zero]
+  have h := hmax n' hn'
+  have hi : ⟪populationGaussianOne,populationGaussianOne⟫_ℝ = 1 := by
+    rw [real_inner_self_eq_norm_sq,populationGaussianOne_norm]
+    norm_num
+  rw [populationPayoff_coe_real _ _ _ _ _ _ _ _ (by rw [populationGaussianOne_energy]; simp),
+    populationPayoff_coe_real _ _ _ _ _ _ _ _ (by rw [populationGaussianOne_energy]; simp),
+    EReal.coe_le_coe_iff] at h
+  unfold populationRealPayoff n' at h
+  simp only [populationGaussianOne_energy,ENNReal.toReal_one,hi,real_inner_smul_left,
+    real_inner_smul_right,populationGaussianG_centered,populationGaussianH_centered,
+    inner_zero_left,inner_zero_right,norm_zero,mul_zero,zero_mul,add_zero] at h
+  have hp := mul_pos (sub_pos.mpr hm) ht
+  nlinarith only [h,hp]
+
+/-- Strict negativity of the resource Gaussian correlation once the
+consumer norm bound is inactive. A positive tail direction increases
+the linear consumer payoff if the H constraint were active. -/
+theorem gaussianPopulation_saddle_H_strict (m σ KN : ℝ)
+    (hm : 0 < m) (hσ : 0 < σ)
+    (r n : Lp ℝ 2 populationGaussianLaw)
+    (hr : r ∈ populationPositiveCone populationGaussianLaw)
+    (hf : populationResourceEnergy populationGaussianLaw r ≠ ⊤)
+    (hH : ⟪populationGaussianH,r⟫_ℝ ≤ 0)
+    (hn : n ∈ populationDomain populationGaussianLaw populationGaussianG KN)
+    (hnB : ‖n‖ < KN)
+    (hmax : ∀ n' ∈ populationDomain populationGaussianLaw populationGaussianG KN,
+      populationPayoff populationGaussianLaw populationGaussianOne populationGaussianG populationGaussianH m σ r n' ≤
+      populationPayoff populationGaussianLaw populationGaussianOne populationGaussianG populationGaussianH m σ r n) :
+    ⟪populationGaussianH,r⟫_ℝ < 0 := by
+  by_contra! hnot
+  have h0 := le_antisymm hH hnot
+  let q := ‖r‖
+  have hq : 0 < q := norm_pos_iff.mpr (populationResourceEnergy_nonzero _ r hf)
+  let T := m/(σ*q)
+  have hT : 0 < T := by unfold T; positivity
+  let w := populationGaussianTail T hT.le
+  have hw : 0 < ‖w‖ := norm_pos_iff.mpr (populationGaussianTail_nonzero T hT.le)
+  have hwp : w ∈ populationPositiveCone populationGaussianLaw := populationGaussianTail_positive T hT.le
+  have hwmean := populationGaussian_mean_nonneg w hwp
+  have hcorr : ⟪populationGaussianG,w⟫_ℝ-T*⟪populationGaussianOne,w⟫_ℝ=‖w‖^2 :=
+    populationGaussianTail_correlation T hT.le
+  have hwG : 0 ≤ ⟪populationGaussianG,w⟫_ℝ := by
+    have hp := mul_nonneg hT.le hwmean
+    nlinarith only [hcorr,hp,sq_nonneg ‖w‖]
+  let δ := (KN-‖n‖)/(2*‖w‖)
+  have hδ : 0 < δ := by unfold δ; positivity
+  have hδw : δ*(2*‖w‖)=KN-‖n‖ := by
+    unfold δ
+    exact div_mul_cancel₀ _ (by positivity : 2*‖w‖ ≠ 0)
+  let n' := n+δ • w
+  have hn' : n' ∈ populationDomain populationGaussianLaw populationGaussianG KN := by
+    refine ⟨populationPositiveCone_add _ _ _ hn.1 (populationPositiveCone_smul _ _ hwp _ hδ.le),?_,?_⟩
+    · calc
+        ‖n'‖ ≤ ‖n‖+‖δ • w‖ := norm_add_le _ _
+        _ = ‖n‖+δ*‖w‖ := by rw [norm_smul,Real.norm_of_nonneg hδ.le]
+        _ ≤ KN := by nlinarith only [hδw,hnB]
+    · unfold n'
+      rw [inner_add_right,real_inner_smul_right]
+      exact add_nonneg hn.2.2 (mul_nonneg hδ.le hwG)
+  have hmax' := hmax n' hn'
+  rw [populationPayoff_coe_real _ _ _ _ _ _ _ _ hf,
+    populationPayoff_coe_real _ _ _ _ _ _ _ _ hf,EReal.coe_le_coe_iff] at hmax'
+  have hwr := population_inner_nonneg populationGaussianLaw w r hwp hr
+  have hrmean := populationGaussian_mean_nonneg r hr
+  have hTmul : σ*q*T=m := by unfold T; field_simp
+  have hnoise : σ*q*⟪populationGaussianG,w⟫_ℝ =
+      m*⟪populationGaussianOne,w⟫_ℝ+σ*q*‖w‖^2 := by
+    have h1 := congrArg (fun x : ℝ => σ*q*x) hcorr
+    have h2 := congrArg (fun x : ℝ => x*⟪populationGaussianOne,w⟫_ℝ) hTmul
+    nlinarith only [h1,h2]
+  have hgain : 0 < ⟪w,r⟫_ℝ +
+      (⟪populationGaussianOne,r⟫_ℝ-m)*⟪populationGaussianOne,w⟫_ℝ +
+      σ*q*⟪populationGaussianG,w⟫_ℝ := by
+    rw [hnoise]
+    have hmprod := mul_nonneg hrmean hwmean
+    have hstrict : 0 < σ*q*‖w‖^2 := by positivity
+    linarith only [hwr,hmprod,hstrict]
+  unfold populationRealPayoff n' at hmax'
+  simp only [h0,mul_zero,add_zero,inner_add_left,inner_add_right,real_inner_smul_left,real_inner_smul_right] at hmax'
+  have hc := mul_pos hδ hgain
+  nlinarith only [hmax',hc]
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -5232,5 +5447,14 @@ theorem gaussianPopulation_exists_normInterior_saddle (m : ℝ) (hm : 0 < m) :
 #print axioms populationReference_weakDisorder_upper
 #print axioms populationPayoff_coe_real
 #print axioms gaussianPopulation_exists_normInterior_saddle
+
+#print axioms extendedResourceCost_ge_one
+#print axioms extendedResourceCost_eq_one_iff
+#print axioms populationResourceEnergy_eq_one_ae
+#print axioms populationGaussian_energy_one_unique
+#print axioms populationGaussianTail_nonzero
+#print axioms populationGaussianTail_correlation
+#print axioms gaussianPopulation_saddle_consumer_nonzero
+#print axioms gaussianPopulation_saddle_H_strict
 
 end PC830Aux
