@@ -8591,6 +8591,117 @@ theorem GaussianEqualMassPartition.softSupport_gap {M : ℕ}
   exact populationSoftSupport_integral_gap δ hδ (P.step v) x
 
 
+
+/-- Complete a disjoint family of partial equal-mass cells without
+disturbing any matched region. The remaining Gaussian mass is allocated
+to the deficits, and the null leftover is assigned to cell zero. -/
+theorem GaussianEqualMassPartition.complete_partial {M : ℕ} (hM : 0 < M)
+    (E : Fin M → Set (ℝ × ℝ)) (hm : ∀ i, MeasurableSet (E i))
+    (hd : Pairwise (Disjoint on E))
+    (hcap : ∀ i, populationGaussianLaw.real (E i) ≤ 1/(M:ℝ)) :
+    ∃ P : GaussianEqualMassPartition M, ∀ i, E i ⊆ P.index ⁻¹' {i} := by
+  classical
+  let μ := populationGaussianLaw
+  let C := ⋃ i, E i
+  let w : Fin M → ℝ := fun i => 1/(M:ℝ)-μ.real (E i)
+  have hC : MeasurableSet C := MeasurableSet.iUnion hm
+  have hsum : μ.real C=∑ i,μ.real (E i) := measureReal_iUnion_fintype hd hm
+  have hw : ∀ i, 0 ≤ w i := fun i => sub_nonneg.mpr (hcap i)
+  have hM' : (M:ℝ) ≠ 0 := by exact_mod_cast hM.ne'
+  have hwSum : (∑ i,w i)=μ.real Cᶜ := by
+    unfold w
+    rw [Finset.sum_sub_distrib,measureReal_compl hC,hsum]
+    have hU : μ.real Set.univ=1 := by simp [μ]
+    rw [hU]
+    simp [hM']
+  obtain ⟨F,hFS,hFm,hF,hFd⟩ :=
+    populationGaussian_allocate_masses M Cᶜ hC.compl w hw hwSum.le
+  let D : Fin M → Set (ℝ × ℝ) := fun i => E i ∪ F i
+  have hDm : ∀ i, MeasurableSet (D i) := fun i => (hm i).union (hFm i)
+  have hcross (i j : Fin M) : Disjoint (E i) (F j) := by
+    apply Set.disjoint_left.mpr
+    intro z he hf
+    exact (hFS j hf) (Set.mem_iUnion.mpr ⟨i,he⟩)
+  have hDd : Pairwise (Disjoint on D) := by
+    intro i j hij
+    change Disjoint (E i ∪ F i) (E j ∪ F j)
+    exact disjoint_union_left.mpr ⟨disjoint_union_right.mpr ⟨hd hij,hcross i j⟩,
+      disjoint_union_right.mpr ⟨(hcross j i).symm,hFd hij⟩⟩
+  have hDmass (i : Fin M) : μ.real (D i)=1/(M:ℝ) := by
+    change μ.real (E i ∪ F i)=_
+    rw [measureReal_union (hcross i i) (hFm i),hF i]
+    unfold w
+    ring
+  let U := ⋃ i,D i
+  have hUm : MeasurableSet U := MeasurableSet.iUnion hDm
+  have hUmass : μ.real U=1 := by
+    rw [show μ.real U=∑ i,μ.real (D i) from measureReal_iUnion_fintype hDd hDm]
+    simp [hDmass,hM']
+  have hNull : μ.real Uᶜ=0 := by
+    rw [measureReal_compl hUm,hUmass]
+    simp [μ]
+  let i0 : Fin M := ⟨0,hM⟩
+  have hex (z : ℝ × ℝ) (hz : z ∈ U) : ∃ i, z ∈ D i :=
+    Set.mem_iUnion.mp hz
+  let idx : ℝ × ℝ → Fin M := fun z =>
+    if hz : z ∈ U then Classical.choose (hex z hz) else i0
+  have hidx (z : ℝ × ℝ) (i : Fin M) (hz : z ∈ D i) : idx z=i := by
+    have hu : z ∈ U := Set.mem_iUnion.mpr ⟨i,hz⟩
+    simp only [idx,dif_pos hu]
+    by_contra hne
+    exact (Set.disjoint_left.mp (hDd hne)) (Classical.choose_spec (hex z hu)) hz
+  have hfiber (i : Fin M) :
+      idx ⁻¹' {i}=D i ∪ (if i=i0 then Uᶜ else ∅) := by
+    ext z
+    change idx z=i ↔ z ∈ D i ∪ (if i=i0 then Uᶜ else ∅)
+    by_cases hz : z ∈ U
+    · have hchoose := Classical.choose_spec (hex z hz)
+      have hind : idx z=Classical.choose (hex z hz) := by simp [idx,hz]
+      constructor
+      · intro hi
+        left
+        rwa [← hi,hind]
+      · intro hi
+        rcases hi with hi|hi
+        · exact hidx z i hi
+        · by_cases he : i=i0 <;> simp [he,hz] at hi
+    · have hi : idx z=i0 := by simp [idx,hz]
+      have hn : z ∉ D i := fun h => hz (Set.mem_iUnion.mpr ⟨i,h⟩)
+      by_cases he : i=i0
+      · simp [hi,he,hz]
+      · have hne : i0≠i := Ne.symm he
+        simp [hi,he,hne,hn]
+  let P : GaussianEqualMassPartition M :=
+    { index := idx
+      measurable_index := measurable_to_countable' (fun i => by
+        rw [hfiber i]
+        apply (hDm i).union
+        split <;> simp [hUm.compl])
+      mass := fun i => by
+        rw [hfiber i]
+        by_cases hi : i=i0
+        · rw [if_pos hi,measureReal_union (show Disjoint (D i) Uᶜ from by
+            apply Set.disjoint_left.mpr
+            intro z hz hzu
+            exact hzu (Set.mem_iUnion.mpr ⟨i,hz⟩)) hUm.compl]
+          change μ.real (D i)+μ.real Uᶜ=_
+          rw [hDmass,hNull,add_zero]
+        · rw [if_neg hi,Set.union_empty]
+          exact hDmass i }
+  refine ⟨P,?_⟩
+  intro i z hz
+  change idx z=i
+  exact hidx z i (Or.inl hz)
+
+/-- Exact equal-mass partitions always exist at each positive sample
+size, independent of the particular empirical sample. -/
+theorem gaussianEqualMassPartition_exists {M : ℕ} (hM : 0 < M) :
+    Nonempty (GaussianEqualMassPartition M) := by
+  obtain ⟨P,_⟩ := GaussianEqualMassPartition.complete_partial hM
+    (fun _ => ∅) (fun _ => MeasurableSet.empty)
+    (fun _ _ _ => disjoint_empty_left) (fun _ => by simp; positivity)
+  exact ⟨P⟩
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -8991,5 +9102,9 @@ theorem GaussianEqualMassPartition.softSupport_gap {M : ℕ}
 #print axioms populationSoftSupport_integral_gap
 
 #print axioms GaussianEqualMassPartition.softSupport_gap
+
+#print axioms GaussianEqualMassPartition.complete_partial
+
+#print axioms gaussianEqualMassPartition_exists
 
 end PC830Aux
