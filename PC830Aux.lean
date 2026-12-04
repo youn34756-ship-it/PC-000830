@@ -2399,7 +2399,7 @@ theorem gordonMatrixCoeff_expand {I J : Type*} [Fintype I] [Fintype J]
       ‖r‖ * ‖n‖ * z (.inl (.inr ())) := by
   classical
   simp only [Fintype.sum_sum_type, Fintype.sum_prod_type, gordonMatrixCoeff,
-    zero_mul, Finset.sum_const_zero, add_zero, Fintype.sum_unique, Unit.default_eq]
+    zero_mul, Finset.sum_const_zero, add_zero, Fintype.sum_unique, PUnit.default_eq_unit]
   congr 1
   apply Finset.sum_congr rfl
   intro i _
@@ -2421,6 +2421,121 @@ theorem gordonVectorCoeff_expand {I J : Type*} [Fintype I] [Fintype J]
     apply Finset.sum_congr rfl
     intro i _
     ring
+
+
+/-- Standard independent Gaussian coordinates indexed by any finite type. -/
+noncomputable def gaussianProduct (K : Type*) [Fintype K] : Measure (K → ℝ) :=
+  Measure.pi (fun _ : K => gaussianReal 0 1)
+
+/-- Gaussian compact-index comparison is invariant under reindexing
+the independent Gaussian coordinates. This removes the artificial
+Fin-indexed representation used to establish multivariate Stein. -/
+theorem gordonCompactComparison_reindex {X Y K : Type*}
+    [MetricSpace X] [MetricSpace Y] [CompactSpace X] [CompactSpace Y]
+    [Nonempty X] [Nonempty Y] [Fintype K] [Nonempty K]
+    (A B : X → Y → K → ℝ) (shift : X → Y → ℝ)
+    (hcA : ∀ i, Continuous (fun xy : X × Y => A xy.1 xy.2 i))
+    (hcB : ∀ i, Continuous (fun xy : X × Y => B xy.1 xy.2 i))
+    (hcS : Continuous (fun xy : X × Y => shift xy.1 xy.2))
+    (hAB : ∀ x y x' y', (∑ i, A x y i * B x' y' i) = 0)
+    (hBA : ∀ x y x' y', (∑ i, B x y i * A x' y' i) = 0)
+    (hrow : ∀ x y y', (∑ i, A x y i * A x y' i) = ∑ i, B x y i * B x y' i)
+    (hcov : ∀ x y x' y', (∑ i, B x y i * B x' y' i) ≤ ∑ i, A x y i * A x' y' i)
+    (c : ℝ) :
+    gaussianProduct K
+      {z | compactMinmaxValue (fun x y => (∑ i, A x y i * z i) + shift x y) < c} ≤
+    gaussianProduct K
+      {z | compactMinmaxValue (fun x y => (∑ i, B x y i * z i) + shift x y) ≤ c} := by
+  classical
+  let d := Fintype.card K - 1
+  have hd : d+1 = Fintype.card K := Nat.sub_add_cancel (Fintype.card_pos : 0 < Fintype.card K)
+  let e : Fin (d+1) ≃ K := (finCongr hd).trans (Fintype.equivFin K).symm
+  let E := MeasurableEquiv.piCongrLeft (fun _ : K => ℝ) e
+  have hm : MeasurePreserving E (standardGaussianPi (d+1)) (gaussianProduct K) :=
+    measurePreserving_piCongrLeft (fun _ : K => gaussianReal 0 1) e
+  have hsum (f : K → ℝ) : (∑ i : Fin (d+1), f (e i)) = ∑ i : K, f i :=
+    Equiv.sum_comp e f
+  have hval (C : X → Y → K → ℝ) (z : Fin (d+1) → ℝ) (x : X) (y : Y) :
+      (∑ i : K, C x y i * E z i) =
+        ∑ j : Fin (d+1), C x y (e j) * z j := by
+    rw [← hsum (fun i => C x y i * E z i)]
+    simp only [E, MeasurableEquiv.piCongrLeft_apply_apply]
+  have hP (C : X → Y → K → ℝ) (z : Fin (d+1) → ℝ) :
+      compactMinmaxValue (fun x y => (∑ i : K, C x y i * E z i) + shift x y) =
+      compactMinmaxValue (fun x y => (∑ j : Fin (d+1), C x y (e j) * z j) + shift x y) := by
+    congr 1
+    funext x y
+    rw [hval]
+  rw [← hm.map_eq, E.map_apply, E.map_apply]
+  change standardGaussianPi (d+1)
+      {z | compactMinmaxValue (fun x y => (∑ i : K, A x y i * E z i) + shift x y) < c} ≤
+    standardGaussianPi (d+1)
+      {z | compactMinmaxValue (fun x y => (∑ i : K, B x y i * E z i) + shift x y) ≤ c}
+  simp_rw [hP]
+  apply gordonCompactLowerTailComparison
+    (fun x y i => A x y (e i)) (fun x y i => B x y (e i)) shift
+    (fun i => hcA (e i)) (fun i => hcB (e i)) hcS
+  · intro x y x' y'
+    exact (hsum (fun i => A x y i * B x' y' i)).trans (hAB x y x' y')
+  · intro x y x' y'
+    exact (hsum (fun i => B x y i * A x' y' i)).trans (hBA x y x' y')
+  · intro x y y'
+    rw [hsum (fun i => A x y i * A x y' i), hsum (fun i => B x y i * B x y' i)]
+    exact hrow x y y'
+  · intro x y x' y'
+    rw [hsum (fun i => B x y i * B x' y' i), hsum (fun i => A x y i * A x' y' i)]
+    exact hcov x y x' y'
+
+/-- The matrix/auxiliary comparison for continuous compact index
+spaces and any deterministic continuous payoff. The resource and
+consumer maps need not be injective: deterministic slack coordinates
+may be attached to either index. -/
+theorem gordonAugmentedMatrixComparison {X Y I J : Type*}
+    [MetricSpace X] [MetricSpace Y] [CompactSpace X] [CompactSpace Y]
+    [Nonempty X] [Nonempty Y] [Fintype I] [Fintype J]
+    (r : X → EuclideanSpace ℝ J) (n : Y → EuclideanSpace ℝ I)
+    (hr : Continuous r) (hn : Continuous n)
+    (shift : X → Y → ℝ)
+    (hs : Continuous (fun xy : X × Y => shift xy.1 xy.2))
+    (c : ℝ) :
+    gaussianProduct (GordonCoordinates I J)
+      {z | compactMinmaxValue (fun x y =>
+        (∑ i : I, ∑ j : J, n y i * z (.inl (.inl (i,j))) * r x j) +
+        ‖r x‖ * ‖n y‖ * z (.inl (.inr ())) + shift x y) < c} ≤
+    gaussianProduct (GordonCoordinates I J)
+      {z | compactMinmaxValue (fun x y =>
+        ‖r x‖ * (∑ i : I, z (.inr (.inl i)) * n y i) +
+        ‖n y‖ * (∑ j : J, z (.inr (.inr j)) * r x j) + shift x y) ≤ c} := by
+  classical
+  let A := fun x y => gordonMatrixCoeff (r x) (n y)
+  let B := fun x y => gordonVectorCoeff (r x) (n y)
+  have hR : Continuous (fun xy : X × Y => r xy.1) := hr.comp continuous_fst
+  have hN : Continuous (fun xy : X × Y => n xy.2) := hn.comp continuous_snd
+  have hrc (j : J) : Continuous (fun xy : X × Y => r xy.1 j) :=
+    (PiLp.continuous_apply j).comp hR
+  have hnc (i : I) : Continuous (fun xy : X × Y => n xy.2 i) :=
+    (PiLp.continuous_apply i).comp hN
+  have hA (k : GordonCoordinates I J) : Continuous (fun xy : X × Y => A xy.1 xy.2 k) := by
+    rcases k with (ij | u) | k
+    · exact (hnc ij.1).mul (hrc ij.2)
+    · exact hR.norm.mul hN.norm
+    · exact continuous_const
+  have hB (k : GordonCoordinates I J) : Continuous (fun xy : X × Y => B xy.1 xy.2 k) := by
+    rcases k with k | i | j
+    · exact continuous_const
+    · exact hR.norm.mul (hnc i)
+    · exact hN.norm.mul (hrc j)
+  have hab (x : X) (y : Y) (x' : X) (y' : Y) :
+      (∑ k, A x y k * B x' y' k) = 0 :=
+    gordonMatrixVector_orthogonal (r x) (r x') (n y) (n y')
+  have hba (x : X) (y : Y) (x' : X) (y' : Y) :
+      (∑ k, B x y k * A x' y' k) = 0 := by
+    simp_rw [mul_comm (B x y _)]
+    exact hab x' y' x y
+  have h := gordonCompactComparison_reindex A B shift hA hB hs hab hba
+    (fun x y y' => gordonActualCovariance_same_min (r x) (n y) (n y'))
+    (fun x y x' y' => gordonActualCovariance_order (r x) (r x') (n y) (n y')) c
+  simpa only [A, B, gordonMatrixCoeff_expand, gordonVectorCoeff_expand] using h
 
 #print axioms total_balance
 #print axioms total_abundance_bound
@@ -2520,5 +2635,8 @@ theorem gordonVectorCoeff_expand {I J : Type*} [Fintype I] [Fintype J]
 #print axioms gordonActualCovariance_same_min
 #print axioms gordonMatrixCoeff_expand
 #print axioms gordonVectorCoeff_expand
+
+#print axioms gordonCompactComparison_reindex
+#print axioms gordonAugmentedMatrixComparison
 
 end PC830Aux
