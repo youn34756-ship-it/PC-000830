@@ -3342,6 +3342,130 @@ theorem interior_compact_slack_saddle_equilibrium {M : ℕ}
     unfold invasionSlack
     linarith only [hres i]
 
+
+/-! Weak compactness tools for the population Hilbert-space problem.
+The following results use the existing Frechet--Riesz and Banach--Alaoglu
+proofs in Mathlib; neither weak compactness nor reflexivity is assumed. -/
+open Module
+open scoped Topology
+open Bornology
+
+/-- A real Hilbert space is reflexive: every continuous functional on
+its strong dual is evaluation at a vector of the original space. -/
+theorem hilbert_bidual_surjective (E : Type*)
+    [NormedAddCommGroup E] [InnerProductSpace ℝ E] [CompleteSpace E] :
+    Function.Surjective (NormedSpace.inclusionInDoubleDual ℝ E) := by
+  intro F
+  let D : E →L[ℝ] StrongDual ℝ E := innerSL ℝ
+  let f : StrongDual ℝ E := F.comp D
+  obtain ⟨x,hx⟩ := (InnerProductSpace.toDual ℝ E).surjective f
+  refine ⟨x,?_⟩
+  ext g
+  obtain ⟨y,hy⟩ := (InnerProductSpace.toDual ℝ E).surjective g
+  rw [← hy]
+  change ⟪y,x⟫_ℝ = F (InnerProductSpace.toDual ℝ E y)
+  have he : ⟪x,y⟫_ℝ = F (InnerProductSpace.toDual ℝ E y) := by
+    have h := congrArg (fun l : StrongDual ℝ E => l y) hx
+    exact h
+  exact (real_inner_comm y x).trans he
+
+/-- Every closed bounded convex subset of a real Hilbert space becomes
+compact in its weak topology. This is the compactness needed for
+the infinite-dimensional population saddle. -/
+theorem hilbert_weakCompact_of_closed_bounded_convex (E : Type*)
+    [NormedAddCommGroup E] [InnerProductSpace ℝ E] [CompleteSpace E]
+    (S : Set E) (hclosed : IsClosed S) (hbounded : IsBounded S)
+    (hconvex : Convex ℝ S) :
+    IsCompact (toWeakSpace ℝ E '' S) := by
+  have hsurj : Function.Surjective (NormedSpace.inclusionInDoubleDualWeak ℝ E) := by
+    intro F
+    obtain ⟨x,hx⟩ := hilbert_bidual_surjective E F.toStrongDual
+    refine ⟨toWeakSpace ℝ E x,?_⟩
+    apply (WeakDual.toStrongDual (𝕜 := ℝ) (E := StrongDual ℝ E)).injective
+    exact hx
+  have hb : IsBounded ((toWeakSpace ℝ E) ⁻¹' (toWeakSpace ℝ E '' S)) := by
+    rwa [Set.preimage_image_eq _ (toWeakSpace ℝ E).injective]
+  have hcomp := NormedSpace.isCompact_closure_of_isBounded ℝ E
+    (toWeakSpace ℝ E '' S) hb (by rw [hsurj.range_eq]; exact Set.subset_univ _)
+  rw [← hconvex.toWeakSpace_closure ℝ,hclosed.closure_eq] at hcomp
+  exact hcomp
+
+/-- Transfer the norm-closed convex sublevels of a lower semicontinuous
+function to closed sublevels in the weak topology. This also applies
+to extended-real resource costs taking the value positive infinity. -/
+theorem hilbert_weak_lsc_of_closed_convex_sublevels {E β : Type*}
+    [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    [LinearOrder β] [TopologicalSpace β] [OrderTopology β]
+    (F : E → β)
+    (hc : ∀ t : β, IsClosed {x | F x ≤ t})
+    (hv : ∀ t : β, Convex ℝ {x | F x ≤ t}) :
+    LowerSemicontinuous (fun x : WeakSpace ℝ E => F ((toWeakSpace ℝ E).symm x)) := by
+  rw [lowerSemicontinuous_iff_isClosed_preimage]
+  intro t
+  have he : (fun x : WeakSpace ℝ E => F ((toWeakSpace ℝ E).symm x)) ⁻¹' Set.Iic t =
+      toWeakSpace ℝ E '' {x | F x ≤ t} := by
+    ext x
+    constructor
+    · intro hx
+      exact ⟨(toWeakSpace ℝ E).symm x,hx,(toWeakSpace ℝ E).apply_symm_apply x⟩
+    · rintro ⟨y,hy,rfl⟩
+      simpa only [Set.mem_preimage,Set.mem_Iic,LinearEquiv.symm_apply_apply] using hy
+  rw [he,← isClosed_iff_closure_eq,← (hv t).toWeakSpace_closure ℝ,(hc t).closure_eq]
+
+/-- A closed convex bounded set, on the weak topology, is a compact
+domain for Sion's theorem. The payoff is extended-real to handle
+resource costs that are infinite outside the positive domain.
+The semicontinuity and quasiconvexity obligations are explicit. -/
+theorem hilbert_population_saddle_of_sublevels (E : Type*)
+    [NormedAddCommGroup E] [InnerProductSpace ℝ E] [CompleteSpace E]
+    (R N : Set E) (F : E → E → EReal)
+    (hR : R.Nonempty) (hN : N.Nonempty)
+    (hRc : IsClosed R) (hNc : IsClosed N)
+    (hRb : IsBounded R) (hNb : IsBounded N)
+    (hRv : Convex ℝ R) (hNv : Convex ℝ N)
+    (hLower : ∀ n ∈ N, LowerSemicontinuousOn
+      (fun r : WeakSpace ℝ E => F ((toWeakSpace ℝ E).symm r) n) (toWeakSpace ℝ E '' R))
+    (hUpper : ∀ r ∈ R, UpperSemicontinuousOn
+      (fun n : WeakSpace ℝ E => F r ((toWeakSpace ℝ E).symm n)) (toWeakSpace ℝ E '' N))
+    (hMinConv : ∀ n ∈ N, QuasiconvexOn ℝ (toWeakSpace ℝ E '' R)
+      (fun r : WeakSpace ℝ E => F ((toWeakSpace ℝ E).symm r) n))
+    (hMaxConc : ∀ r ∈ R, QuasiconcaveOn ℝ (toWeakSpace ℝ E '' N)
+      (fun n : WeakSpace ℝ E => F r ((toWeakSpace ℝ E).symm n))) :
+    ∃ r ∈ R, ∃ n ∈ N, (∀ n' ∈ N, F r n' ≤ F r n) ∧
+      (∀ r' ∈ R, F r n ≤ F r' n) := by
+  let e := toWeakSpace ℝ E
+  let X := e '' R
+  let Y := e '' N
+  let f : WeakSpace ℝ E → WeakSpace ℝ E → EReal :=
+    fun r n => F (e.symm r) (e.symm n)
+  have hX : IsCompact X := hilbert_weakCompact_of_closed_bounded_convex E R hRc hRb hRv
+  have hY : IsCompact Y := hilbert_weakCompact_of_closed_bounded_convex E N hNc hNb hNv
+  have hXv : Convex ℝ X := hRv.linear_image e.toLinearMap
+  have hYv : Convex ℝ Y := hNv.linear_image e.toLinearMap
+  have hl : ∀ n ∈ Y, LowerSemicontinuousOn (fun r => f r n) X := by
+    rintro n ⟨n',hn',rfl⟩
+    simpa only [f,LinearEquiv.symm_apply_apply] using hLower n' hn'
+  have hu : ∀ r ∈ X, UpperSemicontinuousOn (fun n => f r n) Y := by
+    rintro r ⟨r',hr',rfl⟩
+    simpa only [f,LinearEquiv.symm_apply_apply] using hUpper r' hr'
+  have hv : ∀ n ∈ Y, QuasiconvexOn ℝ X (fun r => f r n) := by
+    rintro n ⟨n',hn',rfl⟩
+    simpa only [f,LinearEquiv.symm_apply_apply] using hMinConv n' hn'
+  have hw : ∀ r ∈ X, QuasiconcaveOn ℝ Y (fun n => f r n) := by
+    rintro r ⟨r',hr',rfl⟩
+    simpa only [f,LinearEquiv.symm_apply_apply] using hMaxConc r' hr'
+  obtain ⟨a,ha,b,hb,hab⟩ := Sion.exists_saddlePointOn'
+    (f := f) (hR.image e) hXv hX hl hv hYv (hN.image e) hY hu hw
+  obtain ⟨r,hr,rfl⟩ := ha
+  obtain ⟨n,hn,rfl⟩ := hb
+  refine ⟨r,hr,n,hn,?_,?_⟩
+  · intro n' hn'
+    simpa only [f,LinearEquiv.symm_apply_apply] using
+      hab (e r) ⟨r,hr,rfl⟩ (e n') ⟨n',hn',rfl⟩
+  · intro r' hr'
+    simpa only [f,LinearEquiv.symm_apply_apply] using
+      hab (e r') ⟨r',hr',rfl⟩ (e n) ⟨n,hn,rfl⟩
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -3480,5 +3604,10 @@ theorem interior_compact_slack_saddle_equilibrium {M : ℕ}
 #print axioms slackLagrangian_resource_derivative
 #print axioms coordinateNormSq_continuous
 #print axioms interior_compact_slack_saddle_equilibrium
+
+#print axioms hilbert_bidual_surjective
+#print axioms hilbert_weakCompact_of_closed_bounded_convex
+#print axioms hilbert_weak_lsc_of_closed_convex_sublevels
+#print axioms hilbert_population_saddle_of_sublevels
 
 end PC830Aux
