@@ -121,9 +121,75 @@ theorem zero_disorder_packing (M : ℕ) (hM : 0 < M) :
   have hp : (0 : ℝ) < 19 / 2 := by norm_num
   simp [packingFraction, hp, hm]
 
+/-- Continuous cutoff used to approximate the strict positive-abundance
+indicator without incorrectly assuming continuity at zero. -/
+noncomputable def softSupport (δ x : ℝ) : ℝ :=
+  min 1 (max 0 (x / δ))
+
+noncomputable def positiveIndicator (x : ℝ) : ℝ :=
+  if 0 < x then 1 else 0
+
+theorem softSupport_nonneg (δ x : ℝ) : 0 ≤ softSupport δ x := by
+  unfold softSupport
+  exact le_min (by norm_num) (le_max_left _ _)
+
+theorem softSupport_le_indicator (δ x : ℝ) (hδ : 0 < δ) :
+    softSupport δ x ≤ positiveIndicator x := by
+  by_cases hx : 0 < x
+  · simp only [positiveIndicator, if_pos hx, softSupport]
+    exact min_le_left _ _
+  · have hd : x / δ ≤ 0 :=
+      div_nonpos_of_nonpos_of_nonneg (le_of_not_gt hx) hδ.le
+    simp [positiveIndicator, softSupport, hx, max_eq_left hd]
+
+private theorem sum_positiveIndicator {M : ℕ} (x : Fin M → ℝ) :
+    (∑ i, positiveIndicator (x i)) =
+      ((Finset.univ.filter (fun i => 0 < x i)).card : ℝ) := by
+  classical
+  calc
+    (∑ i, positiveIndicator (x i)) =
+        ∑ i ∈ Finset.univ.filter (fun i => 0 < x i), (1 : ℝ) := by
+          simp only [Finset.sum_filter, positiveIndicator]
+    _ = _ := by simp
+
+/-- Finite support squeeze underlying Section 5 of PROOF.md.
+Both abundance and invasion-slack cutoffs are needed: abundance
+convergence alone does not establish convergence of exact support. -/
+theorem support_sandwich {M : ℕ} (N s : Fin M → ℝ) (δ : ℝ)
+    (hδ : 0 < δ) (hcomp : ∀ i, N i * s i = 0) :
+    (∑ i, softSupport δ (N i)) ≤
+      ((Finset.univ.filter (fun i => 0 < N i)).card : ℝ) ∧
+    ((Finset.univ.filter (fun i => 0 < N i)).card : ℝ) ≤
+      (M : ℝ) - (∑ i, softSupport δ (s i)) := by
+  classical
+  have hN : (∑ i, softSupport δ (N i)) ≤ ∑ i, positiveIndicator (N i) :=
+    Finset.sum_le_sum (fun i _ => softSupport_le_indicator δ (N i) hδ)
+  have hs : (∑ i, softSupport δ (s i)) ≤ ∑ i, positiveIndicator (s i) :=
+    Finset.sum_le_sum (fun i _ => softSupport_le_indicator δ (s i) hδ)
+  have hpt (i : Fin M) : positiveIndicator (N i) + positiveIndicator (s i) ≤ 1 := by
+    by_cases hn : 0 < N i
+    · have hsn : ¬ 0 < s i := by
+        intro hsp
+        exact (ne_of_gt (mul_pos hn hsp)) (hcomp i)
+      simp [positiveIndicator, hn, hsn]
+    · by_cases hsp : 0 < s i <;> simp [positiveIndicator, hn, hsp]
+  have htotal :
+      (∑ i, positiveIndicator (N i)) + (∑ i, positiveIndicator (s i)) ≤
+        (M : ℝ) := by
+    rw [← Finset.sum_add_distrib]
+    calc
+      (∑ i, (positiveIndicator (N i) + positiveIndicator (s i))) ≤
+          ∑ _i : Fin M, (1 : ℝ) := Finset.sum_le_sum (fun i _ => hpt i)
+      _ = _ := by simp
+  rw [← sum_positiveIndicator]
+  exact ⟨hN, by linarith only [htotal, hs]⟩
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
 #print axioms zero_disorder_packing
+#print axioms softSupport_nonneg
+#print axioms softSupport_le_indicator
+#print axioms support_sandwich
 
 end PC830Aux
