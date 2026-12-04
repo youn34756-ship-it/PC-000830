@@ -7450,7 +7450,7 @@ theorem GaussianPopulationSolution.reverse_ray_distance_bound {m σ : ℝ}
     have hcomm : ⟪y,p.n⟫_ℝ=⟪p.n,y⟫_ℝ := real_inner_comm p.n y
     rw [hcomm]
     change _ = d*(‖y‖-⟪n,y⟫_ℝ/‖n‖)
-    unfold d b h n
+    unfold d h n
     ring
   have hq : ‖y‖-⟪n,y⟫_ℝ/‖n‖=Δ/d := by
     apply (eq_div_iff hd.ne').mpr
@@ -7500,7 +7500,7 @@ theorem GaussianPopulationSolution.reverse_localization_sequence {m σ : ℝ}
   have hK : 0 ≤ KN := (norm_nonneg (y 0)).trans (hy 0)
   have hUpper : Tendsto (fun j => Real.sqrt
       (2*KN*(V-populationSignedSlackPayoff p.r p.s (y j) m σ)/d)) atTop (𝓝 0) := by
-    have hh := continuous_sqrt.continuousAt.tendsto.comp
+    have hh := Real.continuous_sqrt.continuousAt.tendsto.comp
       (((tendsto_const_nhds.mul hBase).div_const d) :
         Tendsto (fun j => (2*KN)*(V-populationSignedSlackPayoff p.r p.s (y j) m σ)/d)
           atTop (𝓝 ((2*KN)*0/d)))
@@ -7511,6 +7511,7 @@ theorem GaussianPopulationSolution.reverse_localization_sequence {m σ : ℝ}
     intro j
     have hh := p.reverse_ray_distance_bound hσ (y j) KN (hy j)
     change ‖e j‖^2 ≤ 2*KN*(V-populationSignedSlackPayoff p.r p.s (y j) m σ)/d at hh
+    change ‖e j‖ ≤ Real.sqrt (2*KN*(V-populationSignedSlackPayoff p.r p.s (y j) m σ)/d)
     rw [← Real.sqrt_sq (norm_nonneg (e j))]
     exact Real.sqrt_le_sqrt hh
   have hErr : Tendsto e atTop (𝓝 0) := by
@@ -7520,7 +7521,7 @@ theorem GaussianPopulationSolution.reverse_localization_sequence {m σ : ℝ}
     simpa [dist_eq_norm] using hj
   by_contra hbad
   rw [Metric.tendsto_nhds] at hbad
-  obtain ⟨ε,hε,hbad⟩ : ∃ ε > 0, ¬ (∀ᶠ j in atTop, dist (y j) n < ε) := by
+  obtain ⟨ε,hε,hbad⟩ : ∃ ε > 0, ¬ (∀ᶠ j in atTop, dist (y j) p.n < ε) := by
     simpa only [not_forall,not_imp] using hbad
   have hf : ∃ᶠ j in atTop, ε ≤ dist (y j) n := by
     change ¬ (∀ᶠ j in atTop, ¬ ε ≤ dist (y j) n)
@@ -7546,7 +7547,7 @@ theorem GaussianPopulationSolution.reverse_localization_sequence {m σ : ℝ}
         (y (φ j)) m σ) atTop (𝓝 L) :=
       (populationSignedSlackPayoff_continuous_multiplier ((1+t) • p.r) p.s m σ).continuousAt.tendsto.comp hNear
     have hb := hφ.eventually (hTest t ht htR ((V-L)/2) hgap)
-    have hle : V-(V-L)/2 ≤ L := le_of_tendsto hPay hb
+    have hle : V-(V-L)/2 ≤ L := ge_of_tendsto hPay hb
     linarith only [hle,hgap]
   have hNear' : Tendsto (fun j => y (φ j)) atTop (𝓝 n) := by simpa [ha1] using hNear
   have hclose := (Metric.tendsto_nhds.mp hNear') ε hε
