@@ -4824,7 +4824,7 @@ theorem populationReference_linear_bound (m : ℝ) (hm : 0 < m)
         ⟪populationGaussianOne,n⟫_ℝ ≤ -(m/2)*⟪populationGaussianOne,n⟫_ℝ := by
   have hmean := populationGaussian_mean_nonneg n hn
   have hr : ⟪n,populationReference m hm⟫_ℝ ≤ (3*m/16)*⟪populationGaussianOne,n⟫_ℝ := by
-    rw [real_inner_comm n (populationReference m hm),
+    rw [real_inner_comm (populationReference m hm) n,
       ← real_inner_smul_left,population_inner_integral_mul,population_inner_integral_mul]
     apply integral_mono_ae (population_inner_mul_integrable _ _ _) (population_inner_mul_integrable _ _ _)
     filter_upwards [populationReference_positive_bounded m hm,populationGaussianOne_ae,
@@ -4897,7 +4897,9 @@ theorem populationReference_weakDisorder_upper (m : ℝ) (hm : 0 < m) :
     ring
   rw [populationPayoff_real_eq _ _ _ _ _ _ _ _ (populationReference_energy_finite m hm),
     EReal.coe_le_coe_iff]
-  change (populationResourceEnergy populationGaussianLaw r).toReal + _ ≤
+  change (populationResourceEnergy populationGaussianLaw r).toReal + ⟪n,r⟫_ℝ +
+      (⟪populationGaussianOne,r⟫_ℝ-m)*⟪populationGaussianOne,n⟫_ℝ +
+      σ*‖r‖*⟪populationGaussianG,n⟫_ℝ + σ*‖n‖*⟪populationGaussianH,r⟫_ℝ ≤
     (populationResourceEnergy populationGaussianLaw r).toReal -
       (m/4)*⟪populationGaussianOne,n⟫_ℝ-σ*d*‖n‖/2
   rw [hcorr]
