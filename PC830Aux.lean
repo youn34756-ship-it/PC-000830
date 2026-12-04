@@ -12047,7 +12047,7 @@ theorem closedRowEvent_measurable_affine {X Y K : Type*}
     (A : X → Y → K → ℝ) (S : X → Y → ℝ)
     (hA : ∀ i, Continuous (fun xy : X × Y => A xy.1 xy.2 i))
     (hS : Continuous (fun xy : X × Y => S xy.1 xy.2)) (c : ℝ) :
-    MeasurableSet (closedRowEvent D E (fun z x y => (∑ i,A x y i*z i)+S x y) c) := by
+    MeasurableSet (closedRowEvent D E (fun (z : K → ℝ) x y => (∑ i,A x y i*z i)+S x y) c) := by
   classical
   by_cases hDn : D.Nonempty
   · letI : CompactSpace D := isCompact_iff_compactSpace.mp hD
