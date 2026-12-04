@@ -6268,8 +6268,11 @@ theorem populationEnergy_tangent {Ω : Type*} [MeasurableSpace Ω]
     have h := resourceCost_tangent (x z) (r z) hxz hrz
     rw [hez] at h
     rw [hsub]
-    linarith only [h]
+    change resourceCost (r z)-w z*(x z-r z)≤resourceCost (x z)
+    nlinarith only [h]
   have h := integral_mono_ae (hir.sub hi) hix hpoint
+  change (∫ z,resourceCost (r z)-w z*(x-r : Lp ℝ 2 μ) z ∂μ)≤
+    ∫ z,resourceCost (x z) ∂μ at h
   rw [integral_sub hir hi,← population_inner_integral_mul,← her,← hex] at h
   exact h
 
@@ -6291,7 +6294,11 @@ theorem populationSlackCoeff_ae (r : Lp ℝ 2 populationGaussianLaw) (m σ : ℝ
     Lp.coeFn_add r (u • e),Lp.coeFn_add (r+u • e) (t • g),
     Lp.coeFn_smul u e,Lp.coeFn_smul t g] with z he hg h1 h2 h3 h4
   change (r+u • e+t • g : Lp ℝ 2 populationGaussianLaw) z=_
-  rw [h2,h1,h3,h4]
+  rw [h2]
+  change (r+u • e : Lp ℝ 2 populationGaussianLaw) z+(t • g : Lp ℝ 2 populationGaussianLaw) z=_
+  rw [h1,h4]
+  change r z+(u • e : Lp ℝ 2 populationGaussianLaw) z+t*g z=_
+  rw [h3]
   change r z+u*e z+t*g z=_
   change e z=1 at he
   change g z=z.1 at hg
@@ -6315,6 +6322,7 @@ theorem gaussianPopulation_slack_of_euler
     filter_upwards [populationPositivePart_ae μ (-c),Lp.coeFn_neg c] with z h1 h2
     change s z=max 0 ((-c : Lp ℝ 2 μ) z) at h1
     rw [h1,h2]
+    rfl
   have hn : ∀ᵐ z ∂μ, b*n z=max 0 (c z) := by
     filter_upwards [he,populationSlackCoeff_ae r m σ] with z h1 h2
     change c z=_ at h2
@@ -6407,7 +6415,13 @@ theorem populationResourceGradient_ae
     Lp.coeFn_smul v e,Lp.coeFn_smul a r,Lp.coeFn_smul t h]
     with z hz he1 hh h1 h2 h3 h4 h5 h6
   change 1-(r z)⁻¹= -(n+v • e+a • r+t • h : Lp ℝ 2 populationGaussianLaw) z
-  rw [h3,h2,h1,h4,h5,h6]
+  rw [h3]
+  change 1-(r z)⁻¹= -((n+v • e+a • r : Lp ℝ 2 populationGaussianLaw) z+(t • h : Lp ℝ 2 populationGaussianLaw) z)
+  rw [h2,h6]
+  change 1-(r z)⁻¹= -((n+v • e : Lp ℝ 2 populationGaussianLaw) z+(a • r : Lp ℝ 2 populationGaussianLaw) z+t*h z)
+  rw [h1,h5]
+  change 1-(r z)⁻¹= -(n z+(v • e : Lp ℝ 2 populationGaussianLaw) z+a*r z+t*h z)
+  rw [h4]
   change 1-(r z)⁻¹= -(n z+v*e z+a*r z+t*h z)
   change e z=1 at he1
   change h z=z.2 at hh
