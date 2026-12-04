@@ -6691,6 +6691,129 @@ theorem gaussianPopulation_support_complement
     have hs0 : s z=0 := le_antisymm (le_of_not_gt hsz) h2
     exact lt_of_le_of_ne h1 (Ne.symm (fun hn0 => h4 ⟨hn0,hs0⟩))
 
+
+/-- The logarithmic Bregman divergence controls the square-root ratio.
+This bound is global on the positive half-line. -/
+theorem resource_ratio_sqrt_gap (y : ℝ) (hy : 0 < y) :
+    (Real.sqrt y-1)^2≤y-1-Real.log y := by
+  have h := Real.log_le_sub_one_of_pos (Real.sqrt_pos.2 hy)
+  rw [Real.log_sqrt hy.le] at h
+  nlinarith only [h,Real.sq_sqrt hy.le]
+
+/-- An arbitrary positive tangent point for the scalar log ratio. -/
+theorem resource_ratio_tangent (x r w k : ℝ) (hx : 0 < x) (hr : 0 < r)
+    (hk : 0 < k) (hw : 1-r⁻¹ = -w) :
+    (1-k⁻¹)*(1+w)*x-Real.log k≤resourceCost x-resourceCost r+w*(x-r) := by
+  have h := Real.log_le_sub_one_of_pos (div_pos (div_pos hx hr) hk)
+  rw [Real.log_div (div_ne_zero hx.ne' hr.ne') hk.ne',Real.log_div hx.ne' hr.ne'] at h
+  have hwr : 1+w=r⁻¹ := by linarith only [hw]
+  have hi : r⁻¹*r=1 := inv_mul_cancel₀ hr.ne'
+  have h1 : w*r=1-r := by
+    have hh := congrArg (fun z : ℝ => z*r) hwr
+    dsimp at hh
+    nlinarith only [hh,hi]
+  rw [hwr]
+  unfold resourceCost
+  simp only [div_eq_mul_inv] at h
+  nlinarith only [h,h1,hw]
+
+/-- A quantitative energy tangent bound using the mean resource ratio.
+No transport or compactness is needed for this deterministic estimate. -/
+theorem populationEnergy_ratio_gap
+    (r x w : Lp ℝ 2 populationGaussianLaw)
+    (hr : populationResourceEnergy populationGaussianLaw r ≠ ⊤)
+    (hx : populationResourceEnergy populationGaussianLaw x ≠ ⊤)
+    (he : ∀ᵐ z ∂populationGaussianLaw, 1-(r z)⁻¹ = -w z) :
+    let M := ⟪populationGaussianOne+w,x⟫_ℝ
+    0 < M ∧ (Real.sqrt M-1)^2≤
+      (populationResourceEnergy populationGaussianLaw x).toReal-
+        (populationResourceEnergy populationGaussianLaw r).toReal+⟪w,x-r⟫_ℝ := by
+  let μ := populationGaussianLaw
+  let u := populationGaussianOne+w
+  let M := ⟪u,x⟫_ℝ
+  have hu : ∀ᵐ z ∂μ, u z=(r z)⁻¹ := by
+    filter_upwards [he,populationGaussianOne_ae,Lp.coeFn_add populationGaussianOne w] with z h1 h2 h3
+    change u z=_ 
+    rw [h3]
+    change populationGaussianOne z+w z=(r z)⁻¹
+    rw [h2]
+    linarith only [h1]
+  have hi := population_inner_mul_integrable μ u x
+  have hpos : ∀ᵐ z ∂μ, 0 < u z*x z := by
+    filter_upwards [hu,populationResourceEnergy_positive_ae μ r hr,
+      populationResourceEnergy_positive_ae μ x hx] with z h1 h2 h3
+    rw [h1]
+    exact mul_pos (inv_pos.mpr h2) h3
+  have hM : 0 < M := by
+    by_contra! hle
+    have hn : ∀ᵐ z ∂μ, 0 ≤ u z*x z := hpos.mono (fun _ h => h.le)
+    have hz : (∫ z,u z*x z ∂μ)=0 := by
+      apply le_antisymm _ (integral_nonneg_of_ae hn)
+      rw [← population_inner_integral_mul]
+      exact hle
+    have hae := (integral_eq_zero_iff_of_nonneg_ae hn hi).mp hz
+    obtain ⟨z,hz1,hz2⟩ := (hpos.and hae).exists
+    exact (ne_of_gt hz1) hz2
+  obtain ⟨hir,her⟩ := populationResourceEnergy_integrable μ r hr
+  obtain ⟨hix,hex⟩ := populationResourceEnergy_integrable μ x hx
+  have hwi := population_inner_mul_integrable μ w (x-r)
+  have hpoint : ∀ᵐ z ∂μ,
+      (1-M⁻¹)*(u z*x z)-Real.log M≤
+        resourceCost (x z)-resourceCost (r z)+w z*(x-r : Lp ℝ 2 μ) z := by
+    filter_upwards [populationResourceEnergy_positive_ae μ r hr,
+      populationResourceEnergy_positive_ae μ x hx,he,hu,Lp.coeFn_sub x r]
+      with z hrz hxz h1 h2 h3
+    have h := resource_ratio_tangent (x z) (r z) (w z) M hxz hrz hM h1
+    rw [h2,h3]
+    change (1-M⁻¹)*((r z)⁻¹*x z)-Real.log M≤
+      resourceCost (x z)-resourceCost (r z)+w z*(x z-r z)
+    have hw : 1+w z=(r z)⁻¹ := by linarith only [h1]
+    rw [hw] at h
+    nlinarith only [h]
+  have hL : Integrable (fun z => (1-M⁻¹)*(u z*x z)-Real.log M) μ :=
+    (hi.const_mul _).sub (integrable_const _)
+  have hR : Integrable (fun z => resourceCost (x z)-resourceCost (r z)+
+      w z*(x-r : Lp ℝ 2 μ) z) μ := (hix.sub hir).add hwi
+  have h := integral_mono_ae hL hR hpoint
+  rw [integral_sub (hi.const_mul _) (integrable_const _),integral_const_mul,integral_const,
+    integral_add (hix.sub hir) hwi,integral_sub hix hir,
+    ← population_inner_integral_mul,← population_inner_integral_mul,← her,← hex] at h
+  simp only [measure_univ,ENNReal.toReal_one,one_smul] at h
+  change (1-M⁻¹)*M-Real.log M≤_ at h
+  have hiM : M⁻¹*M=1 := inv_mul_cancel₀ hM.ne'
+  change 0 < M ∧ (Real.sqrt M-1)^2≤_
+  refine ⟨hM,?_⟩
+  have hh := resource_ratio_sqrt_gap M hM
+  nlinarith only [h,hiM,hh]
+
+/-- A ray-localization inequality anchored by a continuous linear
+functional. It works uniformly in Hilbert spaces, including the
+normalized finite sample spaces. -/
+theorem population_ray_anchor_bound {E : Type*}
+    [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    (r x u : E) (hr : 0 < ‖r‖) (hu : ⟪u,r⟫_ℝ=1) :
+    ‖x-r‖≤(1+‖r‖*‖u‖)*‖x-(‖x‖/‖r‖) • r‖+
+      ‖r‖*|⟪u,x⟫_ℝ-1| := by
+  let k := ‖x‖/‖r‖
+  let d := x-k • r
+  have hInner : ⟪u,d⟫_ℝ=⟪u,x⟫_ℝ-k := by
+    unfold d
+    rw [inner_sub_right,real_inner_smul_right,hu,mul_one]
+  have hC := abs_real_inner_le_norm u d
+  rw [hInner] at hC
+  have hk : |k-1|≤‖u‖*‖d‖+|⟪u,x⟫_ℝ-1| := by
+    calc
+      _ = |-(⟪u,x⟫_ℝ-k)+(⟪u,x⟫_ℝ-1)| := by congr 1; ring
+      _ ≤ |-(⟪u,x⟫_ℝ-k)|+|⟪u,x⟫_ℝ-1| := abs_add_le _ _
+      _ ≤ _ := by rw [abs_neg]; exact add_le_add_right hC _
+  have he : x-r=d+(k-1) • r := by unfold d; module
+  calc
+    ‖x-r‖≤‖d‖+‖(k-1) • r‖ := by rw [he]; exact norm_add_le _ _
+    _ = ‖d‖+|k-1|*‖r‖ := by rw [norm_smul,Real.norm_eq_abs]
+    _ ≤ ‖d‖+(‖u‖*‖d‖+|⟪u,x⟫_ℝ-1|)*‖r‖ :=
+      add_le_add_left (mul_le_mul_of_nonneg_right hk (norm_nonneg r)) _
+    _ = _ := by change _=(1+‖r‖*‖u‖)*‖d‖+‖r‖*|⟪u,x⟫_ℝ-1|; ring
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -6999,5 +7122,10 @@ theorem gaussianPopulation_support_complement
 #print axioms gaussianPopulation_resource_inner_balance
 #print axioms gaussianPopulation_mass_balance
 #print axioms gaussianPopulation_support_complement
+
+#print axioms resource_ratio_sqrt_gap
+#print axioms resource_ratio_tangent
+#print axioms populationEnergy_ratio_gap
+#print axioms population_ray_anchor_bound
 
 end PC830Aux
