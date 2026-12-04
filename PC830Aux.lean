@@ -6247,6 +6247,140 @@ theorem gaussianPopulation_euler_no_multiplier
   rw [h0,add_zero] at hnEq
   exact ⟨hG,he,hnEq⟩
 
+
+/-- The L2 supporting hyperplane for the logarithmic resource energy.
+The gradient is represented by an actual L2 vector, not an extra axiom. -/
+theorem populationEnergy_tangent {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (r x w : Lp ℝ 2 μ)
+    (hr : populationResourceEnergy μ r ≠ ⊤)
+    (hx : populationResourceEnergy μ x ≠ ⊤)
+    (he : ∀ᵐ z ∂μ, 1-(r z)⁻¹ = -w z) :
+    (populationResourceEnergy μ r).toReal - ⟪w,x-r⟫_ℝ ≤
+      (populationResourceEnergy μ x).toReal := by
+  obtain ⟨hir,her⟩ := populationResourceEnergy_integrable μ r hr
+  obtain ⟨hix,hex⟩ := populationResourceEnergy_integrable μ x hx
+  have hi := population_inner_mul_integrable μ w (x-r)
+  have hpoint : ∀ᵐ z ∂μ, resourceCost (r z)-w z*(x-r : Lp ℝ 2 μ) z ≤
+      resourceCost (x z) := by
+    filter_upwards [populationResourceEnergy_positive_ae μ r hr,
+      populationResourceEnergy_positive_ae μ x hx,he,Lp.coeFn_sub x r]
+      with z hrz hxz hez hsub
+    have h := resourceCost_tangent (x z) (r z) hxz hrz
+    rw [hez] at h
+    rw [hsub]
+    linarith only [h]
+  have h := integral_mono_ae (hir.sub hi) hix hpoint
+  rw [integral_sub hir hi,← population_inner_integral_mul,← her,← hex] at h
+  exact h
+
+/-- The exact signed invasion coefficient in (18)--(19). -/
+noncomputable def populationSlackCoeff (r : Lp ℝ 2 populationGaussianLaw)
+    (m σ : ℝ) : Lp ℝ 2 populationGaussianLaw :=
+  r+(⟪populationGaussianOne,r⟫_ℝ-m) • populationGaussianOne+
+    (σ*‖r‖) • populationGaussianG
+
+theorem populationSlackCoeff_ae (r : Lp ℝ 2 populationGaussianLaw) (m σ : ℝ) :
+    ∀ᵐ z ∂populationGaussianLaw,
+      populationSlackCoeff r m σ z =
+      r z+⟪populationGaussianOne,r⟫_ℝ-m+σ*‖r‖*z.1 := by
+  let e := populationGaussianOne
+  let g := populationGaussianG
+  let u := ⟪e,r⟫_ℝ-m
+  let t := σ*‖r‖
+  filter_upwards [populationGaussianOne_ae,populationGaussianG_ae,
+    Lp.coeFn_add r (u • e),Lp.coeFn_add (r+u • e) (t • g),
+    Lp.coeFn_smul u e,Lp.coeFn_smul t g] with z he hg h1 h2 h3 h4
+  change (r+u • e+t • g : Lp ℝ 2 populationGaussianLaw) z=_
+  rw [h2,h1,h3,h4]
+  change r z+u*e z+t*g z=_
+  change e z=1 at he
+  change g z=z.1 at hg
+  rw [he,hg]
+  unfold u t e
+  ring
+
+/-- Construct the true nonnegative invasion slack from the consumer
+Euler equation, with vector equality and pointwise complementarity. -/
+theorem gaussianPopulation_slack_of_euler
+    (r n : Lp ℝ 2 populationGaussianLaw) (m σ b : ℝ) (hb : 0 < b)
+    (he : ∀ᵐ z ∂populationGaussianLaw,
+      n z=max 0 (r z+⟪populationGaussianOne,r⟫_ℝ-m+σ*‖r‖*z.1)/b) :
+    ∃ s ∈ populationPositiveCone populationGaussianLaw,
+      populationSlackCoeff r m σ+s=b • n ∧
+      (∀ᵐ z ∂populationGaussianLaw, n z*s z=0) ∧ ⟪n,s⟫_ℝ=0 := by
+  let μ := populationGaussianLaw
+  let c := populationSlackCoeff r m σ
+  let s := populationPositivePart μ (-c)
+  have hs : ∀ᵐ z ∂μ, s z=max 0 (-(c z)) := by
+    filter_upwards [populationPositivePart_ae μ (-c),Lp.coeFn_neg c] with z h1 h2
+    change s z=max 0 ((-c : Lp ℝ 2 μ) z) at h1
+    rw [h1,h2]
+  have hn : ∀ᵐ z ∂μ, b*n z=max 0 (c z) := by
+    filter_upwards [he,populationSlackCoeff_ae r m σ] with z h1 h2
+    change c z=_ at h2
+    rw [h2,h1]
+    field_simp [hb.ne']
+  have hc : c+s=b • n := by
+    apply Lp.ext
+    filter_upwards [hs,hn,Lp.coeFn_add c s,Lp.coeFn_smul b n] with z h1 h2 h3 h4
+    rw [h3,h4]
+    change c z+s z=b*n z
+    rw [h1,h2]
+    by_cases hz : 0 ≤ c z
+    · rw [max_eq_right hz,max_eq_left (neg_nonpos.mpr hz),add_zero]
+    · rw [max_eq_left (le_of_not_ge hz),max_eq_right (neg_nonneg.mpr (le_of_not_ge hz))]
+      ring
+  have hcomp : ∀ᵐ z ∂μ, n z*s z=0 := by
+    filter_upwards [hs,hn] with z h1 h2
+    rw [h1]
+    by_cases hz : 0 ≤ c z
+    · rw [max_eq_left (neg_nonpos.mpr hz),mul_zero]
+    · rw [max_eq_left (le_of_not_ge hz)] at h2
+      rw [(mul_eq_zero.mp h2).resolve_left hb.ne',zero_mul]
+  refine ⟨s,populationPositivePart_positive μ (-c),hc,hcomp,?_⟩
+  rw [population_inner_integral_mul]
+  calc
+    (∫ z,n z*s z ∂μ) = ∫ _ : ℝ × ℝ, (0 : ℝ) ∂μ := integral_congr_ae hcomp
+    _ = 0 := by simp
+
+/-- Quantitative Hilbert supporting inequality for the norm. The
+nonnegative remainder will also be used for strong localization. -/
+theorem population_norm_support_gap {E : Type*}
+    [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    (r x : E) (a : ℝ) (ha : 0 ≤ a) (hr : 0 < ‖r‖) :
+    0 ≤ a*(‖r‖*‖x‖-⟪r,x⟫_ℝ) := by
+  exact mul_nonneg ha (sub_nonneg.mpr (real_inner_le_norm r x))
+
+/-- Signed population slack payoff on the finite-energy resource domain. -/
+noncomputable def populationSignedSlackPayoff
+    (r s n : Lp ℝ 2 populationGaussianLaw) (m σ : ℝ) : ℝ :=
+  (populationResourceEnergy populationGaussianLaw r).toReal+
+    ⟪n,populationSlackCoeff r m σ+s⟫_ℝ+
+    σ*‖n‖*⟪populationGaussianH,r⟫_ℝ
+
+/-- Equation (20) of PROOF.md: all signed multipliers are allowed,
+and the optimum is attained at the consumer abundance. -/
+theorem gaussianPopulation_signed_multiplier_saddle
+    (r s n : Lp ℝ 2 populationGaussianLaw) (m σ b : ℝ)
+    (hb : 0 ≤ b) (hd : -σ*⟪populationGaussianH,r⟫_ℝ=b*‖n‖)
+    (hc : populationSlackCoeff r m σ+s=b • n) :
+    (∀ y : Lp ℝ 2 populationGaussianLaw,
+      populationSignedSlackPayoff r s y m σ ≤
+      (populationResourceEnergy populationGaussianLaw r).toReal) ∧
+    populationSignedSlackPayoff r s n m σ =
+      (populationResourceEnergy populationGaussianLaw r).toReal := by
+  have h := population_multiplier_saddle (populationSlackCoeff r m σ+s) n b
+    (-σ*⟪populationGaussianH,r⟫_ℝ)
+    (populationResourceEnergy populationGaussianLaw r).toReal hb hd hc
+  constructor
+  · intro y
+    have hy := h.1 y
+    unfold populationSignedSlackPayoff
+    linarith only [hy]
+  · have hy := h.2
+    unfold populationSignedSlackPayoff
+    linarith only [hy]
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -6536,5 +6670,11 @@ theorem gaussianPopulation_euler_no_multiplier
 #print axioms gaussianPopulation_strict_correlation_of_euler
 
 #print axioms gaussianPopulation_euler_no_multiplier
+
+#print axioms populationEnergy_tangent
+#print axioms populationSlackCoeff_ae
+#print axioms gaussianPopulation_slack_of_euler
+#print axioms population_norm_support_gap
+#print axioms gaussianPopulation_signed_multiplier_saddle
 
 end PC830Aux
