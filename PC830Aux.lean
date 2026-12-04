@@ -3016,7 +3016,7 @@ theorem resourceCost_tangent (x y : ℝ) (hx : 0 < x) (hy : 0 < y) :
 theorem slackLagrangian_expand {I J : Type*} [Fintype I] [Fintype J]
     (C : I → J → ℝ) (m : ℝ) (r : J → ℝ) (s n : I → ℝ) :
     slackLagrangian C m r s n =
-      (∑ j, resourceCost (r j) + r j * (∑ i, n i * C i j)) +
+      (∑ j : J, (resourceCost (r j) + r j * (∑ i : I, n i * C i j))) +
       ∑ i, n i * (s i-m) := by
   have hsplit (i : I) :
       n i * ((∑ j, C i j * r j)+s i-m) =
@@ -3189,7 +3189,7 @@ theorem slackLagrangian_multiplier_derivative {I J : Type*} [Fintype I] [Fintype
     rw [coordinatePerturb_sum_mul]
     ring
   rw [he]
-  simpa using ((hasDerivAt_id' (0 : ℝ)).mul_const ((∑ j,C i j*r j)+s i-m)).const_add _
+  simpa using ((hasDerivAt_id' (0 : ℝ)).mul_const ((∑ j : J,C i j*r j)+s i-m)).const_add (slackLagrangian C m r s n)
 
 theorem slackLagrangian_slack_derivative {I J : Type*} [Fintype I] [Fintype J]
     [DecidableEq I] (C : I → J → ℝ) (m : ℝ) (r : J → ℝ) (s n : I → ℝ) (i : I) :
@@ -3209,7 +3209,7 @@ theorem slackLagrangian_slack_derivative {I J : Type*} [Fintype I] [Fintype J]
     rw [h]
     ring
   rw [he]
-  simpa using ((hasDerivAt_id' (0 : ℝ)).mul_const (n i)).const_add _
+  simpa using ((hasDerivAt_id' (0 : ℝ)).mul_const (n i)).const_add (slackLagrangian C m r s n)
 
 theorem slackLagrangian_resource_derivative {I J : Type*} [Fintype I] [Fintype J]
     [DecidableEq J] (C : I → J → ℝ) (m : ℝ) (r : J → ℝ) (s n : I → ℝ)
@@ -3228,7 +3228,7 @@ theorem slackLagrangian_resource_derivative {I J : Type*} [Fintype I] [Fintype J
     rfl
   rw [he]
   have hlin : HasDerivAt (fun t : ℝ => (∑ k,r k*a k)+t*a j) (a j) 0 := by
-    simpa using ((hasDerivAt_id' (0 : ℝ)).mul_const (a j)).const_add _
+    simpa using ((hasDerivAt_id' (0 : ℝ)).mul_const (a j)).const_add (∑ k : J,r k*a k)
   exact ((resourceObjective_coordinate_derivative r j hr).add hlin).add_const _
 
 /-- Squared Euclidean norm in ordinary finite coordinate notation. -/
