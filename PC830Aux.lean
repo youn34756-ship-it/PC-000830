@@ -9254,6 +9254,103 @@ theorem GaussianEqualMassPartition.simple_coordinate_error {M : ℕ} {K : Type*}
   exact hhi
 
 
+
+/-- Convert simple-label agreement into a quantitative error estimate
+for the actual, potentially unbounded population coordinates. -/
+theorem GaussianEqualMassPartition.approx_coordinate_error {M : ℕ} {K : Type*}
+    [Fintype K] (P : GaussianEqualMassPartition M)
+    (x : K → Lp ℝ 2 populationGaussianLaw) (j : ℕ) (z : Fin M → ℝ × ℝ)
+    (E : Fin M → Set (ℝ × ℝ)) (hE : ∀ i, MeasurableSet (E i))
+    (hEP : ∀ i, E i ⊆ P.index ⁻¹' {i})
+    (hlabel : ∀ i w, w ∈ E i →
+      populationSimpleLabel (fun k => populationSimpleApprox (x k) j) w =
+      populationSimpleLabel (fun k => populationSimpleApprox (x k) j) (z i))
+    (k : K) :
+    ‖P.step (fun i => x k (z i))-x k‖^2 ≤
+      3*((∑ i,(populationSimpleApprox (x k) j (z i)-x k (z i))^2)/(M:ℝ)+
+        4*(∑ v ∈ (populationSimpleApprox (x k) j).range, |v|)^2*
+          populationGaussianLaw.real (⋃ i,E i)ᶜ+
+        ∫ w,(populationSimpleApprox (x k) j w-x k w)^2 ∂populationGaussianLaw) := by
+  classical
+  let μ := populationGaussianLaw
+  let φ := populationSimpleApprox (x k) j
+  let a : ℝ × ℝ → ℝ := fun w => φ (z (P.index w))-x k (z (P.index w))
+  let b : ℝ × ℝ → ℝ := fun w => φ (z (P.index w))-φ w
+  let c : ℝ × ℝ → ℝ := fun w => φ w-x k w
+  let Q : ℝ × ℝ → ℝ := fun w => (x k (z (P.index w))-x k w)^2
+  have ha : Integrable (fun w => (a w)^2) μ :=
+    (P.step_memLp (fun i => φ (z i)-x k (z i))).integrable_sq
+  have hφ : MemLp φ 2 μ := by
+    apply (memLp_const (∑ v ∈ φ.range,|v|)).of_le φ.aestronglyMeasurable
+    apply ae_of_all
+    intro w
+    rw [Real.norm_eq_abs,Real.norm_of_nonneg (Finset.sum_nonneg (fun v _ => abs_nonneg v))]
+    exact Finset.single_le_sum (fun v _ => abs_nonneg v) (φ.mem_range_self w)
+  have hb : Integrable (fun w => (b w)^2) μ :=
+    ((P.step_memLp (fun i => φ (z i))).sub hφ).integrable_sq
+  have hc : Integrable (fun w => (c w)^2) μ :=
+    populationSimpleApprox_error_integrable (x k) j
+  have hQ : Integrable Q μ :=
+    ((P.step_memLp (fun i => x k (z i))).sub (Lp.memLp (x k))).integrable_sq
+  have hpt (w : ℝ × ℝ) : Q w≤3*((a w)^2+(b w)^2+(c w)^2) := by
+    have he : x k (z (P.index w))-x k w= -a w+b w+c w := by unfold a b c; ring
+    unfold Q
+    rw [he]
+    nlinarith only [sq_nonneg (a w+b w),sq_nonneg (a w+c w),sq_nonneg (b w-c w)]
+  have hInt := integral_mono hQ (((ha.add hb).add hc).const_mul 3) hpt
+  change (∫ w,Q w ∂μ)≤∫ w,3*((a w)^2+(b w)^2+(c w)^2) ∂μ at hInt
+  rw [integral_const_mul,integral_add (ha.add hb) hc,integral_add ha hb] at hInt
+  have hA : (∫ w,(a w)^2 ∂μ)=
+      (∑ i,(φ (z i)-x k (z i))^2)/(M:ℝ) :=
+    P.integral_array (fun i => (φ (z i)-x k (z i))^2)
+  have hB := P.simple_coordinate_error (fun k => populationSimpleApprox (x k) j)
+    z E hE hEP hlabel k
+  change (∫ w,(b w)^2 ∂μ)≤4*(∑ v ∈ φ.range,|v|)^2*μ.real (⋃ i,E i)ᶜ at hB
+  rw [P.coordinate_distance_sq]
+  change (∫ w,Q w ∂μ)≤3*((∑ i,(φ (z i)-x k (z i))^2)/(M:ℝ)+
+    4*(∑ v ∈ φ.range,|v|)^2*μ.real (⋃ i,E i)ᶜ+
+    ∫ w,(c w)^2 ∂μ)
+  linarith only [hInt,hA,hB]
+
+/-- For any finite family of population variables, match their
+simple-approximation labels on one common partition, with the error
+controlled solely by empirical averages and the finite cell masses. -/
+theorem populationJoint_approx_bound {M : ℕ} {K : Type*} [Fintype K]
+    (hM : 0 < M) (x : K → Lp ℝ 2 populationGaussianLaw)
+    (j : ℕ) (z : Fin M → ℝ × ℝ) :
+    let φ := fun k => populationSimpleApprox (x k) j
+    let C := fun l : PopulationSimpleLabel φ => {w | populationSimpleLabel φ w=l}
+    let label := fun i : Fin M => populationSimpleLabel φ (z i)
+    ∃ P : GaussianEqualMassPartition M, ∀ k,
+      ‖P.step (fun i => x k (z i))-x k‖^2 ≤
+        3*((∑ i,(φ k (z i)-x k (z i))^2)/(M:ℝ)+
+          4*(∑ v ∈ (φ k).range,|v|)^2*
+            (∑ l,|populationGaussianLaw.real (C l)-empiricalLabelCount label l/(M:ℝ)|)+
+          ∫ w,(φ k w-x k w)^2 ∂populationGaussianLaw) := by
+  classical
+  let φ := fun k => populationSimpleApprox (x k) j
+  let C := fun l : PopulationSimpleLabel φ => {w | populationSimpleLabel φ w=l}
+  let label := fun i : Fin M => populationSimpleLabel φ (z i)
+  have hC (l : PopulationSimpleLabel φ) : MeasurableSet (C l) :=
+    populationSimpleLabel_fiber_measurable φ l
+  have hCd : Pairwise (fun l l' => Disjoint (C l) (C l')) := by
+    intro l l' hne
+    apply Set.disjoint_left.mpr
+    intro w hl hl'
+    exact hne (hl.symm.trans hl')
+  obtain ⟨P,E,hE,hEC,hEP,hmatch⟩ :=
+    GaussianEqualMassPartition.maximal_label_match hM C hC hCd label
+  have hmass := gaussianMatched_mass_error hM C label P E hE hEP hmatch
+  have hlabel (i : Fin M) (w : ℝ × ℝ) (hw : w ∈ E i) :
+      populationSimpleLabel φ w=populationSimpleLabel φ (z i) := hEC i hw
+  refine ⟨P,?_⟩
+  intro k
+  have h := P.approx_coordinate_error x j z E hE hEP hlabel k
+  have hh := mul_le_mul_of_nonneg_left hmass
+    (show 0≤4*(∑ v ∈ (φ k).range,|v|)^2 by positivity)
+  change ‖P.step (fun i => x k (z i))-x k‖^2 ≤ _
+  linarith only [h,hh]
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -9696,5 +9793,9 @@ theorem GaussianEqualMassPartition.simple_coordinate_error {M : ℕ} {K : Type*}
 #print axioms populationSimpleLabel_fiber_measurable
 
 #print axioms GaussianEqualMassPartition.simple_coordinate_error
+
+#print axioms GaussianEqualMassPartition.approx_coordinate_error
+
+#print axioms populationJoint_approx_bound
 
 end PC830Aux
