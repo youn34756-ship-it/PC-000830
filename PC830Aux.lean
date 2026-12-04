@@ -9147,6 +9147,7 @@ theorem populationSimpleApprox_error_integrable
       (Lp.stronglyMeasurable x).measurable).pow_const 2).aestronglyMeasurable
   apply ae_of_all
   intro z
+  change ‖(populationSimpleApprox x j z-x z)^2‖ ≤ (x z)^2
   rw [Real.norm_of_nonneg (sq_nonneg _),← sq_abs (populationSimpleApprox x j z-x z),← sq_abs (x z)]
   exact pow_le_pow_left₀ (abs_nonneg _) (populationSimpleApprox_error_le x j z) 2
 
@@ -9154,7 +9155,9 @@ theorem populationSimpleApprox_error_tendsto
     (x : Lp ℝ 2 populationGaussianLaw) :
     Tendsto (fun j => ∫ z,(populationSimpleApprox x j z-x z)^2 ∂populationGaussianLaw)
       atTop (𝓝 0) := by
-  have h := tendsto_integral_of_dominated_convergence
+  have h : Tendsto (fun j => ∫ z,(populationSimpleApprox x j z-x z)^2 ∂populationGaussianLaw)
+      atTop (𝓝 (∫ _ : ℝ × ℝ, (0:ℝ) ∂populationGaussianLaw)) :=
+    tendsto_integral_of_dominated_convergence
     (fun z => (x z)^2)
     (fun j => (populationSimpleApprox_error_integrable x j).aestronglyMeasurable)
     ((Lp.memLp x).integrable_sq)
@@ -9162,7 +9165,8 @@ theorem populationSimpleApprox_error_tendsto
       rw [Real.norm_of_nonneg (sq_nonneg _),← sq_abs (populationSimpleApprox x j z-x z),← sq_abs (x z)]
       exact pow_le_pow_left₀ (abs_nonneg _) (populationSimpleApprox_error_le x j z) 2))
     (ae_of_all _ (fun z => by
-      have hh := ((populationSimpleApprox_pointwise x z).sub tendsto_const_nhds).pow 2
+      have hh := ((populationSimpleApprox_pointwise x z).sub
+        (tendsto_const_nhds : Tendsto (fun _ : ℕ => x z) atTop (𝓝 (x z)))).pow 2
       simpa using hh))
   simpa using h
 
