@@ -4290,6 +4290,178 @@ theorem gaussianPopulation_exists_saddle (m σ KR KN : ℝ)
     populationGaussianG populationGaussianH m σ KR KN hσ hKN populationGaussianOne
     (populationGaussianOne_feasible KR hKR) (by rw [populationGaussianOne_energy]; simp)
 
+
+/-- Explicit real sign, including its value zero at the origin. -/
+def populationSign (x : ℝ) : ℝ :=
+  if x < 0 then -1 else if 0 < x then 1 else 0
+
+theorem populationSign_measurable : Measurable populationSign := by
+  unfold populationSign
+  exact measurable_const.ite (measurableSet_lt measurable_id measurable_const)
+    (measurable_const.ite (measurableSet_lt measurable_const measurable_id) measurable_const)
+
+theorem populationSign_bounds (x : ℝ) : -1 ≤ populationSign x ∧ populationSign x ≤ 1 := by
+  unfold populationSign
+  split <;> try split <;> norm_num
+
+theorem populationSign_mul (x : ℝ) : x*populationSign x = |x| := by
+  unfold populationSign
+  by_cases hx : x < 0
+  · rw [if_pos hx,abs_of_neg hx]
+    ring
+  · rw [if_neg hx]
+    by_cases hp : 0 < x
+    · rw [if_pos hp,abs_of_pos hp,mul_one]
+    · have hz : x=0 := le_antisymm (le_of_not_gt hp) (le_of_not_gt hx)
+      simp [hz]
+
+/-- The strict reference resource from the mathematical proof, with
+the exact sign convention and scale m/8. -/
+def populationReferenceFn (m : ℝ) (z : ℝ × ℝ) : ℝ :=
+  (m/8)*(1-(1/2)*populationSign z.2)
+
+theorem populationReferenceFn_measurable (m : ℝ) : Measurable (populationReferenceFn m) := by
+  unfold populationReferenceFn
+  exact measurable_const.mul (measurable_const.sub
+    (measurable_const.mul (populationSign_measurable.comp measurable_snd)))
+
+theorem populationReferenceFn_bounds (m : ℝ) (hm : 0 < m) (z : ℝ × ℝ) :
+    m/16 ≤ populationReferenceFn m z ∧ populationReferenceFn m z ≤ 3*m/16 := by
+  have h := populationSign_bounds z.2
+  unfold populationReferenceFn
+  constructor
+  · nlinarith only [mul_le_mul_of_nonneg_left h.2 hm.le]
+  · nlinarith only [mul_le_mul_of_nonneg_left h.1 hm.le]
+
+theorem populationReferenceFn_memLp (m : ℝ) (hm : 0 < m) :
+    MemLp (populationReferenceFn m) 2 populationGaussianLaw := by
+  apply MemLp.of_bound (populationReferenceFn_measurable m).aestronglyMeasurable (3*m/16)
+  apply ae_of_all
+  intro z
+  have h := populationReferenceFn_bounds m hm z
+  rw [Real.norm_of_nonneg (by linarith only [h.1,hm])]
+  exact h.2
+
+noncomputable def populationReference (m : ℝ) (hm : 0 < m) :
+    Lp ℝ 2 populationGaussianLaw :=
+  (populationReferenceFn_memLp m hm).toLp (populationReferenceFn m)
+
+theorem populationReference_ae (m : ℝ) (hm : 0 < m) :
+    populationReference m hm =ᵐ[populationGaussianLaw] populationReferenceFn m :=
+  MemLp.coeFn_toLp (populationReferenceFn_memLp m hm)
+
+theorem populationReference_positive_bounded (m : ℝ) (hm : 0 < m) :
+    ∀ᵐ z ∂populationGaussianLaw,
+      m/16 ≤ populationReference m hm z ∧ populationReference m hm z ≤ 3*m/16 := by
+  filter_upwards [populationReference_ae m hm] with z hz
+  rw [hz]
+  exact populationReferenceFn_bounds m hm z
+
+theorem populationReference_norm_bound (m : ℝ) (hm : 0 < m) :
+    ‖populationReference m hm‖ ≤ 3*m/16 := by
+  have hi : ‖populationReference m hm‖^2 =
+      ∫ z, (populationReferenceFn m z)^2 ∂populationGaussianLaw := by
+    rw [← real_inner_self_eq_norm_sq,L2.inner_def]
+    apply integral_congr_ae
+    filter_upwards [populationReference_ae m hm] with z hz
+    simp only [hz,RCLike.inner_apply',RCLike.conj_to_real,pow_two]
+  have hInt : Integrable (fun z => (populationReferenceFn m z)^2) populationGaussianLaw := by
+    apply (integrable_const ((3*m/16)^2 : ℝ)).mono'
+      ((populationReferenceFn_measurable m).pow_const 2).aestronglyMeasurable
+    apply ae_of_all
+    intro z
+    have h := populationReferenceFn_bounds m hm z
+    have hp : 0 ≤ populationReferenceFn m z := by linarith only [h.1,hm]
+    rw [Real.norm_of_nonneg (sq_nonneg _)]
+    exact pow_le_pow_left₀ hp h.2 2
+  have hbound : (∫ z, (populationReferenceFn m z)^2 ∂populationGaussianLaw) ≤
+      (3*m/16)^2 := by
+    have h := integral_mono hInt (integrable_const ((3*m/16)^2 : ℝ)) (fun z => by
+      have hz := populationReferenceFn_bounds m hm z
+      exact pow_le_pow_left₀ (by linarith only [hz.1,hm]) hz.2 2)
+    simpa using h
+  nlinarith only [hi,hbound,norm_nonneg (populationReference m hm),hm]
+
+theorem populationReference_mean_bound (m : ℝ) (hm : 0 < m) :
+    ⟪populationGaussianOne,populationReference m hm⟫_ℝ ≤ 3*m/16 := by
+  have h := real_inner_le_norm populationGaussianOne (populationReference m hm)
+  rw [populationGaussianOne_norm,one_mul] at h
+  exact h.trans (populationReference_norm_bound m hm)
+
+theorem populationReference_energy_finite (m : ℝ) (hm : 0 < m) :
+    populationResourceEnergy populationGaussianLaw (populationReference m hm) ≠ ⊤ := by
+  have hbound : populationResourceEnergy populationGaussianLaw (populationReference m hm) ≤
+      ENNReal.ofReal (3*m/16-Real.log (m/16)) := by
+    unfold populationResourceEnergy
+    calc
+      _ ≤ ∫⁻ _ : ℝ × ℝ, ENNReal.ofReal (3*m/16-Real.log (m/16)) ∂populationGaussianLaw := by
+        apply lintegral_mono_ae
+        filter_upwards [populationReference_positive_bounded m hm] with z hz
+        have hp : 0 < populationReference m hm z := (by linarith : 0 < m/16).trans_le hz.1
+        rw [extendedResourceCost,if_pos hp]
+        apply ENNReal.ofReal_le_ofReal
+        have hlog := Real.log_le_log (show 0 < m/16 by linarith) hz.1
+        unfold resourceCost
+        linarith only [hlog,hz.2]
+      _ = _ := by simp
+  exact ne_top_of_le_ne_top ENNReal.ofReal_ne_top hbound
+
+theorem populationGaussian_abs_snd_integral_pos :
+    0 < ∫ z : ℝ × ℝ, |z.2| ∂populationGaussianLaw := by
+  have hi : Integrable (Prod.snd : ℝ × ℝ → ℝ) populationGaussianLaw :=
+    populationGaussian_snd_memLp.integrable (by norm_num)
+  have ha : Integrable (fun z : ℝ × ℝ => |z.2|) populationGaussianLaw := hi.abs
+  have hn : 0 ≤ ∫ z : ℝ × ℝ, |z.2| ∂populationGaussianLaw :=
+    integral_nonneg (fun z => abs_nonneg _)
+  by_contra! h
+  have hzero := le_antisymm h hn
+  have hae := (integral_eq_zero_iff_of_nonneg (fun z : ℝ × ℝ => abs_nonneg z.2) ha).mp hzero
+  have hs : (∫ z : ℝ × ℝ, z.2^2 ∂populationGaussianLaw) = 0 := by
+    calc
+      _ = ∫ _ : ℝ × ℝ, (0 : ℝ) ∂populationGaussianLaw := by
+        apply integral_congr_ae
+        filter_upwards [hae] with z hz
+        have hz' : z.2 = 0 := abs_eq_zero.mp hz
+        simp [hz']
+      _ = 0 := integral_zero _ _
+  rw [populationGaussian_snd_second_moment] at hs
+  norm_num at hs
+
+/-- Exact negative Gaussian reference correlation, as in the paper. -/
+theorem populationReference_H (m : ℝ) (hm : 0 < m) :
+    ⟪populationGaussianH,populationReference m hm⟫_ℝ =
+      -(m/16)*(∫ z : ℝ × ℝ, |z.2| ∂populationGaussianLaw) := by
+  have hi : Integrable (Prod.snd : ℝ × ℝ → ℝ) populationGaussianLaw :=
+    populationGaussian_snd_memLp.integrable (by norm_num)
+  have ha : Integrable (fun z : ℝ × ℝ => |z.2|) populationGaussianLaw := hi.abs
+  rw [L2.inner_def]
+  calc
+    _ = ∫ z : ℝ × ℝ, (m/8)*z.2-(m/16)*|z.2| ∂populationGaussianLaw := by
+      apply integral_congr_ae
+      filter_upwards [populationGaussianH_ae,populationReference_ae m hm] with z hz hr
+      simp only [hz,hr,RCLike.inner_apply',RCLike.conj_to_real,populationReferenceFn]
+      have h := populationSign_mul z.2
+      nlinarith only [congrArg (fun t : ℝ => (m/16)*t) h]
+    _ = _ := by
+      rw [integral_sub (hi.const_mul _) (ha.const_mul _),integral_const_mul,integral_const_mul,
+        populationGaussian_snd_integral]
+      ring
+
+theorem populationReference_H_neg (m : ℝ) (hm : 0 < m) :
+    ⟪populationGaussianH,populationReference m hm⟫_ℝ < 0 := by
+  rw [populationReference_H m hm]
+  exact mul_neg_of_neg_of_pos (by linarith) populationGaussian_abs_snd_integral_pos
+
+theorem populationReference_feasible (m : ℝ) (hm : 0 < m) (KR : ℝ)
+    (hKR : 3*m/16 ≤ KR) :
+    populationReference m hm ∈ populationDomain populationGaussianLaw (-populationGaussianH) KR := by
+  refine ⟨?_,(populationReference_norm_bound m hm).trans hKR,?_⟩
+  · change ∀ᵐ z ∂populationGaussianLaw, 0 ≤ populationReference m hm z
+    filter_upwards [populationReference_positive_bounded m hm] with z hz
+    linarith only [hz.1,hm]
+  · rw [inner_neg_left]
+    exact neg_nonneg.mpr (populationReference_H_neg m hm).le
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -4484,5 +4656,21 @@ theorem gaussianPopulation_exists_saddle (m σ KR KN : ℝ)
 #print axioms populationGaussianOne_feasible
 #print axioms populationGaussianOne_energy
 #print axioms gaussianPopulation_exists_saddle
+
+#print axioms populationSign_measurable
+#print axioms populationSign_bounds
+#print axioms populationSign_mul
+#print axioms populationReferenceFn_measurable
+#print axioms populationReferenceFn_bounds
+#print axioms populationReferenceFn_memLp
+#print axioms populationReference_ae
+#print axioms populationReference_positive_bounded
+#print axioms populationReference_norm_bound
+#print axioms populationReference_mean_bound
+#print axioms populationReference_energy_finite
+#print axioms populationGaussian_abs_snd_integral_pos
+#print axioms populationReference_H
+#print axioms populationReference_H_neg
+#print axioms populationReference_feasible
 
 end PC830Aux
