@@ -9722,8 +9722,11 @@ theorem gaussianSample_joint_partition_sequence {K : Type*} [Fintype K]
   intro ε hε
   filter_upwards [hP.eventually (eventually_lt_nhds hε)] with j hj
   rw [dist_eq_norm]
-  have hle : ‖(P j).step (fun i => x k (z i.val))-x k‖≤D j (P j) :=
-    Finset.single_le_sum (fun _ _ => norm_nonneg _) (Finset.mem_univ k)
+  have hle : ‖(P j).step (fun i => x k (z i.val))-x k‖≤D j (P j) := by
+    unfold D
+    exact Finset.single_le_sum
+      (fun a _ => norm_nonneg ((P j).step (fun i => x a (z i.val))-x a))
+      (Finset.mem_univ k)
   exact hle.trans_lt hj
 
 
