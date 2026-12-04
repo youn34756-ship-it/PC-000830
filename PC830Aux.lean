@@ -1890,6 +1890,142 @@ theorem gordonFiniteLowerTailComparison {I J : Type*} [Fintype I] [Fintype J]
       measure_compl (gordonStrictEvent_measurable B shift c) (measure_ne_top μ _), measure_univ]
   exact tsub_le_tsub_left (gordonFiniteStrictComparison A B shift c hAB hBA hrow hcross) 1
 
+
+/-- Pointwise limits of finite min-max comparisons imply a strict lower
+tail versus a closed lower tail. No continuity of the limit law is
+needed. The two sequences may be defined on different Gaussian spaces. -/
+theorem lowerTailComparison_of_pointwise_limits
+    {Ω Ξ : Type*} [MeasurableSpace Ω] [MeasurableSpace Ξ]
+    (μ : Measure Ω) (ν : Measure Ξ) [IsFiniteMeasure μ] [IsFiniteMeasure ν]
+    (Pₙ : ℕ → Ω → ℝ) (Qₙ : ℕ → Ξ → ℝ)
+    (P : Ω → ℝ) (Q : Ξ → ℝ)
+    (hPm : ∀ n, AEStronglyMeasurable (Pₙ n) μ)
+    (hQm : ∀ n, AEStronglyMeasurable (Qₙ n) ν)
+    (hP : ∀ ω, Tendsto (fun n => Pₙ n ω) atTop (𝓝 (P ω)))
+    (hQ : ∀ ξ, Tendsto (fun n => Qₙ n ξ) atTop (𝓝 (Q ξ)))
+    (hcomp : ∀ n t, μ {ω | Pₙ n ω ≤ t} ≤ ν {ξ | Qₙ n ξ ≤ t})
+    (c : ℝ) :
+    μ {ω | P ω < c} ≤ ν {ξ | Q ξ ≤ c} := by
+  have hp := tendstoInMeasure_of_tendsto_ae hPm (ae_of_all μ hP)
+  have hq := tendstoInMeasure_of_tendsto_ae hQm (ae_of_all ν hQ)
+  have hbuf (δ : ℝ) (hδ : 0 < δ) :
+      μ {ω | P ω ≤ c - δ - δ} ≤ ν {ξ | Q ξ ≤ c} := by
+    have hpl := (tendstoInMeasure_iff_dist.mp hp) δ hδ
+    have hql := (tendstoInMeasure_iff_dist.mp hq) δ hδ
+    have ht : Tendsto (fun n =>
+        (ν {ξ | Q ξ ≤ c} + ν {ξ | δ ≤ dist (Qₙ n ξ) (Q ξ)}) +
+        μ {ω | δ ≤ dist (Pₙ n ω) (P ω)}) atTop (𝓝 (ν {ξ | Q ξ ≤ c})) := by
+      simpa using (tendsto_const_nhds.add hql).add hpl
+    apply le_of_tendsto_of_tendsto' tendsto_const_nhds ht
+    intro n
+    calc
+      μ {ω | P ω ≤ c - δ - δ} ≤
+          μ ({ω | Pₙ n ω ≤ c - δ} ∪ {ω | δ ≤ dist (Pₙ n ω) (P ω)}) := by
+        apply measure_mono
+        intro ω hw
+        change P ω ≤ c - δ - δ at hw
+        change Pₙ n ω ≤ c - δ ∨ δ ≤ dist (Pₙ n ω) (P ω)
+        by_cases h : Pₙ n ω ≤ c - δ
+        · exact Or.inl h
+        · right
+          rw [Real.dist_eq, abs_of_nonneg (by linarith : 0 ≤ Pₙ n ω - P ω)]
+          linarith
+      _ ≤ μ {ω | Pₙ n ω ≤ c - δ} +
+          μ {ω | δ ≤ dist (Pₙ n ω) (P ω)} := measure_union_le _ _
+      _ ≤ ν {ξ | Qₙ n ξ ≤ c - δ} +
+          μ {ω | δ ≤ dist (Pₙ n ω) (P ω)} :=
+        add_le_add (hcomp n (c-δ)) le_rfl
+      _ ≤ ν ({ξ | Q ξ ≤ c} ∪ {ξ | δ ≤ dist (Qₙ n ξ) (Q ξ)}) +
+          μ {ω | δ ≤ dist (Pₙ n ω) (P ω)} := by
+        apply add_le_add _ le_rfl
+        apply measure_mono
+        intro ξ hx
+        change Qₙ n ξ ≤ c - δ at hx
+        change Q ξ ≤ c ∨ δ ≤ dist (Qₙ n ξ) (Q ξ)
+        by_cases h : Q ξ ≤ c
+        · exact Or.inl h
+        · right
+          rw [Real.dist_eq, abs_of_nonpos (by linarith : Qₙ n ξ - Q ξ ≤ 0)]
+          linarith
+      _ ≤ _ := add_le_add (measure_union_le _ _) le_rfl
+  let δ : ℕ → ℝ := fun n => 1 / ((n : ℝ)+1)
+  have hδ (n : ℕ) : 0 < δ n := by unfold δ; positivity
+  let S : ℕ → Set Ω := fun n => {ω | P ω ≤ c - δ n - δ n}
+  have hS : Monotone S := by
+    intro n m hnm ω hw
+    have hh : δ m ≤ δ n := by
+      unfold δ
+      apply one_div_le_one_div_of_le (by positivity)
+      exact add_le_add_right (by exact_mod_cast hnm) _
+    change P ω ≤ c - δ n - δ n at hw
+    change P ω ≤ c - δ m - δ m
+    linarith
+  have he : {ω | P ω < c} = ⋃ n, S n := by
+    ext ω
+    constructor
+    · intro hw
+      change P ω < c at hw
+      obtain ⟨n, hn⟩ := exists_nat_gt (2 / (c-P ω))
+      have hnp : 0 < (n : ℝ)+1 := by positivity
+      have hden : 0 < c-P ω := sub_pos.mpr hw
+      have hlarge : 2 ≤ ((n : ℝ)+1)*(c-P ω) :=
+        (div_le_iff₀ hden).mp (by linarith)
+      have hsmall : 2 / ((n : ℝ)+1) ≤ c-P ω :=
+        (div_le_iff₀ hnp).mpr (by linarith only [hlarge, mul_comm (c-P ω) ((n : ℝ)+1)])
+      refine Set.mem_iUnion.mpr ⟨n, ?_⟩
+      change P ω ≤ c - δ n - δ n
+      unfold δ
+      linarith only [hsmall, show (2 : ℝ) / ((n : ℝ)+1) =
+        1 / ((n : ℝ)+1) + 1 / ((n : ℝ)+1) by ring]
+    · intro hw
+      obtain ⟨n, hn⟩ := Set.mem_iUnion.mp hw
+      change P ω ≤ c - δ n - δ n at hn
+      change P ω < c
+      linarith [hδ n]
+  rw [he, hS.measure_iUnion]
+  exact iSup_le (fun n => hbuf (δ n) (hδ n))
+
+/-- Deterministic finite-net approximation: if every continuous row and
+column can be uniformly approximated by a sampled row/column, then the
+sampled finite min-max value differs from the attained full value by
+at most the uniform error. The row maxima and their minimizing row are
+ordinary attainment hypotheses, subsequently supplied by compactness. -/
+theorem finiteMinmax_net_error
+    {X Y I J : Type*} [Fintype I] [Fintype J] [Nonempty I] [Nonempty J]
+    (p : X → Y → ℝ) (r : X → ℝ) (V ε : ℝ)
+    (xs : I → X) (ys : J → Y)
+    (hrow : ∀ x y, p x y ≤ r x)
+    (hrowMax : ∀ x, ∃ y, p x y = r x)
+    (hmin : ∀ x, V ≤ r x)
+    (hminAttain : ∃ x, r x = V)
+    (hxs : ∀ x, ∃ i, ∀ y, |p (xs i) y - p x y| ≤ ε)
+    (hys : ∀ y, ∃ j, ∀ x, |p x (ys j) - p x y| ≤ ε) :
+    |finiteMinmax (fun i j => p (xs i) (ys j)) - V| ≤ ε := by
+  classical
+  apply abs_le.mpr
+  constructor
+  · have hlow : V - ε ≤ finiteMinmax (fun i j => p (xs i) (ys j)) := by
+      unfold finiteMinmax
+      apply Finset.le_inf'_iff.mpr
+      intro i _
+      obtain ⟨y, hy⟩ := hrowMax (xs i)
+      obtain ⟨j, hj⟩ := hys y
+      have hh : V - ε ≤ p (xs i) (ys j) := by
+        have ha := (abs_le.mp (hj (xs i))).1
+        linarith only [ha, hy, hmin (xs i)]
+      exact hh.trans (Finset.le_sup' _ (Finset.mem_univ j))
+    linarith
+  · obtain ⟨x, hx⟩ := hminAttain
+    obtain ⟨i, hi⟩ := hxs x
+    have hup : finiteMinmax (fun i j => p (xs i) (ys j)) ≤ V + ε := by
+      unfold finiteMinmax
+      apply (Finset.inf'_le _ (Finset.mem_univ i)).trans
+      apply Finset.sup'_le_iff.mpr
+      intro j _
+      have ha := (abs_le.mp (hi (ys j))).2
+      linarith only [ha, hrow x (ys j), hx]
+    linarith
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -1966,5 +2102,8 @@ theorem gordonFiniteLowerTailComparison {I J : Type*} [Fintype I] [Fintype J]
 
 #print axioms finiteMinmax_gt_iff
 #print axioms gordonFiniteLowerTailComparison
+
+#print axioms lowerTailComparison_of_pointwise_limits
+#print axioms finiteMinmax_net_error
 
 end PC830Aux
