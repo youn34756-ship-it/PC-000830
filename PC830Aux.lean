@@ -5477,6 +5477,175 @@ theorem populationRelativePayoff_derivative {Ω : Type*} [MeasurableSpace Ω]
   unfold populationRealPayoff
   convert hL using 1 <;> ring
 
+
+/-- A genuine finite-energy interior resource minimizer has vanishing
+derivative in every bounded multiplicative direction. -/
+theorem populationRelativePayoff_stationary {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) [IsProbabilityMeasure μ]
+    (e g h r n : Lp ℝ 2 μ) (m σ KR : ℝ)
+    (hf : populationResourceEnergy μ r ≠ ⊤)
+    (hrB : ‖r‖ < KR) (hrH : ⟪h,r⟫_ℝ < 0)
+    (hmin : ∀ r' ∈ populationDomain μ (-h) KR,
+      populationPayoff μ e g h m σ r n ≤ populationPayoff μ e g h m σ r' n)
+    (b : Ω → ℝ) (hbmeas : AEStronglyMeasurable b μ)
+    (hb : ∀ᵐ z ∂μ, |b z| ≤ 1) :
+    let d := relativeDirection μ r b hbmeas hb
+    (∫ z,r z*b z ∂μ)-(∫ z,b z ∂μ)+⟪n,d⟫_ℝ+
+      ⟪e,d⟫_ℝ*⟪e,n⟫_ℝ+
+      σ*⟪g,n⟫_ℝ*(⟪r,d⟫_ℝ/‖r‖)+σ*‖n‖*⟪h,d⟫_ℝ = 0 := by
+  let d := relativeDirection μ r b hbmeas hb
+  let R : ℝ → Lp ℝ 2 μ := fun t => r+t • d
+  have hR0 : R 0=r := by simp [R]
+  have hRc : Continuous R := by unfold R; fun_prop
+  have hB : ∀ᶠ t : ℝ in 𝓝 0, ‖R t‖ < KR := by
+    have hc : ContinuousAt (fun t => ‖R t‖) 0 := hRc.norm.continuousAt
+    exact hc.eventually (eventually_lt_nhds (by rwa [hR0]))
+  have hH : ∀ᶠ t : ℝ in 𝓝 0, ⟪h,R t⟫_ℝ < 0 := by
+    have hc : ContinuousAt (fun t => ⟪h,R t⟫_ℝ) 0 := by fun_prop
+    exact hc.eventually (eventually_lt_nhds (by rwa [hR0]))
+  have hsmall : ∀ᶠ t : ℝ in 𝓝 0, |t| < 1/2 := by
+    have hc : ContinuousAt (fun t : ℝ => |t|) 0 := continuous_abs.continuousAt
+    exact hc.eventually (eventually_lt_nhds (by norm_num))
+  have hlocal : IsLocalMin (fun t => populationRealPayoff μ e g h m σ (R t) n) 0 := by
+    change ∀ᶠ t : ℝ in 𝓝 0, populationRealPayoff μ e g h m σ (R 0) n ≤
+      populationRealPayoff μ e g h m σ (R t) n
+    filter_upwards [hB,hH,hsmall] with t htB htH ht
+    have hfinite : populationResourceEnergy μ (R t) ≠ ⊤ :=
+      (populationRelativeEnergy_formula μ r hf b hbmeas hb t ht).1
+    have hpos : R t ∈ populationPositiveCone μ := by
+      change ∀ᵐ z ∂μ, 0 ≤ R t z
+      exact (populationResourceEnergy_positive_ae μ (R t) hfinite).mono
+        (fun _ hz => hz.le)
+    have hfeas : R t ∈ populationDomain μ (-h) KR := by
+      refine ⟨hpos,htB.le,?_⟩
+      rw [inner_neg_left]
+      exact neg_nonneg.mpr htH.le
+    have h := hmin (R t) hfeas
+    rw [populationPayoff_coe_real _ _ _ _ _ _ _ _ hf,
+      populationPayoff_coe_real _ _ _ _ _ _ _ _ hfinite,EReal.coe_le_coe_iff] at h
+    rwa [hR0]
+  exact hlocal.hasDerivAt_eq_zero (populationRelativePayoff_derivative μ e g h r n m σ hf b hbmeas hb)
+
+/-- The multiplicative-direction coefficient in the Gaussian resource
+Euler equation is integrable, even before proving that 1/r is L2. -/
+theorem gaussianPopulation_resource_coefficient_integrable
+    (r n : Lp ℝ 2 populationGaussianLaw) (a v t : ℝ) :
+    Integrable (fun z => r z-1+n z*r z+v*r z+a*(r z)^2+
+      t*populationGaussianH z*r z) populationGaussianLaw := by
+  have hr : Integrable r populationGaussianLaw := (Lp.memLp r).integrable (by norm_num)
+  have hnr := population_inner_mul_integrable populationGaussianLaw n r
+  have hs := (Lp.memLp r).integrable_sq
+  have hh := population_inner_mul_integrable populationGaussianLaw populationGaussianH r
+  have ht : Integrable (fun z => t*(populationGaussianH z*r z)) populationGaussianLaw :=
+    hh.const_mul t
+  have hi := ((((hr.sub (integrable_const 1)).add hnr).add (hr.const_mul v)).add
+    (hs.const_mul a)).add ht
+  simpa only [mul_assoc] using hi
+
+/-- The actual Euler equation (14) follows almost everywhere by
+testing the sign of its integrable multiplicative coefficient.
+The argument avoids assuming the integrability of 1/r. -/
+theorem gaussianPopulation_resource_euler
+    (r n : Lp ℝ 2 populationGaussianLaw) (m σ KR : ℝ)
+    (hf : populationResourceEnergy populationGaussianLaw r ≠ ⊤)
+    (hrB : ‖r‖ < KR) (hrH : ⟪populationGaussianH,r⟫_ℝ < 0)
+    (hmin : ∀ r' ∈ populationDomain populationGaussianLaw (-populationGaussianH) KR,
+      populationPayoff populationGaussianLaw populationGaussianOne populationGaussianG
+        populationGaussianH m σ r n ≤
+      populationPayoff populationGaussianLaw populationGaussianOne populationGaussianG
+        populationGaussianH m σ r' n) :
+    ∀ᵐ z ∂populationGaussianLaw,
+      1-(r z)⁻¹+n z+⟪populationGaussianOne,n⟫_ℝ+
+        (σ*⟪populationGaussianG,n⟫_ℝ/‖r‖)*r z+
+        σ*‖n‖*z.2=0 := by
+  let μ := populationGaussianLaw
+  let a := σ*⟪populationGaussianG,n⟫_ℝ/‖r‖
+  let v := ⟪populationGaussianOne,n⟫_ℝ
+  let t := σ*‖n‖
+  let F : ℝ × ℝ → ℝ := fun z => r z-1+n z*r z+v*r z+a*(r z)^2+
+    t*populationGaussianH z*r z
+  have hF : Integrable F μ := gaussianPopulation_resource_coefficient_integrable r n a v t
+  let b : ℝ × ℝ → ℝ := fun z => populationSign (F z)
+  have hbmeas : AEStronglyMeasurable b μ :=
+    (populationSign_measurable.comp_aemeasurable hF.aemeasurable).aestronglyMeasurable
+  have hb : ∀ᵐ z ∂μ, |b z| ≤ 1 := ae_of_all _ (fun z =>
+    abs_le.mpr (populationSign_bounds (F z)))
+  let d := relativeDirection μ r b hbmeas hb
+  have hstat := populationRelativePayoff_stationary μ populationGaussianOne populationGaussianG
+    populationGaussianH r n m σ KR hf hrB hrH hmin b hbmeas hb
+  change (∫ z,r z*b z ∂μ)-(∫ z,b z ∂μ)+⟪n,d⟫_ℝ+
+    ⟪populationGaussianOne,d⟫_ℝ*v+
+    σ*⟪populationGaussianG,n⟫_ℝ*(⟪r,d⟫_ℝ/‖r‖)+t*⟪populationGaussianH,d⟫_ℝ=0 at hstat
+  have hd := relativeDirection_ae μ r b hbmeas hb
+  have hpair (x : Lp ℝ 2 μ) :
+      ⟪x,d⟫_ℝ = ∫ z,(x z*r z)*b z ∂μ := by
+    rw [population_inner_integral_mul]
+    apply integral_congr_ae
+    filter_upwards [hd] with z hz
+    change d z=r z*b z at hz
+    rw [hz]
+    ring
+  have hone : ⟪populationGaussianOne,d⟫_ℝ=∫ z,r z*b z ∂μ := by
+    rw [hpair]
+    apply integral_congr_ae
+    filter_upwards [populationGaussianOne_ae] with z hz
+    simp [hz]
+  have hsquare : ⟪r,d⟫_ℝ=∫ z,(r z)^2*b z ∂μ := by
+    rw [hpair]
+    simp only [pow_two]
+  have hA : σ*⟪populationGaussianG,n⟫_ℝ*(⟪r,d⟫_ℝ/‖r‖) = a*⟪r,d⟫_ℝ := by
+    unfold a
+    ring
+  rw [hA,hone,hsquare,hpair n,hpair populationGaussianH] at hstat
+  have hI (f : ℝ × ℝ → ℝ) (hi : Integrable f μ) :
+      Integrable (fun z => f z*b z) μ := by
+    apply hi.mono' (hi.aestronglyMeasurable.mul hbmeas)
+    filter_upwards [hb] with z hz
+    rw [norm_mul,Real.norm_eq_abs (b z)]
+    simpa using mul_le_mul_of_nonneg_left hz (norm_nonneg (f z))
+  have hR : Integrable (fun z => r z*b z) μ :=
+    hI _ ((Lp.memLp r).integrable (by norm_num))
+  have hB : Integrable b μ := by
+    apply (integrable_const (1 : ℝ)).mono' hbmeas
+    simpa only [Real.norm_eq_abs] using hb
+  have hNR := hI _ (population_inner_mul_integrable μ n r)
+  have hSQ := hI _ (Lp.memLp r).integrable_sq
+  have hHH := hI _ (population_inner_mul_integrable μ populationGaussianH r)
+  have heq :
+      (∫ z,F z*b z ∂μ)=
+      (∫ z,r z*b z ∂μ)-(∫ z,b z ∂μ)+(∫ z,(n z*r z)*b z ∂μ)+
+        (∫ z,r z*b z ∂μ)*v+a*(∫ z,(r z)^2*b z ∂μ)+t*(∫ z,(populationGaussianH z*r z)*b z ∂μ) := by
+    have he : (fun z => F z*b z) =
+        (fun z => r z*b z-b z+(n z*r z)*b z+
+          v*(r z*b z)+a*((r z)^2*b z)+t*((populationGaussianH z*r z)*b z)) := by
+      funext z
+      unfold F
+      ring
+    rw [he,integral_add ((((hR.sub hB).add hNR).add (hR.const_mul v)).add (hSQ.const_mul a))
+      (hHH.const_mul t),integral_add (((hR.sub hB).add hNR).add (hR.const_mul v)) (hSQ.const_mul a),
+      integral_add ((hR.sub hB).add hNR) (hR.const_mul v),integral_add (hR.sub hB) hNR,
+      integral_sub hR hB,integral_const_mul,integral_const_mul,integral_const_mul]
+    ring
+  have hzero : (∫ z, |F z| ∂μ)=0 := by
+    have hi : (∫ z, |F z| ∂μ)=∫ z,F z*b z ∂μ := by
+      apply integral_congr_ae
+      apply ae_of_all
+      intro z
+      exact (populationSign_mul (F z)).symm
+    rw [hi,heq]
+    exact hstat
+  have hEq := (integral_eq_zero_iff_of_nonneg (fun z => abs_nonneg (F z)) hF.abs).mp hzero
+  filter_upwards [hEq,populationResourceEnergy_positive_ae μ r hf,populationGaussianH_ae]
+    with z hz hr hg
+  have hz' : F z=0 := abs_eq_zero.mp hz
+  unfold F at hz'
+  rw [hg] at hz'
+  change 1-(r z)⁻¹+n z+v+a*r z+t*z.2=0
+  apply (mul_left_cancel₀ hr.ne' (b := (0 : ℝ)))
+  rw [mul_zero]
+  have hi : r z*(r z)⁻¹=1 := mul_inv_cancel₀ hr.ne'
+  nlinarith only [hz',hi]
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -5741,5 +5910,9 @@ theorem populationRelativePayoff_derivative {Ω : Type*} [MeasurableSpace Ω]
 #print axioms populationRelativeEnergy_derivative
 #print axioms hilbert_norm_affine_derivative
 #print axioms populationRelativePayoff_derivative
+
+#print axioms populationRelativePayoff_stationary
+#print axioms gaussianPopulation_resource_coefficient_integrable
+#print axioms gaussianPopulation_resource_euler
 
 end PC830Aux
