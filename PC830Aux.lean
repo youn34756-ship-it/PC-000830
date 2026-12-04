@@ -9570,7 +9570,7 @@ theorem gaussianSample_fields_and_positive
     (hs : s ∈ populationPositiveCone populationGaussianLaw) :
     ∀ᵐ z ∂gaussianSampleLaw, ∀ i : ℕ,
       populationGaussianG (z i)=(z i).1 ∧ populationGaussianH (z i)=(z i).2 ∧
-      0≤n (z i) ∧ 0≤s (z i) := by
+      0 ≤ n (z i) ∧ 0 ≤ s (z i) := by
   apply gaussianSample_ae_all
   filter_upwards [populationGaussianG_ae,populationGaussianH_ae,hn,hs] with w hg hh hn' hs'
   exact ⟨hg,hh,hn',hs'⟩
@@ -9628,8 +9628,9 @@ theorem GaussianEqualMassPartition.step_smul {M : ℕ}
     P.step (fun i => a*r i)=a • P.step r := by
   apply Lp.ext
   filter_upwards [P.step_ae (fun i => a*r i),P.step_ae r,Lp.coeFn_smul a (P.step r)] with w h1 h2 h3
-  rw [h1,h3,h2]
-  rfl
+  rw [h1,h3]
+  change a * r (P.index w) = a * (P.step r) w
+  rw [h2]
 
 
 
