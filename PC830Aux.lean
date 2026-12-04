@@ -6108,6 +6108,85 @@ theorem standardGaussian_unbounded_right (T : ℝ) :
   rw [Real.volume_Ioi] at hv
   exact ENNReal.top_ne_zero hv
 
+/-- Strict correlation from the two scalar Euler equations on the
+actual independent pair of standard Gaussian variables. This proof
+uses Fubini on almost-everywhere equations and does not require a
+pointwise root-selection theorem. -/
+theorem gaussianPopulation_strict_correlation_of_euler
+    (r n : Lp ℝ 2 populationGaussianLaw) (a b c u m v t : ℝ)
+    (ha : 0 ≤ a) (hb : 0 < b) (hc : 0 < c)
+    (hr : ∀ᵐ z ∂populationGaussianLaw, 0 < r z)
+    (he : ∀ᵐ z ∂populationGaussianLaw,
+      1-(r z)⁻¹+n z+v+a*r z+t*z.2=0)
+    (hn : ∀ᵐ z ∂populationGaussianLaw,
+      b*n z=max 0 (r z+u-m+c*z.1)) :
+    0 < ⟪populationGaussianG,n⟫_ℝ := by
+  let γ := gaussianReal 0 1
+  let P : ℝ → ℝ → Prop := fun h g => 0 < r (g,h) ∧
+    1-(r (g,h))⁻¹+n (g,h)+v+a*r (g,h)+t*h=0 ∧
+    b*n (g,h)=max 0 (r (g,h)+u-m+c*g)
+  have hP : ∀ᵐ z ∂populationGaussianLaw, P z.2 z.1 := by
+    filter_upwards [hr,he,hn] with z hz h1 h2
+    exact ⟨hz,h1,h2⟩
+  have hswap : ∀ᵐ z ∂γ.prod γ, P z.1 z.2 := by
+    have hm : MeasurePreserving Prod.swap (γ.prod γ) (γ.prod γ) :=
+      measurePreserving_swap
+    have h := hP
+    change ∀ᵐ z ∂γ.prod γ, P z.2 z.1 at h
+    have h' : ∀ᵐ z ∂Measure.map Prod.swap (γ.prod γ), P z.2 z.1 := by
+      rw [hm.map_eq]
+      exact h
+    exact ae_of_ae_map measurable_swap.aemeasurable h'
+  have hslice : ∀ᵐ h ∂γ, ∀ᵐ g ∂γ, P h g := ae_ae_of_ae_prod hswap
+  have hni : Integrable n populationGaussianLaw := (Lp.memLp n).integrable (by norm_num)
+  have hgn : Integrable (fun z : ℝ × ℝ => z.1*n z) populationGaussianLaw := by
+    apply (population_inner_mul_integrable populationGaussianLaw populationGaussianG n).congr
+    filter_upwards [populationGaussianG_ae] with z hz
+    rw [hz]
+  have hni' : Integrable (fun z : ℝ × ℝ => n z) (γ.prod γ) := hni
+  have hgn' : Integrable (fun z : ℝ × ℝ => z.1*n z) (γ.prod γ) := hgn
+  have hgi : Integrable (fun g : ℝ => g) γ :=
+    (memLp_id_gaussianReal (μ := 0) (v := 1) 2).integrable (by norm_num)
+  have hcenter : (∫ g, g ∂γ)=0 := by
+    simpa [γ] using (integral_id_gaussianReal (μ := 0) (v := 1))
+  have hcond : ∀ᵐ h ∂γ, 0 < ∫ g,g*n (g,h) ∂γ := by
+    filter_upwards [hslice,hni'.prod_left_ae,hgn'.prod_left_ae] with h hP' hN hGN
+    apply positive_covariance_of_ae_mono_tail γ (fun g => n (g,h)) (P h)
+      (c/b) ((u-m)/b) (div_pos hc hb) hP'
+    · intro g₁ g₂ hg₁ hg₂ hle
+      exact populationScalar_consumer_mono (r (g₁,h)) (r (g₂,h)) (n (g₁,h)) (n (g₂,h))
+        a b c u m v (t*h) g₁ g₂ hg₁.1 hg₂.1 ha hb hc.le hle
+        hg₁.2.1 hg₂.2.1 hg₁.2.2 hg₂.2.2
+    · intro g hg
+      have h := populationScalar_consumer_tail (r (g,h)) (n (g,h)) b c u m g
+        hg.1.le hb hg.2.2
+      have heq : c/b*g+(u-m)/b=(u-m+c*g)/b := by ring
+      rwa [heq]
+    · exact standardGaussian_unbounded_right
+    · exact hgi
+    · exact hN
+    · exact hGN
+    · exact hcenter
+  have hIi : Integrable (fun h => ∫ g,g*n (g,h) ∂γ) γ :=
+    hgn'.integral_prod_right
+  have hstrict : 0 < ∫ h, ∫ g,g*n (g,h) ∂γ ∂γ := by
+    by_contra! hle
+    have hnon : ∀ᵐ h ∂γ, 0 ≤ ∫ g,g*n (g,h) ∂γ :=
+      hcond.mono (fun _ h => h.le)
+    have hz := le_antisymm hle (integral_nonneg_of_ae hnon)
+    have hae := (integral_eq_zero_iff_of_nonneg_ae hnon hIi).mp hz
+    obtain ⟨h,hpos,hzero⟩ := (hcond.and hae).exists
+    exact (ne_of_gt hpos) hzero
+  rw [population_inner_integral_mul]
+  have hcalc : (∫ z, populationGaussianG z*n z ∂populationGaussianLaw) =
+      ∫ z : ℝ × ℝ,z.1*n z ∂populationGaussianLaw := by
+    apply integral_congr_ae
+    filter_upwards [populationGaussianG_ae] with z hz
+    rw [hz]
+  rw [hcalc]
+  change 0 < ∫ z : ℝ × ℝ,z.1*n z ∂γ.prod γ
+  rwa [integral_prod_symm _ hgn']
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -6393,5 +6472,7 @@ theorem standardGaussian_unbounded_right (T : ℝ) :
 
 #print axioms positive_covariance_of_ae_mono_tail
 #print axioms standardGaussian_unbounded_right
+
+#print axioms gaussianPopulation_strict_correlation_of_euler
 
 end PC830Aux
