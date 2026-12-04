@@ -677,7 +677,7 @@ theorem gordonRowScore_nonneg {J : Type*} [Fintype J]
     0 ≤ gordonRowScore φ x := by
   unfold gordonRowScore
   apply sub_nonneg.mpr
-  exact Finset.prod_le_one (fun j _ => sub_nonneg.mpr (hφ (x j)).2)
+  exact Finset.prod_le_one₀ (fun j _ => sub_nonneg.mpr (hφ (x j)).2)
     (fun j _ => by linarith only [(hφ (x j)).1])
 
 theorem gordonEventScore_nonneg {I J : Type*} [Fintype I] [Fintype J]
@@ -754,6 +754,77 @@ theorem gordon_hessian_contraction_nonneg
     rw [hzero, zero_mul]
   · exact mul_nonneg (hD a b) (hH a b h)
 
+
+/-- Exact factorization of the smooth event score when entries in two
+different rows vary. This connects the two-variable derivative
+calculation to an arbitrary finite min-max Gaussian array. -/
+theorem gordonEventScore_update_two {I J : Type*}
+    [Fintype I] [Fintype J] [DecidableEq I] [DecidableEq J]
+    (φ : ℝ → ℝ) (X : I → J → ℝ) (i k : I) (j l : J)
+    (hik : i ≠ k) (t u : ℝ) :
+    gordonEventScore φ
+      (Function.update (Function.update X i (Function.update (X i) j t))
+        k (Function.update (X k) l u)) =
+    (∏ a ∈ (Finset.univ.erase k).erase i, gordonRowScore φ (X a)) *
+      (1 - (∏ b ∈ Finset.univ.erase j, (1 - φ (X i b))) * (1 - φ t)) *
+      (1 - (∏ b ∈ Finset.univ.erase l, (1 - φ (X k b))) * (1 - φ u)) := by
+  let Y := Function.update (Function.update X i (Function.update (X i) j t))
+        k (Function.update (X k) l u)
+  change gordonEventScore φ Y = _
+  have hi : i ∈ Finset.univ.erase k :=
+    Finset.mem_erase.mpr ⟨hik, Finset.mem_univ i⟩
+  have hYk : Y k = Function.update (X k) l u := by simp [Y]
+  have hYi : Y i = Function.update (X i) j t := by
+    simp [Y, Function.update_of_ne hik]
+  have hprod :
+      (∏ a ∈ (Finset.univ.erase k).erase i, gordonRowScore φ (Y a)) =
+      ∏ a ∈ (Finset.univ.erase k).erase i, gordonRowScore φ (X a) := by
+    apply Finset.prod_congr rfl
+    intro a ha
+    have hai := Finset.ne_of_mem_erase ha
+    have hak := Finset.ne_of_mem_erase (Finset.mem_of_mem_erase ha)
+    simp [Y, Function.update_of_ne hai, Function.update_of_ne hak]
+  unfold gordonEventScore
+  rw [← Finset.prod_erase_mul Finset.univ (fun a => gordonRowScore φ (Y a))
+      (Finset.mem_univ k)]
+  rw [← Finset.prod_erase_mul (Finset.univ.erase k)
+      (fun a => gordonRowScore φ (Y a)) hi]
+  rw [hprod, hYi, hYk, gordonRowScore_update, gordonRowScore_update]
+
+/-- Cross-row mixed partial derivative of the actual finite smooth
+min-max event score, not merely of an abstract two-factor model. -/
+theorem gordonEventScore_cross_row_derivative {I J : Type*}
+    [Fintype I] [Fintype J] [DecidableEq I] [DecidableEq J]
+    (φ : ℝ → ℝ) (hφ : ∀ t, 0 ≤ φ t ∧ φ t ≤ 1)
+    (X : I → J → ℝ) (i k : I) (j l : J) (hik : i ≠ k)
+    (t u dt du : ℝ) (ht : HasDerivAt φ dt t) (hu : HasDerivAt φ du u)
+    (hdt : 0 ≤ dt) (hdu : 0 ≤ du) :
+    ∃ d : ℝ, 0 ≤ d ∧ HasDerivAt
+      (fun y => deriv (fun x => gordonEventScore φ
+        (Function.update (Function.update X i (Function.update (X i) j x))
+          k (Function.update (X k) l y))) t) d u := by
+  let K : ℝ := ∏ a ∈ (Finset.univ.erase k).erase i, gordonRowScore φ (X a)
+  let A : ℝ := ∏ b ∈ Finset.univ.erase j, (1 - φ (X i b))
+  let B : ℝ := ∏ b ∈ Finset.univ.erase l, (1 - φ (X k b))
+  have hK : 0 ≤ K := Finset.prod_nonneg (fun a _ => gordonRowScore_nonneg φ hφ (X a))
+  have hA : 0 ≤ A := Finset.prod_nonneg (fun b _ => sub_nonneg.mpr (hφ (X i b)).2)
+  have hB : 0 ≤ B := Finset.prod_nonneg (fun b _ => sub_nonneg.mpr (hφ (X k b)).2)
+  obtain ⟨hd, hdn⟩ := gordon_cross_row_mixed_derivative φ φ t u dt du K A B
+    ht hu hK hA hB hdt hdu
+  have heq :
+      (fun y => deriv (fun x => gordonEventScore φ
+        (Function.update (Function.update X i (Function.update (X i) j x))
+          k (Function.update (X k) l y))) t) =
+      (fun y => deriv (fun x => K * (1 - A + A * φ x) *
+        (1 - B + B * φ y)) t) := by
+    funext y
+    congr 1
+    funext x
+    rw [gordonEventScore_update_two φ X i k j l hik]
+    change K * (1 - A * (1 - φ x)) * (1 - B * (1 - φ y)) = _
+    ring
+  exact ⟨_, hdn, heq ▸ hd⟩
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -787,5 +858,8 @@ theorem gordon_hessian_contraction_nonneg
 #print axioms gordonRowScore_update
 #print axioms gordon_cross_row_mixed_derivative
 #print axioms gordon_hessian_contraction_nonneg
+
+#print axioms gordonEventScore_update_two
+#print axioms gordonEventScore_cross_row_derivative
 
 end PC830Aux
