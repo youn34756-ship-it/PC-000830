@@ -9028,6 +9028,81 @@ theorem populationSoftSupport_continuous_integral (δ : ℝ) (hδ : 0 < δ) :
     _ = _ := by change _=(1/δ)*‖x-y‖; ring
 
 
+
+/-- One common probability space for the entire sequence of Gaussian
+sample arrays. It is the actual countable product of the Gaussian pair
+law, rather than an assumed empirical convergence oracle. -/
+noncomputable def gaussianSampleLaw : Measure (ℕ → ℝ × ℝ) :=
+  Measure.infinitePi (fun _ : ℕ => populationGaussianLaw)
+
+noncomputable instance gaussianSampleLaw_probability :
+    IsProbabilityMeasure gaussianSampleLaw := by
+  unfold gaussianSampleLaw
+  infer_instance
+
+theorem gaussianSample_eval_law (i : ℕ) :
+    MeasurePreserving (fun z : ℕ → ℝ × ℝ => z i)
+      gaussianSampleLaw populationGaussianLaw :=
+  measurePreserving_eval_infinitePi (fun _ : ℕ => populationGaussianLaw) i
+
+/-- The strong law for every integrable measurable test of the Gaussian
+pair, on the same countable product probability space. This covers
+finite grid cell indicators and the required second-moment tails. -/
+theorem gaussianSample_strong_law (f : ℝ × ℝ → ℝ)
+    (hf : Measurable f) (hi : Integrable f populationGaussianLaw) :
+    ∀ᵐ z ∂gaussianSampleLaw,
+      Tendsto (fun M : ℕ => (∑ i ∈ Finset.range M,f (z i))/(M:ℝ))
+        atTop (𝓝 (∫ x,f x ∂populationGaussianLaw)) := by
+  let X : ℕ → (ℕ → ℝ × ℝ) → ℝ := fun i z => f (z i)
+  have hI : ProbabilityTheory.iIndepFun X gaussianSampleLaw :=
+    ProbabilityTheory.iIndepFun_infinitePi
+      (P := fun _ : ℕ => populationGaussianLaw) (X := fun _ => f) (fun _ => hf)
+  have hD (i : ℕ) : ProbabilityTheory.IdentDistrib (X i) f
+      gaussianSampleLaw populationGaussianLaw := by
+    have hm := gaussianSample_eval_law i
+    have h0 : ProbabilityTheory.IdentDistrib
+        (fun z : ℕ → ℝ × ℝ => z i) (id : ℝ × ℝ → ℝ × ℝ)
+        gaussianSampleLaw populationGaussianLaw :=
+      ⟨hm.measurable.aemeasurable,measurable_id.aemeasurable,by rw [hm.map_eq,Measure.map_id]⟩
+    exact h0.comp hf
+  have hint : Integrable (X 0) gaussianSampleLaw := (hD 0).symm.integrable_snd hi
+  have hind : Pairwise (fun i j => ProbabilityTheory.IndepFun (X i) (X j) gaussianSampleLaw) :=
+    fun _ _ hij => hI.indepFun hij
+  have hident (i : ℕ) : ProbabilityTheory.IdentDistrib (X i) (X 0)
+      gaussianSampleLaw gaussianSampleLaw := (hD i).trans (hD 0).symm
+  have h := ProbabilityTheory.strong_law_ae_real X hint hind hident
+  rw [(hD 0).integral_eq] at h
+  exact h
+
+/-- Simultaneous strong laws for any countable family of tests. -/
+theorem gaussianSample_strong_law_countable {K : Type*} [Countable K]
+    (f : K → ℝ × ℝ → ℝ) (hf : ∀ k, Measurable (f k))
+    (hi : ∀ k, Integrable (f k) populationGaussianLaw) :
+    ∀ᵐ z ∂gaussianSampleLaw, ∀ k,
+      Tendsto (fun M : ℕ => (∑ i ∈ Finset.range M,f k (z i))/(M:ℝ))
+        atTop (𝓝 (∫ x,f k x ∂populationGaussianLaw)) := by
+  exact ae_all_iff.mpr (fun k => gaussianSample_strong_law (f k) (hf k) (hi k))
+
+/-- The first M coordinates have exactly the finite product law. -/
+theorem gaussianSample_prefix_law (M : ℕ) :
+    gaussianSampleLaw.map (fun z (i : Fin M) => z i.val)=
+      Measure.pi (fun _ : Fin M => populationGaussianLaw) := by
+  let X : Fin M → (ℕ → ℝ × ℝ) → ℝ × ℝ := fun i z => z i.val
+  have hI : ProbabilityTheory.iIndepFun
+      (fun i (z : ℕ → ℝ × ℝ) => z i) gaussianSampleLaw :=
+    ProbabilityTheory.iIndepFun_infinitePi (P := fun _ : ℕ => populationGaussianLaw)
+      (X := fun _ => id) (fun _ => measurable_id)
+  have hInd : ProbabilityTheory.iIndepFun X gaussianSampleLaw :=
+    hI.precomp (show Function.Injective (fun i : Fin M => i.val) from Fin.val_injective)
+  have hMeas (i : Fin M) : AEMeasurable (X i) gaussianSampleLaw :=
+    (gaussianSample_eval_law i.val).measurable.aemeasurable
+  change gaussianSampleLaw.map (fun z i => X i z)=_
+  rw [hInd.map_fun_eq_pi_map hMeas]
+  congr 1
+  funext i
+  exact (gaussianSample_eval_law i.val).map_eq
+
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -9450,5 +9525,13 @@ theorem populationSoftSupport_continuous_integral (δ : ℝ) (hδ : 0 < δ) :
 #print axioms GaussianPopulationSolution.forward_localization_sequence
 
 #print axioms populationSoftSupport_continuous_integral
+
+#print axioms gaussianSample_eval_law
+
+#print axioms gaussianSample_strong_law
+
+#print axioms gaussianSample_strong_law_countable
+
+#print axioms gaussianSample_prefix_law
 
 end PC830Aux
