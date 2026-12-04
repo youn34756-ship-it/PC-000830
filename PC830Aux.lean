@@ -9727,6 +9727,150 @@ theorem gaussianSample_joint_partition_sequence {K : Type*} [Fintype K]
   exact hle.trans_lt hj
 
 
+
+/-- The normalized finite auxiliary payoff, with independent Gaussian
+fields and an explicitly nonnegative slack on the minimizing side. -/
+noncomputable def empiricalAuxiliaryPayoff {M : ℕ}
+    (r s n g h : Fin M → ℝ) (m σ : ℝ) : ℝ :=
+  empiricalResourceEnergy r+empiricalInner n r+
+    (empiricalMean r-m)*empiricalMean n+
+    σ*empiricalNorm r*empiricalInner g n+
+    σ*empiricalNorm n*empiricalInner h r+empiricalInner n s
+
+noncomputable def empiricalSlackCoeff {M : ℕ}
+    (r s g : Fin M → ℝ) (m σ : ℝ) : Fin M → ℝ :=
+  fun i => r i+s i+(empiricalMean r-m)+σ*empiricalNorm r*g i
+
+theorem empiricalAuxiliaryPayoff_coeff {M : ℕ}
+    (r s n g h : Fin M → ℝ) (m σ : ℝ) :
+    empiricalAuxiliaryPayoff r s n g h m σ=
+      empiricalResourceEnergy r+empiricalInner n (empiricalSlackCoeff r s g m σ)+
+        σ*empiricalNorm n*empiricalInner h r := by
+  classical
+  have he : (∑ i,n i*(r i+s i+(empiricalMean r-m)+σ*empiricalNorm r*g i))=
+      (∑ i,n i*r i)+(∑ i,n i*s i)+(empiricalMean r-m)*(∑ i,n i)+
+        σ*empiricalNorm r*(∑ i,g i*n i) := by
+    simp only [Finset.mul_sum,← Finset.sum_add_distrib]
+    apply Finset.sum_congr rfl
+    intro i _
+    ring
+  unfold empiricalAuxiliaryPayoff empiricalInner empiricalSlackCoeff
+  rw [he]
+  unfold empiricalMean
+  ring
+
+/-- Exact normalization and the error of replacing the empirical
+Gaussian fields by the population fields, uniformly for all arrays. -/
+theorem GaussianEqualMassPartition.auxiliary_noise_error {M : ℕ}
+    (P : GaussianEqualMassPartition M)
+    (r s n g h : Fin M → ℝ) (m σ : ℝ) (hσ : 0 ≤ σ)
+    (hr : ∀ i, 0 < r i) :
+    |empiricalAuxiliaryPayoff r s n g h m σ-
+      populationSignedSlackPayoff (P.step r) (P.step s) (P.step n) m σ| ≤
+        σ*empiricalNorm r*empiricalNorm n*
+          (‖P.step g-populationGaussianG‖+‖P.step h-populationGaussianH‖) := by
+  have he : empiricalAuxiliaryPayoff r s n g h m σ=
+      populationRealPayoff populationGaussianLaw populationGaussianOne (P.step g) (P.step h)
+        m σ (P.step r) (P.step n)+⟪P.step n,P.step s⟫_ℝ :=
+    (P.auxiliary_payoff r s n g h m σ hr).symm
+  rw [he,populationSignedSlackPayoff_expand,add_sub_add_right_eq_sub]
+  rw [← P.norm_step r,← P.norm_step n]
+  exact populationPayoff_noise_error (P.step r) (P.step n)
+    populationGaussianG populationGaussianH (P.step g) (P.step h) m σ hσ
+
+/-- The normalized empirical inner product is bounded by the
+normalized norms. This uses the already constructed equal-mass embedding. -/
+theorem GaussianEqualMassPartition.empirical_cauchy {M : ℕ}
+    (P : GaussianEqualMassPartition M) (n c : Fin M → ℝ) :
+    |empiricalInner n c|≤empiricalNorm n*empiricalNorm c := by
+  rw [← P.inner_step n c,← P.norm_step n,← P.norm_step c]
+  exact abs_real_inner_le_norm _ _
+
+theorem GaussianEqualMassPartition.empirical_norm_smul {M : ℕ}
+    (P : GaussianEqualMassPartition M) (a : ℝ) (c : Fin M → ℝ) :
+    empiricalNorm (fun i => a*c i)=|a|*empiricalNorm c := by
+  rw [← P.norm_step (fun i => a*c i),P.step_smul,norm_smul,Real.norm_eq_abs,P.norm_step]
+
+theorem GaussianEqualMassPartition.empirical_inner_smul_self {M : ℕ}
+    (P : GaussianEqualMassPartition M) (a : ℝ) (c : Fin M → ℝ) :
+    empiricalInner (fun i => a*c i) c=a*(empiricalNorm c)^2 := by
+  rw [← P.inner_step (fun i => a*c i) c,P.step_smul,real_inner_smul_left,
+    real_inner_self_eq_norm_sq,P.norm_step]
+
+/-- Exact finite-dimensional ball maximization, with an actual
+finite vector attaining the upper bound even in the zero-coefficient
+case. No convexity assumption on the full auxiliary objective is used. -/
+theorem empirical_multiplier_ball_max {M : ℕ} (hM : 0 < M)
+    (c : Fin M → ℝ) (a K : ℝ) (hK : 0 ≤ K) :
+    (∀ n : Fin M → ℝ, empiricalNorm n≤K →
+      empiricalInner n c+a*empiricalNorm n≤K*max 0 (empiricalNorm c+a)) ∧
+    (∃ n : Fin M → ℝ, empiricalNorm n≤K ∧
+      empiricalInner n c+a*empiricalNorm n=K*max 0 (empiricalNorm c+a)) := by
+  obtain ⟨P⟩ := gaussianEqualMassPartition_exists hM
+  have hnon (n : Fin M → ℝ) : 0 ≤ empiricalNorm n := by
+    unfold empiricalNorm
+    exact Real.sqrt_nonneg _
+  refine ⟨?_,?_⟩
+  · intro n hn
+    have hi := (le_abs_self (empiricalInner n c)).trans (P.empirical_cauchy n c)
+    calc
+      _ ≤ empiricalNorm n*(empiricalNorm c+a) := by linarith only [hi]
+      _ ≤ empiricalNorm n*max 0 (empiricalNorm c+a) :=
+        mul_le_mul_of_nonneg_left (le_max_right _ _) (hnon n)
+      _ ≤ K*max 0 (empiricalNorm c+a) := mul_le_mul_of_nonneg_right hn (le_max_left _ _)
+  by_cases ha : empiricalNorm c+a≤0
+  · refine ⟨fun _ => 0,?_,?_⟩
+    · simpa [empiricalNorm,empiricalInner] using hK
+    · simp [empiricalNorm,empiricalInner,max_eq_left ha]
+  by_cases hc : empiricalNorm c=0
+  · let u : Fin M → ℝ := fun _ => 1
+    let n : Fin M → ℝ := fun i => K*u i
+    have hMr : (M:ℝ)≠0 := by exact_mod_cast (Nat.ne_of_gt hM)
+    have hu : empiricalNorm u=1 := by simp [empiricalNorm,empiricalInner,u,hMr]
+    have hn : empiricalNorm n=K := by
+      rw [P.empirical_norm_smul,hu,abs_of_nonneg hK,mul_one]
+    have hi := P.empirical_cauchy n c
+    rw [hc,mul_zero] at hi
+    have hi0 : empiricalInner n c=0 :=
+      abs_eq_zero.mp (le_antisymm hi (abs_nonneg _))
+    refine ⟨n,hn.le,?_⟩
+    rw [hi0,hn,max_eq_right (le_of_not_ge ha),hc,zero_add,zero_add]
+    ring
+  · have hc' : 0<empiricalNorm c := lt_of_le_of_ne (hnon c) (Ne.symm hc)
+    let n : Fin M → ℝ := fun i => (K/empiricalNorm c)*c i
+    have hn : empiricalNorm n=K := by
+      rw [P.empirical_norm_smul,abs_of_nonneg (div_nonneg hK hc'.le)]
+      exact div_mul_cancel₀ _ hc
+    have hi : empiricalInner n c=K*empiricalNorm c := by
+      rw [P.empirical_inner_smul_self]
+      field_simp [hc]
+      <;> ring
+    refine ⟨n,hn.le,?_⟩
+    rw [hi,hn,max_eq_right (le_of_not_ge ha)]
+    ring
+
+/-- The finite forward inner maximum has precisely the scalar formula
+used for slack localization, with the empirical Gaussian fields. -/
+theorem empiricalAuxiliaryPayoff_ball {M : ℕ} (hM : 0 < M)
+    (r s g h : Fin M → ℝ) (m σ K : ℝ) (hK : 0 ≤ K) :
+    let U := empiricalResourceEnergy r+
+      K*max 0 (empiricalNorm (empiricalSlackCoeff r s g m σ)+σ*empiricalInner h r)
+    (∀ n : Fin M → ℝ, empiricalNorm n≤K → empiricalAuxiliaryPayoff r s n g h m σ≤U) ∧
+      (∃ n : Fin M → ℝ, empiricalNorm n≤K ∧ empiricalAuxiliaryPayoff r s n g h m σ=U) := by
+  dsimp only
+  have hb := empirical_multiplier_ball_max hM (empiricalSlackCoeff r s g m σ)
+    (σ*empiricalInner h r) K hK
+  constructor
+  · intro n hn
+    rw [empiricalAuxiliaryPayoff_coeff]
+    have hh := hb.1 n hn
+    linarith only [hh]
+  · obtain ⟨n,hn,he⟩ := hb.2
+    refine ⟨n,hn,?_⟩
+    rw [empiricalAuxiliaryPayoff_coeff]
+    linarith only [he]
+
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -10186,5 +10330,13 @@ theorem gaussianSample_joint_partition_sequence {K : Type*} [Fintype K]
 #print axioms GaussianEqualMassPartition.step_smul
 
 #print axioms gaussianSample_joint_partition_sequence
+
+#print axioms empiricalAuxiliaryPayoff_coeff
+#print axioms GaussianEqualMassPartition.auxiliary_noise_error
+#print axioms GaussianEqualMassPartition.empirical_cauchy
+#print axioms GaussianEqualMassPartition.empirical_norm_smul
+#print axioms GaussianEqualMassPartition.empirical_inner_smul_self
+#print axioms empirical_multiplier_ball_max
+#print axioms empiricalAuxiliaryPayoff_ball
 
 end PC830Aux
