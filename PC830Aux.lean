@@ -8756,7 +8756,9 @@ theorem empiricalLabelCount_pos {M : ℕ} {K : Type*} [DecidableEq K]
     (label : Fin M → K) (i : Fin M) :
     0 < empiricalLabelCount label (label i) := by
   unfold empiricalLabelCount
-  exact_mod_cast (Finset.card_pos.mpr ⟨i,Finset.mem_filter.mpr ⟨Finset.mem_univ _,rfl⟩⟩)
+  have h : 0 < (Finset.univ.filter (fun j => label j=label i)).card :=
+    Finset.card_pos.mpr ⟨i,Finset.mem_filter.mpr ⟨Finset.mem_univ _,rfl⟩⟩
+  exact_mod_cast h
 
 theorem empiricalLabelCount_sum_const {M : ℕ} {K : Type*} [DecidableEq K]
     (label : Fin M → K) (k : K) (b : ℝ) :
@@ -8878,8 +8880,9 @@ theorem GaussianEqualMassPartition.coordinate_distance_sq {M : ℕ}
   rw [← real_inner_self_eq_norm_sq,population_inner_integral_mul]
   apply integral_congr_ae
   filter_upwards [Lp.coeFn_sub (P.step v) x,P.step_ae v] with z hz hv
-  rw [hz,hv]
-  rfl
+  change (P.step v-x) z*(P.step v-x) z=(v (P.index z)-x z)^2
+  change (P.step v-x) z=P.step v z-x z at hz
+  rw [hz,hv,pow_two]
 
 /-- Deterministic error estimate for a matched empirical coordinate.
 On the matched region there is a uniform coordinate error. On its
@@ -8902,6 +8905,7 @@ theorem GaussianEqualMassPartition.coordinate_match_bound {M : ℕ}
   have hnorm : ‖q‖^2=∫ z,(q z)^2 ∂μ := by
     rw [← real_inner_self_eq_norm_sq,population_inner_integral_mul]
     simp_rw [pow_two]
+    rfl
   have h1 : (∫ z in S,(q z)^2 ∂μ) ≤ η^2 := by
     have hpt : ∀ᵐ z ∂μ.restrict S, (q z)^2≤η^2 := by
       filter_upwards [ae_restrict_of_ae hnear,ae_restrict_of_ae (Lp.coeFn_sub y x),
@@ -8910,8 +8914,7 @@ theorem GaussianEqualMassPartition.coordinate_match_bound {M : ℕ}
       rw [hz,hv,← sq_abs]
       exact pow_le_pow_left₀ (abs_nonneg _) (hn hs) 2
     have hi := integral_mono_ae hq.restrict (integrable_const (η^2)) hpt
-    rw [integral_const,smul_eq_mul,Measure.restrict_apply MeasurableSet.univ,
-      Set.univ_inter] at hi
+    rw [integral_const,smul_eq_mul,measureReal_restrict_apply_univ] at hi
     have hmass : μ.real S ≤ 1 := by
       have hh := measureReal_mono (μ := μ) (Set.subset_univ S)
       simpa [μ] using hh
@@ -8925,6 +8928,8 @@ theorem GaussianEqualMassPartition.coordinate_match_bound {M : ℕ}
       nlinarith only [sq_nonneg (y z+x z)]
     have hi := integral_mono_ae hq.restrict
       ((hy.restrict.const_mul 2).add (hx.restrict.const_mul 2)) hpt
+    change (∫ z in Sᶜ,(q z)^2 ∂μ) ≤
+      ∫ z in Sᶜ,(2*(y z)^2+2*(x z)^2) ∂μ at hi
     rw [integral_add (hy.restrict.const_mul 2) (hx.restrict.const_mul 2),
       integral_const_mul,integral_const_mul] at hi
     exact hi
