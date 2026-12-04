@@ -5811,7 +5811,7 @@ theorem populationPositivePart_memLp {Ω : Type*} [MeasurableSpace Ω]
     (μ : Measure Ω) (x : Lp ℝ 2 μ) :
     MemLp (fun z => max 0 (x z)) 2 μ := by
   have hm : AEStronglyMeasurable (fun z => max 0 (x z)) μ :=
-    aestronglyMeasurable_const.max (Lp.aestronglyMeasurable x)
+    ((continuous_const.max continuous_id : Continuous (fun y : ℝ => max 0 y)).comp_aestronglyMeasurable (Lp.aestronglyMeasurable x))
   apply (Lp.memLp x).of_le hm
   apply ae_of_all
   intro z
@@ -5914,10 +5914,10 @@ theorem gaussianPopulation_consumer_euler
     (hmax : ∀ n' ∈ populationDomain populationGaussianLaw populationGaussianG KN,
       populationPayoff populationGaussianLaw populationGaussianOne populationGaussianG populationGaussianH m σ r n' ≤
       populationPayoff populationGaussianLaw populationGaussianOne populationGaussianG populationGaussianH m σ r n) :
-    ∃ λ : ℝ, 0 ≤ λ ∧ λ* ⟪populationGaussianG,n⟫_ℝ =0 ∧
+    ∃ lam : ℝ, 0 ≤ lam ∧ lam* ⟪populationGaussianG,n⟫_ℝ =0 ∧
       ∀ᵐ z ∂populationGaussianLaw,
         n z=max 0 (r z+ ⟪populationGaussianOne,r⟫_ℝ -m+
-          (σ*‖r‖+λ)*z.1)/(-σ* ⟪populationGaussianH,r⟫_ℝ /‖n‖) := by
+          (σ*‖r‖+lam)*z.1)/(-σ* ⟪populationGaussianH,r⟫_ℝ /‖n‖) := by
   let μ := populationGaussianLaw
   let g := populationGaussianG
   let e := populationGaussianOne
@@ -5937,35 +5937,35 @@ theorem gaussianPopulation_consumer_euler
     change 0 < ⟪populationGaussianG,populationGaussianTail 0 (by norm_num)⟫_ℝ
     rw [populationGaussian_positive_correlation]
     norm_num
-  obtain ⟨λ,hλ,hpol⟩ := hilbert_single_constraint_multiplier (populationPositiveCone μ) g u
+  obtain ⟨lam,hlam,hpol⟩ := hilbert_single_constraint_multiplier (populationPositiveCone μ) g u
     (fun x hx y hy => populationPositiveCone_add μ x y hx hy)
     (fun x hx t ht => populationPositiveCone_smul μ x hx t ht)
     hp.1 w (populationGaussianTail_positive 0 (by norm_num)) hwG
-  have hc : λ* ⟪g,n⟫_ℝ =0 := by
+  have hc : lam* ⟪g,n⟫_ℝ =0 := by
     have hh := hpol n hn.1
     rw [inner_add_left,real_inner_smul_left,hp.2,zero_add] at hh
-    exact le_antisymm hh (mul_nonneg hλ hn.2.2)
-  let c := r+(⟪e,r⟫_ℝ -m) • e+(σ*‖r‖+λ) • g
-  have he : c-b • n=u+λ • g := by
+    exact le_antisymm hh (mul_nonneg hlam hn.2.2)
+  let c := r+(⟪e,r⟫_ℝ -m) • e+(σ*‖r‖+lam) • g
+  have he : c-b • n=u+lam • g := by
     unfold c b u
     module
   have hnormal := populationPositiveCone_projection_formula μ c n b hb hn.1
     (fun x hx => by rw [he]; exact hpol x hx)
     (by rw [he,inner_add_left,real_inner_smul_left,hp.2,hc,add_zero])
-  refine ⟨λ,hλ,hc,?_⟩
+  refine ⟨lam,hlam,hc,?_⟩
   filter_upwards [hnormal,populationGaussianOne_ae,populationGaussianG_ae,
     Lp.coeFn_add r ((⟪e,r⟫_ℝ -m) • e),
-    Lp.coeFn_add (r+(⟪e,r⟫_ℝ -m) • e) ((σ*‖r‖+λ) • g),
-    Lp.coeFn_smul (⟪e,r⟫_ℝ -m) e,Lp.coeFn_smul (σ*‖r‖+λ) g]
+    Lp.coeFn_add (r+(⟪e,r⟫_ℝ -m) • e) ((σ*‖r‖+lam) • g),
+    Lp.coeFn_smul (⟪e,r⟫_ℝ -m) e,Lp.coeFn_smul (σ*‖r‖+lam) g]
     with z hz he1 hg h1 h2 h3 h4
-  have hval : c z=r z+ ⟪e,r⟫_ℝ -m+(σ*‖r‖+λ)*z.1 := by
+  have hval : c z=r z+ ⟪e,r⟫_ℝ -m+(σ*‖r‖+lam)*z.1 := by
     unfold c
     rw [h2]
-    change (r+(⟪e,r⟫_ℝ -m) • e : Lp ℝ 2 μ) z+((σ*‖r‖+λ) • g : Lp ℝ 2 μ) z=_
+    change (r+(⟪e,r⟫_ℝ -m) • e : Lp ℝ 2 μ) z+((σ*‖r‖+lam) • g : Lp ℝ 2 μ) z=_
     rw [h1,h4]
-    change r z+((⟪e,r⟫_ℝ -m) • e : Lp ℝ 2 μ) z+(σ*‖r‖+λ)*g z=_
+    change r z+((⟪e,r⟫_ℝ -m) • e : Lp ℝ 2 μ) z+(σ*‖r‖+lam)*g z=_
     rw [h3]
-    change r z+(⟪e,r⟫_ℝ -m)*e z+(σ*‖r‖+λ)*g z=_
+    change r z+(⟪e,r⟫_ℝ -m)*e z+(σ*‖r‖+lam)*g z=_
     change e z=1 at he1
     change g z=z.1 at hg
     rw [he1,hg]
