@@ -8816,6 +8816,119 @@ theorem GaussianEqualMassPartition.maximal_label_match {M : ℕ} {K : Type*}
   simp_rw [hEmass]
   exact hsum k
 
+
+/-- The unmatched mass for a maximal finite label match is bounded by
+the sum of the absolute empirical cell-mass discrepancies. This is a
+finite deterministic identity used before any probabilistic limit. -/
+theorem gaussianMatched_mass_error {M : ℕ} {K : Type*}
+    [Fintype K] [DecidableEq K] (hM : 0 < M)
+    (C : K → Set (ℝ × ℝ)) (label : Fin M → K)
+    (P : GaussianEqualMassPartition M) (E : Fin M → Set (ℝ × ℝ))
+    (hEm : ∀ i, MeasurableSet (E i))
+    (hEP : ∀ i, E i ⊆ P.index ⁻¹' {i})
+    (hmatch : ∀ k, (∑ i,if label i=k then populationGaussianLaw.real (E i) else 0)=
+      min (populationGaussianLaw.real (C k)) (empiricalLabelCount label k/(M:ℝ))) :
+    populationGaussianLaw.real (⋃ i,E i)ᶜ ≤
+      ∑ k, |populationGaussianLaw.real (C k)-empiricalLabelCount label k/(M:ℝ)| := by
+  classical
+  let μ := populationGaussianLaw
+  have hd : Pairwise (Disjoint on E) := by
+    intro i j hij
+    apply Set.disjoint_left.mpr
+    intro z hi hj
+    have h1 : P.index z=i := hEP i hi
+    have h2 : P.index z=j := hEP j hj
+    exact hij (h1.symm.trans h2)
+  have hsum : μ.real (⋃ i,E i)=∑ i,μ.real (E i) :=
+    measureReal_iUnion_fintype hd hEm
+  have hmassSum : (∑ k,∑ i,if label i=k then μ.real (E i) else 0)=
+      ∑ i,μ.real (E i) := by
+    rw [Finset.sum_comm]
+    apply Finset.sum_congr rfl
+    intro i _
+    simp
+  have hcount : (∑ k,empiricalLabelCount label k)=(M:ℝ) := by
+    simp_rw [← mul_one (empiricalLabelCount label _),← empiricalLabelCount_sum_const label]
+    rw [Finset.sum_comm]
+    simp
+  have hM0 : (M:ℝ) ≠ 0 := by exact_mod_cast hM.ne'
+  have hcounts : (∑ k,empiricalLabelCount label k/(M:ℝ))=1 := by
+    rw [← Finset.sum_div,hcount,div_self hM0]
+  have hU : μ.real Set.univ=1 := by simp [μ]
+  rw [measureReal_compl (MeasurableSet.iUnion hEm),hU,hsum,← hmassSum]
+  simp_rw [hmatch]
+  rw [← hcounts,← Finset.sum_sub_distrib]
+  apply Finset.sum_le_sum
+  intro k _
+  rcases le_total (μ.real (C k)) (empiricalLabelCount label k/(M:ℝ)) with h|h
+  · rw [min_eq_left h,abs_of_nonpos (sub_nonpos.mpr h)]
+    linarith
+  · rw [min_eq_right h,sub_self]
+    exact abs_nonneg _
+
+/-- A pointwise identity for the exact empirical L2 difference. -/
+theorem GaussianEqualMassPartition.coordinate_distance_sq {M : ℕ}
+    (P : GaussianEqualMassPartition M) (v : Fin M → ℝ)
+    (x : Lp ℝ 2 populationGaussianLaw) :
+    ‖P.step v-x‖^2 =
+      ∫ z,(v (P.index z)-x z)^2 ∂populationGaussianLaw := by
+  rw [← real_inner_self_eq_norm_sq,population_inner_integral_mul]
+  apply integral_congr_ae
+  filter_upwards [Lp.coeFn_sub (P.step v) x,P.step_ae v] with z hz hv
+  rw [hz,hv]
+  rfl
+
+/-- Deterministic error estimate for a matched empirical coordinate.
+On the matched region there is a uniform coordinate error. On its
+complement, the estimate uses only the source and target second moments. -/
+theorem GaussianEqualMassPartition.coordinate_match_bound {M : ℕ}
+    (P : GaussianEqualMassPartition M) (v : Fin M → ℝ)
+    (x : Lp ℝ 2 populationGaussianLaw) (S : Set (ℝ × ℝ))
+    (hS : MeasurableSet S) (η : ℝ)
+    (hnear : ∀ᵐ z ∂populationGaussianLaw,
+      z ∈ S → |v (P.index z)-x z|≤η) (hη : 0 ≤ η) :
+    ‖P.step v-x‖^2 ≤ η^2+
+      2*(∫ z in Sᶜ,(P.step v z)^2 ∂populationGaussianLaw)+
+      2*(∫ z in Sᶜ,(x z)^2 ∂populationGaussianLaw) := by
+  let μ := populationGaussianLaw
+  let y := P.step v
+  let q := y-x
+  have hq : Integrable (fun z => (q z)^2) μ := (Lp.memLp q).integrable_sq
+  have hy : Integrable (fun z => (y z)^2) μ := (Lp.memLp y).integrable_sq
+  have hx : Integrable (fun z => (x z)^2) μ := (Lp.memLp x).integrable_sq
+  have hnorm : ‖q‖^2=∫ z,(q z)^2 ∂μ := by
+    rw [← real_inner_self_eq_norm_sq,population_inner_integral_mul]
+    simp_rw [pow_two]
+  have h1 : (∫ z in S,(q z)^2 ∂μ) ≤ η^2 := by
+    have hpt : ∀ᵐ z ∂μ.restrict S, (q z)^2≤η^2 := by
+      filter_upwards [ae_restrict_of_ae hnear,ae_restrict_of_ae (Lp.coeFn_sub y x),
+        ae_restrict_of_ae (P.step_ae v),ae_restrict_mem hS] with z hn hz hv hs
+      change q z=y z-x z at hz
+      rw [hz,hv,← sq_abs]
+      exact pow_le_pow_left₀ (abs_nonneg _) (hn hs) 2
+    have hi := integral_mono_ae hq.restrict (integrable_const (η^2)) hpt
+    rw [integral_const,smul_eq_mul,Measure.restrict_apply MeasurableSet.univ,
+      Set.univ_inter] at hi
+    have hmass : μ.real S ≤ 1 := by
+      have hh := measureReal_mono (μ := μ) (Set.subset_univ S)
+      simpa [μ] using hh
+    exact hi.trans (by simpa [one_mul] using mul_le_mul_of_nonneg_right hmass (sq_nonneg η))
+  have h2 : (∫ z in Sᶜ,(q z)^2 ∂μ) ≤
+      2*(∫ z in Sᶜ,(y z)^2 ∂μ)+2*(∫ z in Sᶜ,(x z)^2 ∂μ) := by
+    have hpt : ∀ᵐ z ∂μ.restrict Sᶜ, (q z)^2≤2*(y z)^2+2*(x z)^2 := by
+      filter_upwards [ae_restrict_of_ae (Lp.coeFn_sub y x)] with z hz
+      change q z=y z-x z at hz
+      rw [hz]
+      nlinarith only [sq_nonneg (y z+x z)]
+    have hi := integral_mono_ae hq.restrict
+      ((hy.restrict.const_mul 2).add (hx.restrict.const_mul 2)) hpt
+    rw [integral_add (hy.restrict.const_mul 2) (hx.restrict.const_mul 2),
+      integral_const_mul,integral_const_mul] at hi
+    exact hi
+  change ‖q‖^2 ≤ _
+  rw [hnorm,← integral_add_compl hS hq]
+  linarith only [h1,h2]
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -9228,5 +9341,11 @@ theorem GaussianEqualMassPartition.maximal_label_match {M : ℕ} {K : Type*}
 #print axioms empiricalLabelCount_sum_const
 
 #print axioms GaussianEqualMassPartition.maximal_label_match
+
+#print axioms gaussianMatched_mass_error
+
+#print axioms GaussianEqualMassPartition.coordinate_distance_sq
+
+#print axioms GaussianEqualMassPartition.coordinate_match_bound
 
 end PC830Aux
