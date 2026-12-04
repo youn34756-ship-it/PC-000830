@@ -12454,6 +12454,356 @@ theorem GaussianPopulationSolution.reverse_global_lower_tail
   have hh := hj n hn
   linarith only [hh,hε]
 
+
+/-- Continuous finite support cutoff averages. The strict support
+count itself is deliberately not used to define compact restrictions. -/
+noncomputable def finiteCutoffAverage {M : ℕ} (δ : ℝ) (v : Fin M → ℝ) : ℝ :=
+  (∑ i,softSupport δ (v i))/(M:ℝ)
+
+theorem finiteCutoffAverage_continuous (M : ℕ) (δ : ℝ) :
+    Continuous (finiteCutoffAverage δ : (Fin M → ℝ) → ℝ) := by
+  unfold finiteCutoffAverage
+  exact (continuous_finset_sum _ (fun i _ =>
+    (softSupport_continuous δ).comp (continuous_apply i))).div_const _
+
+def forwardBadDomain (M : ℕ) (KR KS δ L η : ℝ) :
+    Set ((Fin M → ℝ) × (Fin M → ℝ)) :=
+  empiricalPrimalSet M KR KS ∩ {x |
+    KR ≤ empiricalNorm x.1 ∨ KS ≤ empiricalNorm x.2 ∨
+      finiteCutoffAverage δ x.2 ≤ L-η}
+
+def reverseBadDomain (M : ℕ) (KN δ L η : ℝ) : Set (Fin M → ℝ) :=
+  empiricalBall M KN ∩ {n | KN ≤ empiricalNorm n ∨ finiteCutoffAverage δ n ≤ L-η}
+
+theorem forwardBadDomain_compact (M : ℕ) (hM : 0 < M)
+    (KR KS δ L η : ℝ) (hKR : 0 ≤ KR) (hKS : 0 ≤ KS) :
+    IsCompact (forwardBadDomain M KR KS δ L η) := by
+  unfold forwardBadDomain
+  apply (empiricalPrimalSet_compact M hM KR KS hKR hKS).inter_right
+  exact (isClosed_le continuous_const ((empiricalNorm_continuous M).comp continuous_fst)).union
+    ((isClosed_le continuous_const ((empiricalNorm_continuous M).comp continuous_snd)).union
+      (isClosed_le ((finiteCutoffAverage_continuous M δ).comp continuous_snd) continuous_const))
+
+theorem reverseBadDomain_compact (M : ℕ) (hM : 0 < M)
+    (KN δ L η : ℝ) (hKN : 0 ≤ KN) :
+    IsCompact (reverseBadDomain M KN δ L η) := by
+  unfold reverseBadDomain
+  apply (empiricalBall_compact M hM KN hKN).inter_right
+  exact (isClosed_le continuous_const (empiricalNorm_continuous M)).union
+    (isClosed_le (finiteCutoffAverage_continuous M δ) continuous_const)
+
+theorem GaussianEqualMassPartition.norm_distance_of_boundary {M : ℕ}
+    (P : GaussianEqualMassPartition M) (v : Fin M → ℝ)
+    (x : Lp ℝ 2 populationGaussianLaw) (K : ℝ) (hK : K ≤ empiricalNorm v) :
+    K-‖x‖ ≤ ‖P.step v-x‖ := by
+  have h := abs_norm_sub_norm_le (P.step v) x
+  rw [P.norm_step] at h
+  exact (sub_le_sub_right hK _).trans ((le_abs_self _).trans h)
+
+theorem GaussianEqualMassPartition.cutoff_distance_of_bad {M : ℕ}
+    (P : GaussianEqualMassPartition M) (v : Fin M → ℝ)
+    (x : Lp ℝ 2 populationGaussianLaw) (δ η : ℝ) (hδ : 0 < δ)
+    (hbad : finiteCutoffAverage δ v ≤
+      (∫ z,softSupport δ (x z) ∂populationGaussianLaw)-η) :
+    δ*η ≤ ‖P.step v-x‖ := by
+  have h := P.softSupport_gap v x δ hδ
+  change |finiteCutoffAverage δ v-(∫ z,softSupport δ (x z) ∂populationGaussianLaw)| ≤
+    ‖P.step v-x‖/δ at h
+  have hh : η ≤ ‖P.step v-x‖/δ := by linarith only [(abs_le.mp h).1,hbad]
+  simpa only [mul_comm] using (le_div_iff₀ hδ).mp hh
+
+/-- Any boundary or low-slack-cutoff forward row has a positive
+deterministic restricted primary gap with probability tending to one. -/
+theorem GaussianPopulationSolution.forward_bad_tail
+    {m σ : ℝ} (p : GaussianPopulationSolution m σ) (hσ : 0 < σ)
+    (KR KS KN : ℝ) (hKR : ‖p.r‖ < KR) (hKS : ‖p.s‖ < KS)
+    (hKN : ‖p.n‖ < KN) (δ η : ℝ) (hδ : 0 < δ) (hη : 0 < η) :
+    ∃ d > 0, Tendsto (fun j => gaussianProduct (Fin (j+1) × Fin (j+1))
+      (finitePrimaryForwardEvent (j+1)
+        (forwardBadDomain (j+1) KR KS δ
+          (∫ z,softSupport δ (p.s z) ∂populationGaussianLaw) η)
+        KN σ m (populationSignedSlackPayoff p.r p.s p.n m σ+d))) atTop (𝓝 0) := by
+  have hKR0 : 0 ≤ KR := (norm_nonneg _).trans hKR.le
+  have hKS0 : 0 ≤ KS := (norm_nonneg _).trans hKS.le
+  have hKN0 : 0 < KN := (norm_nonneg _).trans_lt hKN
+  let e := min (KR-‖p.r‖) (min (KS-‖p.s‖) (δ*η))
+  have he : 0 < e := lt_min (sub_pos.mpr hKR) (lt_min (sub_pos.mpr hKS) (mul_pos hδ hη))
+  obtain ⟨d,hd,hgap⟩ := p.forward_empirical_gap hσ KR KN hKR0 hKN0 hKN.le e he
+  refine ⟨d/2,by positivity,?_⟩
+  let L := ∫ z,softSupport δ (p.s z) ∂populationGaussianLaw
+  apply finiteForwardEvent_tendsto_zero (fun j => forwardBadDomain (j+1) KR KS δ L η)
+    (fun j => forwardBadDomain_compact (j+1) (by omega) KR KS δ L η hKR0 hKS0)
+    KN σ m _ hKN0.le hσ.le
+  filter_upwards [p.sample_approximation] with z hz
+  obtain ⟨w⟩ := hz
+  filter_upwards [hgap w] with j hj
+  intro x hx
+  have hprim : x ∈ empiricalPrimalSet (j+1) KR KS := hx.1
+  have hr : x.1 ∈ empiricalResourceSet (j+1) KR := hprim.1
+  have hs : x.2 ∈ empiricalSlackSet (j+1) KS := hprim.2
+  have hfar : e ≤ ‖(w.partition j).step x.1-p.r‖ ∨ e ≤ ‖(w.partition j).step x.2-p.s‖ := by
+    rcases hx.2 with h|h|h
+    · exact Or.inl ((min_le_left _ _).trans ((w.partition j).norm_distance_of_boundary _ _ KR h))
+    · exact Or.inr (((min_le_right _ _).trans (min_le_left _ _)).trans
+        ((w.partition j).norm_distance_of_boundary _ _ KS h))
+    · exact Or.inr (((min_le_right _ _).trans (min_le_right _ _)).trans
+        ((w.partition j).cutoff_distance_of_bad _ _ δ η hδ h))
+  have hg := hj x.1 x.2 (fun i => (Real.exp_pos _).trans_le (hr.2 i)) hs.2 hr.1 hfar
+  obtain ⟨n,hn,hnval⟩ := (empiricalAuxiliaryPayoff_ball (show 0<j+1 by omega)
+    x.1 x.2 (fun i => (z i.val).1) (fun i => (z i.val).2) m σ KN hKN0.le).2
+  refine ⟨n,hn,?_⟩
+  rw [finiteAuxiliaryExtendedPayoff_prefix KR σ z x.1 x.2 n m hr]
+  change empiricalAuxiliaryPayoff x.1 x.2 n (fun i => (z i.val).1)
+    (fun i => (z i.val).2) m σ =
+      empiricalForwardValue x.1 x.2 (fun i => (z i.val).1)
+        (fun i => (z i.val).2) m σ KN at hnval
+  linarith only [hg,hnval,hd]
+
+/-- Any boundary or low-consumer-cutoff reverse row has a positive
+deterministic restricted primary gap with probability tending to one. -/
+theorem GaussianPopulationSolution.reverse_bad_tail
+    {m σ : ℝ} (p : GaussianPopulationSolution m σ) (hm : 0 < m) (hσ : 0 < σ)
+    (KR KS KN : ℝ) (hKR1 : 1 ≤ KR) (hKR : ‖p.r‖ < KR)
+    (hKS : ‖p.s‖ < KS) (hKN : ‖p.n‖ < KN)
+    (δ η : ℝ) (hδ : 0 < δ) (hη : 0 < η) :
+    ∃ d > 0, Tendsto (fun j => gaussianProduct (Fin (j+1) × Fin (j+1))
+      (finitePrimaryReverseEvent (j+1)
+        (reverseBadDomain (j+1) KN δ
+          (∫ z,softSupport δ (p.n z) ∂populationGaussianLaw) η)
+        KR KS σ m (-populationSignedSlackPayoff p.r p.s p.n m σ+d))) atTop (𝓝 0) := by
+  have hKN0 : 0 ≤ KN := (norm_nonneg _).trans hKN.le
+  have hKS0 : 0 ≤ KS := (norm_nonneg _).trans hKS.le
+  let e := min (KN-‖p.n‖) (δ*η)
+  have he : 0 < e := lt_min (sub_pos.mpr hKN) (mul_pos hδ hη)
+  obtain ⟨d,hd,hgap⟩ := p.reverse_empirical_gap hm hσ KR KS KN hKR hKS hKN0 e he
+  refine ⟨d/2,by positivity,?_⟩
+  let L := ∫ z,softSupport δ (p.n z) ∂populationGaussianLaw
+  apply finiteReverseEvent_tendsto_zero (fun j => reverseBadDomain (j+1) KN δ L η)
+    (fun j => reverseBadDomain_compact (j+1) (by omega) KN δ L η hKN0)
+    KR KS σ m _ hKR1 hKS0 hσ.le
+  filter_upwards [p.sample_approximation] with z hz
+  obtain ⟨w⟩ := hz
+  filter_upwards [hgap w] with j hj
+  intro n hn
+  have hnB : empiricalNorm n ≤ KN := hn.1
+  have hfar : e ≤ ‖(w.partition j).step n-p.n‖ := by
+    rcases hn.2 with h|h
+    · exact (min_le_left _ _).trans ((w.partition j).norm_distance_of_boundary _ _ KN h)
+    · exact (min_le_right _ _).trans ((w.partition j).cutoff_distance_of_bad _ _ δ η hδ h)
+  obtain ⟨r,s,hr,hs,hv⟩ := hj n hnB hfar
+  refine ⟨(r,s),⟨hr,hs⟩,?_⟩
+  rw [finiteAuxiliaryExtendedPayoff_prefix KR σ z r s n m hr]
+  linarith only [hv,hd]
+
+/-- For a sequence of probability spaces, a success event containing
+the complement of an asymptotically null bad event has probability
+tending to one. No measurability of the existential success set
+is needed for this outer-measure bound. -/
+theorem measure_tendsto_one_of_eventual_good
+    (Ω : ℕ → Type*) [∀ j, MeasurableSpace (Ω j)]
+    (μ : ∀ j, Measure (Ω j)) [∀ j, IsProbabilityMeasure (μ j)]
+    (success bad : ∀ j, Set (Ω j))
+    (hgood : ∀ᶠ j : ℕ in atTop, ∀ z, z ∉ bad j → z ∈ success j)
+    (hbad : Tendsto (fun j => μ j (bad j)) atTop (𝓝 0)) :
+    Tendsto (fun j => μ j (success j)) atTop (𝓝 1) := by
+  have hle (j : ℕ) : μ j (success j) ≤ 1 := by
+    calc
+      _ ≤ μ j Set.univ := measure_mono (Set.subset_univ _)
+      _ = 1 := measure_univ
+  apply (ENNReal.tendsto_const_sub_nhds_zero_iff (by simp) hle).1
+  apply tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds hbad
+    (Eventually.of_forall (fun _ => zero_le))
+  filter_upwards [hgood] with j hj
+  have he : success j ∪ bad j = Set.univ := by
+    ext z
+    simp only [Set.mem_union,Set.mem_univ,iff_true]
+    by_cases hz : z ∈ bad j
+    · exact Or.inr hz
+    · exact Or.inl (hj z hz)
+  have hh := measure_union_le (μ := μ j) (success j) (bad j)
+  rw [he,measure_univ] at hh
+  exact tsub_le_iff_right.mpr (by simpa only [add_comm] using hh)
+
+/-- The standalone event matches the official event definition:
+full rank, genuine uninvadable equilibrium, and strict packing accuracy. -/
+def standalonePackingEvent (M : ℕ) (σ ρ ε : ℝ) : Set (Fin M × Fin M → ℝ) :=
+  {Z | (finitePreference σ Z).det ≠ 0 ∧
+    ∃ n r, Equilibrium (finitePreference σ Z) n r ∧ |packingFraction n-ρ| < ε}
+
+/-- Assemble both full lower tails and both restricted lower tails.
+Every saddle on the good event has inactive truncations, and both
+continuous lower support cutoffs control the exact survival count. -/
+theorem GaussianPopulationSolution.fixed_population_packing_limit
+    {σ : ℝ} (p : GaussianPopulationSolution (1/10) σ) (hσ : 0 < σ)
+    (KR KS KN : ℝ) (hKR1 : 1 ≤ KR)
+    (hKR : ‖p.r‖ < KR) (hKS : ‖p.s‖ < KS) (hKN : ‖p.n‖ < KN)
+    (ε : ℝ) (hε : 0 < ε) :
+    Tendsto (fun j => gaussianProduct (Fin (j+1) × Fin (j+1))
+      (standalonePackingEvent (j+1) σ (populationPacking p.n) ε))
+      atTop (𝓝 1) := by
+  classical
+  let V := populationSignedSlackPayoff p.r p.s p.n (1/10) σ
+  let ρ := populationPacking p.n
+  let η := ε/2
+  have hη : 0 < η := by unfold η; positivity
+  have hKR0 : 0 < KR := (norm_nonneg _).trans_lt hKR
+  have hKS0 : 0 < KS := (norm_nonneg _).trans_lt hKS
+  have hKN0 : 0 < KN := (norm_nonneg _).trans_lt hKN
+  obtain ⟨δ,hδ,hA,hB⟩ := p.packing_cutoffs_close hσ η hη
+  let A := ∫ z,softSupport δ (p.n z) ∂populationGaussianLaw
+  let B := ∫ z,softSupport δ (p.s z) ∂populationGaussianLaw
+  obtain ⟨dF,hdF,hF⟩ := p.forward_bad_tail hσ KR KS KN hKR hKS hKN δ η hδ hη
+  obtain ⟨dR,hdR,hR⟩ := p.reverse_bad_tail (by norm_num) hσ KR KS KN hKR1 hKR hKS hKN δ η hδ hη
+  let τ := min dF dR/2
+  have hτ : 0 < τ := div_pos (lt_min hdF hdR) (by norm_num)
+  have hτF : τ < dF := by
+    have h := min_le_left dF dR
+    unfold τ
+    linarith only [h,hdF]
+  have hτR : τ < dR := by
+    have h := min_le_right dF dR
+    unfold τ
+    linarith only [h,hdR]
+  let F0 (j : ℕ) := finitePrimaryForwardEvent (j+1) (empiricalPrimalSet (j+1) KR KS)
+    KN σ (1/10) (V-τ)
+  let R0 (j : ℕ) := finitePrimaryReverseEvent (j+1) (empiricalBall (j+1) KN)
+    KR KS σ (1/10) (-V-τ)
+  let F1 (j : ℕ) := finitePrimaryForwardEvent (j+1) (forwardBadDomain (j+1) KR KS δ B η)
+    KN σ (1/10) (V+dF)
+  let R1 (j : ℕ) := finitePrimaryReverseEvent (j+1) (reverseBadDomain (j+1) KN δ A η)
+    KR KS σ (1/10) (-V+dR)
+  let D (j : ℕ) : Set (Fin (j+1) × Fin (j+1) → ℝ) :=
+    {Z | (finitePreference σ Z).det = 0}
+  let μ (j : ℕ) := gaussianProduct (Fin (j+1) × Fin (j+1))
+  let Bad (j : ℕ) := F0 j ∪ (R0 j ∪ (F1 j ∪ (R1 j ∪ D j)))
+  have hF0 : Tendsto (fun j => μ j (F0 j)) atTop (𝓝 0) :=
+    p.forward_global_lower_tail hσ KR KS KN hKR0.le hKS0.le hKN.le τ hτ
+  have hR0 : Tendsto (fun j => μ j (R0 j)) atTop (𝓝 0) :=
+    p.reverse_global_lower_tail hσ KR KS KN hKR1 hKR hKS hKN0.le τ hτ
+  have hF1 : Tendsto (fun j => μ j (F1 j)) atTop (𝓝 0) := hF
+  have hR1 : Tendsto (fun j => μ j (R1 j)) atTop (𝓝 0) := hR
+  have hD (j : ℕ) : μ j (D j)=0 := by
+    have hh := finitePreference_full_rank (M := j+1) (by omega) σ hσ
+    simpa only [ae_iff,not_ne,μ,D] using hh
+  have hDb : Tendsto (fun j => μ j (D j)) atTop (𝓝 0) := by
+    simpa only [hD] using (tendsto_const_nhds : Tendsto (fun _ : ℕ => (0 : ℝ≥0∞)) atTop (𝓝 0))
+  have hsum : Tendsto (fun j => μ j (F0 j)+(μ j (R0 j)+(μ j (F1 j)+(μ j (R1 j)+μ j (D j)))))
+      atTop (𝓝 0) := by
+    simpa only [add_zero] using hF0.add (hR0.add (hF1.add (hR1.add hDb)))
+  have hbad : Tendsto (fun j => μ j (Bad j)) atTop (𝓝 0) := by
+    apply tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds hsum
+      (fun _ => zero_le)
+    intro j
+    calc
+      μ j (Bad j) ≤ μ j (F0 j)+μ j (R0 j ∪ (F1 j ∪ (R1 j ∪ D j))) := measure_union_le _ _
+      _ ≤ μ j (F0 j)+(μ j (R0 j)+μ j (F1 j ∪ (R1 j ∪ D j))) :=
+        add_le_add_left (measure_union_le _ _) _
+      _ ≤ μ j (F0 j)+(μ j (R0 j)+(μ j (F1 j)+μ j (R1 j ∪ D j))) :=
+        add_le_add_left (add_le_add_left (measure_union_le _ _) _) _
+      _ ≤ _ := add_le_add_left (add_le_add_left (add_le_add_left (measure_union_le _ _) _) _) _
+  letI (j : ℕ) : IsProbabilityMeasure (μ j) := by unfold μ gaussianProduct; infer_instance
+  apply measure_tendsto_one_of_eventual_good (fun j => Fin (j+1) × Fin (j+1) → ℝ)
+    μ (fun j => standalonePackingEvent (j+1) σ ρ ε) Bad _ hbad
+  obtain ⟨J,hJ⟩ := exists_nat_gt (V+τ)
+  filter_upwards [eventually_ge_atTop J] with j hj
+  intro Z hgood
+  have h0 : Z ∉ F0 j := fun h => hgood (Or.inl h)
+  have h1 : Z ∉ R0 j := fun h => hgood (Or.inr (Or.inl h))
+  have h2 : Z ∉ F1 j := fun h => hgood (Or.inr (Or.inr (Or.inl h)))
+  have h3 : Z ∉ R1 j := fun h => hgood (Or.inr (Or.inr (Or.inr (Or.inl h))))
+  have h4 : Z ∉ D j := fun h => hgood (Or.inr (Or.inr (Or.inr (Or.inr h))))
+  have hM : 0 < j+1 := by omega
+  let C := finitePreference σ Z
+  obtain ⟨x,hx,n,hn,hmax,hmin⟩ := finitePrimary_saddle_exists (j+1) hM KR KS KN
+    hKR1 hKS0.le hKN0.le C (1/10)
+  let v := finitePrimaryPayoff C x.1 x.2 n (1/10)
+  have hvl : V-τ ≤ v := by
+    by_contra! hv
+    apply h0
+    exact ⟨x,hx,fun y hy => (hmax y hy).trans_lt hv⟩
+  have hvu : v ≤ V+τ := by
+    by_contra! hv
+    apply h1
+    refine ⟨n,hn,?_⟩
+    intro y hy
+    have hh := hmin y hy
+    change -finitePrimaryPayoff C y.1 y.2 n (1/10) < -V-τ
+    change v ≤ finitePrimaryPayoff C y.1 y.2 n (1/10) at hh
+    linarith only [hv,hh]
+  have hxgood : x ∉ forwardBadDomain (j+1) KR KS δ B η := by
+    intro h
+    apply h2
+    refine ⟨x,h,?_⟩
+    intro y hy
+    exact (hmax y hy).trans_lt (show v < V+dF by linarith only [hvu,hτF])
+  have hngood : n ∉ reverseBadDomain (j+1) KN δ A η := by
+    intro h
+    apply h3
+    refine ⟨n,h,?_⟩
+    intro y hy
+    have hh := hmin y hy
+    change -finitePrimaryPayoff C y.1 y.2 n (1/10) < -V+dR
+    change v ≤ finitePrimaryPayoff C y.1 y.2 n (1/10) at hh
+    linarith only [hvl,hh,hτR]
+  have hrB : empiricalNorm x.1 < KR := by
+    by_contra! h
+    exact hxgood ⟨hx,Or.inl h⟩
+  have hsB : empiricalNorm x.2 < KS := by
+    by_contra! h
+    exact hxgood ⟨hx,Or.inr (Or.inl h)⟩
+  have hnB : empiricalNorm n < KN := by
+    by_contra! h
+    exact hngood ⟨hn,Or.inl h⟩
+  have hsl : B-η < finiteCutoffAverage δ x.2 := by
+    by_contra! h
+    exact hxgood ⟨hx,Or.inr (Or.inr h)⟩
+  have hnl : A-η < finiteCutoffAverage δ n := by
+    by_contra! h
+    exact hngood ⟨hn,Or.inr h⟩
+  have hJ' : (J:ℝ) ≤ ((j+1:ℕ):ℝ) := by exact_mod_cast (show J≤j+1 by omega)
+  have hvM : v < ((j+1:ℕ):ℝ) := by linarith only [hvu,hJ,hJ']
+  have hrf := finitePrimary_floor_inactive_of_value hM C KR KS KN hKN0.le
+    x.1 x.2 n (1/10) hx.1 hmax hvM
+  obtain ⟨heq,hslack⟩ := finitePrimary_interior_equilibrium hM C KR KS KN
+    hKR0 hKS0 hKN0 x.1 x.2 n hrf hx.2.2 hrB hsB hnB hmax hmin
+  have hcomp (i : Fin (j+1)) : n i*x.2 i=0 := by
+    have hh := (heq.2 i).2.2
+    rw [hslack]
+    unfold invasionSlack
+    nlinarith only [hh]
+  have hNcut : ρ-ε < finiteCutoffAverage δ n := by
+    change ρ-η < A at hA
+    unfold η at hnl hA
+    linarith only [hnl,hA]
+  have hScut : 1-ρ-ε < finiteCutoffAverage δ x.2 := by
+    change 1-ρ-η < B at hB
+    unfold η at hsl hB
+    linarith only [hsl,hB]
+  have hpack := packing_close_of_two_cutoffs hM n x.2 δ ρ ε hδ hε hcomp hNcut hScut
+  exact ⟨h4,n,x.1,heq,hpack⟩
+
+/-- The complete standalone mathematical target, with the exact
+Gaussian law, preference matrix, equilibrium, packing ratio and indexing
+of PC-000830. Its eventual official submission uses the original names. -/
+theorem weak_disorder_packing_standalone :
+    ∃ σ₀ : ℝ, 0 < σ₀ ∧
+      ∀ σ : ℝ, 0 < σ → σ < σ₀ →
+        ∃ ρ : ℝ, (1 : ℝ)/2 < ρ ∧ ρ ≤ 1 ∧
+          ∀ ε : ℝ, 0 < ε →
+            Tendsto (fun j : ℕ => gaussianProduct (Fin (j+1) × Fin (j+1))
+              (standalonePackingEvent (j+1) σ ρ ε)) atTop (𝓝 1) := by
+  obtain ⟨KR,hKR1,σ₀,hσ₀,hpop⟩ := gaussianPopulation_exists_packing_majority
+  refine ⟨σ₀,hσ₀,?_⟩
+  intro σ hσ hσlt
+  obtain ⟨KN,hKN0,KS,hKS0,p,hr,hn,hs,hmajority⟩ := hpop σ hσ hσlt
+  have hρ : populationPacking p.n ≤ 1 := by
+    have hh := p.packing_complement hσ
+    have h0 : 0 ≤ populationPacking p.s := measureReal_nonneg
+    linarith only [hh,h0]
+  refine ⟨populationPacking p.n,hmajority,hρ,?_⟩
+  intro ε hε
+  exact p.fixed_population_packing_limit hσ KR KS KN hKR1 hr hs hn ε hε
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -13037,6 +13387,18 @@ theorem GaussianPopulationSolution.reverse_global_lower_tail
 #print axioms finiteReverseEvent_tendsto_zero
 #print axioms GaussianPopulationSolution.forward_global_lower_tail
 #print axioms GaussianPopulationSolution.reverse_global_lower_tail
+
+
+#print axioms finiteCutoffAverage_continuous
+#print axioms forwardBadDomain_compact
+#print axioms reverseBadDomain_compact
+#print axioms GaussianEqualMassPartition.norm_distance_of_boundary
+#print axioms GaussianEqualMassPartition.cutoff_distance_of_bad
+#print axioms GaussianPopulationSolution.forward_bad_tail
+#print axioms GaussianPopulationSolution.reverse_bad_tail
+#print axioms measure_tendsto_one_of_eventual_good
+#print axioms GaussianPopulationSolution.fixed_population_packing_limit
+#print axioms weak_disorder_packing_standalone
 
 
 end PC830Aux
