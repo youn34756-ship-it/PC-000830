@@ -1073,6 +1073,119 @@ theorem gaussianLinear_expectation_contraction {I : Type*} [Fintype I] {d : ℕ}
       intro i _
       ring
 
+
+/-- Differentiate a bounded smooth observable of a parameter-dependent
+linear Gaussian image. A uniform coefficient-derivative bound gives
+an integrable dominating function (a finite weighted sum of absolute
+standard normal coordinates). This proves differentiation under the
+expectation, not merely the formal chain rule. -/
+theorem gaussianLinear_expectation_hasDerivAt {I : Type*} [Fintype I] {d : ℕ}
+    (K T : ℝ → I → Fin d → ℝ) (W : I → Fin d → ℝ)
+    (hK : ∀ u a i, HasDerivAt (fun t => K t a i) (T u a i) u)
+    (hW : ∀ u a i, ‖T u a i‖ ≤ W a i)
+    (f : (I → ℝ) → ℝ) (G : I → (I → ℝ) → ℝ)
+    (hf : Continuous f) (hG : ∀ a, Continuous (G a))
+    (B D : ℝ) (hD0 : 0 ≤ D)
+    (hB : ∀ x, ‖f x‖ ≤ B) (hD : ∀ a x, ‖G a x‖ ≤ D)
+    (hchain : ∀ (x : ℝ → I → ℝ) (u : ℝ) (v : I → ℝ),
+      (∀ a, HasDerivAt (fun s => x s a) (v a) u) →
+      HasDerivAt (fun s => f (x s)) (∑ a, G a (x u) * v a) u)
+    (t : ℝ) :
+    HasDerivAt (fun u => ∫ z, f (gaussianLinearImage (K u) z) ∂standardGaussianPi d)
+      (∫ z, ∑ a, G a (gaussianLinearImage (K t) z) * gaussianLinearImage (T t) z a
+        ∂standardGaussianPi d) t := by
+  let μ := standardGaussianPi d
+  letI : IsProbabilityMeasure μ := by
+    dsimp [μ, standardGaussianPi]
+    infer_instance
+  let F : ℝ → (Fin d → ℝ) → ℝ := fun u z => f (gaussianLinearImage (K u) z)
+  let F' : ℝ → (Fin d → ℝ) → ℝ :=
+    fun u z => ∑ a, G a (gaussianLinearImage (K u) z) * gaussianLinearImage (T u) z a
+  let bound : (Fin d → ℝ) → ℝ := fun z => ∑ a, D * ∑ i, W a i * ‖z i‖
+  have hFc (u : ℝ) : Continuous (F u) :=
+    hf.comp (gaussianLinearImage_continuous (K u))
+  have hF'c (u : ℝ) : Continuous (F' u) := by
+    unfold F'
+    apply continuous_finset_sum
+    intro a _
+    exact ((hG a).comp (gaussianLinearImage_continuous (K u))).mul
+      ((continuous_apply a).comp (gaussianLinearImage_continuous (T u)))
+  have hFint (u : ℝ) : Integrable (F u) μ := by
+    refine (integrable_const B).mono' (hFc u).aestronglyMeasurable ?_
+    exact ae_of_all _ (fun z => hB _)
+  have hboundInt : Integrable bound μ := by
+    unfold bound
+    apply integrable_finsetSum
+    intro a _
+    apply Integrable.const_mul
+    apply integrable_finsetSum
+    intro i _
+    exact (standardGaussianPi_eval_integrable d i).norm.const_mul _
+  have hnorm (u : ℝ) (z : Fin d → ℝ) (a : I) :
+      ‖gaussianLinearImage (T u) z a‖ ≤ ∑ i, W a i * ‖z i‖ := by
+    unfold gaussianLinearImage
+    calc
+      ‖∑ i, T u a i * z i‖ ≤ ∑ i, ‖T u a i * z i‖ :=
+        norm_sum_le Finset.univ (fun i : Fin d => T u a i * z i)
+      _ ≤ _ := Finset.sum_le_sum (fun i _ => by
+        rw [norm_mul]
+        exact mul_le_mul_of_nonneg_right (hW u a i) (norm_nonneg _))
+  have hBound (z : Fin d → ℝ) (u : ℝ) : ‖F' u z‖ ≤ bound z := by
+    calc
+      ‖F' u z‖ ≤ ∑ a, ‖G a (gaussianLinearImage (K u) z) *
+          gaussianLinearImage (T u) z a‖ := by
+        unfold F'
+        exact norm_sum_le Finset.univ (fun a : I =>
+          G a (gaussianLinearImage (K u) z) * gaussianLinearImage (T u) z a)
+      _ ≤ bound z := by
+        unfold bound
+        apply Finset.sum_le_sum
+        intro a _
+        rw [norm_mul]
+        exact (mul_le_mul_of_nonneg_right (hD a _) (norm_nonneg _)).trans
+          (mul_le_mul_of_nonneg_left (hnorm u z a) hD0)
+  have hDiff (z : Fin d → ℝ) (u : ℝ) :
+      HasDerivAt (fun s => F s z) (F' u z) u := by
+    apply hchain (fun s => gaussianLinearImage (K s) z) u
+      (gaussianLinearImage (T u) z)
+    intro a
+    unfold gaussianLinearImage
+    exact HasDerivAt.fun_sum (fun i _ => (hK u a i).mul_const (z i))
+  change HasDerivAt (fun u => ∫ z, F u z ∂μ) (∫ z, F' t z ∂μ) t
+  exact (hasDerivAt_integral_of_dominated_loc_of_deriv_le
+    (s := Set.univ) (F := F) (F' := F') (bound := bound)
+    (by simp) (Eventually.of_forall (fun u => (hFc u).aestronglyMeasurable))
+    (hFint t) (hF'c t).aestronglyMeasurable
+    (ae_of_all _ (fun z u _ => hBound z u)) hboundInt
+    (ae_of_all _ (fun z u _ => hDiff z u))).2
+
+/-- Smooth trigonometric interpolation of two Gaussian linear images.
+A and B are represented using independent coordinate blocks of a common
+standard Gaussian vector. Their mixed covariance sums vanish. -/
+theorem gaussian_interpolation_covariance {I : Type*} {d : ℕ}
+    (A B : I → Fin d → ℝ)
+    (hAB : ∀ a b, (∑ i, A a i * B b i) = 0)
+    (hBA : ∀ a b, (∑ i, B a i * A b i) = 0)
+    (a b : I) (t : ℝ) :
+    (∑ i, (Real.cos t * A a i - Real.sin t * B a i) *
+      (Real.sin t * A b i + Real.cos t * B b i)) =
+      Real.sin t * Real.cos t *
+        ((∑ i, A a i * A b i) - (∑ i, B a i * B b i)) := by
+  have he :
+      (∑ i, (Real.cos t * A a i - Real.sin t * B a i) *
+        (Real.sin t * A b i + Real.cos t * B b i)) =
+      ∑ i, (Real.sin t * Real.cos t * (A a i * A b i) +
+        (Real.cos t)^2 * (A a i * B b i) -
+        (Real.sin t)^2 * (B a i * A b i) -
+        Real.sin t * Real.cos t * (B a i * B b i)) := by
+    apply Finset.sum_congr rfl
+    intro i _
+    ring
+  rw [he]
+  simp only [Finset.sum_sub_distrib, Finset.sum_add_distrib, ← Finset.mul_sum,
+    hAB, hBA, mul_zero, add_zero, sub_zero]
+  ring
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -1119,5 +1232,8 @@ theorem gaussianLinear_expectation_contraction {I : Type*} [Fintype I] {d : ℕ}
 #print axioms standardGaussianPi_eval_integrable
 #print axioms standardGaussianPi_coordinate_mul_integrable
 #print axioms gaussianLinear_expectation_contraction
+
+#print axioms gaussianLinear_expectation_hasDerivAt
+#print axioms gaussian_interpolation_covariance
 
 end PC830Aux
