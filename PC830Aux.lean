@@ -6947,6 +6947,139 @@ theorem GaussianPopulationSolution.zero_boundary_null {m σ : ℝ}
   exact gaussianPopulation_zero_boundary_null p.r p.n p.s _ _ _ m _ _ ha hc
     (populationResourceEnergy_positive_ae _ p.r p.energy_finite) p.resource_euler hslack
 
+
+/-- Exact decomposition into the logarithmic Bregman divergence,
+the norm-support deficit and slack pairing. This strengthens the
+global minimizing inequality for localization. -/
+theorem GaussianPopulationSolution.resource_gap_decomposition {m σ : ℝ}
+    (p : GaussianPopulationSolution m σ) (hσ : 0 < σ)
+    (x s : Lp ℝ 2 populationGaussianLaw) :
+    let a := σ*⟪populationGaussianG,p.n⟫_ℝ/‖p.r‖
+    let w := populationResourceGradient p.r p.n σ
+    populationSignedSlackPayoff x s p.n m σ-populationSignedSlackPayoff p.r p.s p.n m σ =
+      ((populationResourceEnergy populationGaussianLaw x).toReal-
+        (populationResourceEnergy populationGaussianLaw p.r).toReal+⟪w,x-p.r⟫_ℝ)+
+      a*(‖p.r‖*‖x‖-⟪p.r,x⟫_ℝ)+⟪p.n,s⟫_ℝ := by
+  let r := p.r
+  let n := p.n
+  let e := populationGaussianOne
+  let g := populationGaussianG
+  let h := populationGaussianH
+  let a := σ*⟪g,n⟫_ℝ/‖r‖
+  let w := populationResourceGradient r n σ
+  have hq : 0 < ‖r‖ :=
+    norm_pos_iff.mpr (populationResourceEnergy_nonzero populationGaussianLaw r p.energy_finite)
+  have hqa : a*‖r‖=σ*⟪g,n⟫_ℝ := by
+    unfold a
+    field_simp [hq.ne']
+  have hi : ⟪w,x-r⟫_ℝ =
+      ⟪n,x⟫_ℝ-⟪n,r⟫_ℝ+
+      ⟪e,n⟫_ℝ * (⟪e,x⟫_ℝ-⟪e,r⟫_ℝ)+
+      a*(⟪r,x⟫_ℝ-‖r‖^2)+σ*‖n‖*(⟪h,x⟫_ℝ-⟪h,r⟫_ℝ) := by
+    change ⟪n+⟪e,n⟫_ℝ • e+a • r+(σ*‖n‖) • h,x-r⟫_ℝ=_
+    simp only [inner_add_left,real_inner_smul_left,inner_sub_right,real_inner_self_eq_norm_sq]
+    ring
+  have hqa1 : a*(‖r‖*‖x‖)=σ*⟪g,n⟫_ℝ * ‖x‖ := by
+    rw [← mul_assoc,hqa]
+  have hqa2 : a*‖r‖^2=σ*⟪g,n⟫_ℝ * ‖r‖ := by
+    rw [pow_two,← mul_assoc,hqa]
+  change populationSignedSlackPayoff x s n m σ-populationSignedSlackPayoff r p.s n m σ=
+    ((populationResourceEnergy populationGaussianLaw x).toReal-
+      (populationResourceEnergy populationGaussianLaw r).toReal+⟪w,x-r⟫_ℝ)+
+    a*(‖r‖*‖x‖-⟪r,x⟫_ℝ)+⟪n,s⟫_ℝ
+  rw [populationSignedSlackPayoff_expand,populationSignedSlackPayoff_expand]
+  have hzero : ⟪n,p.s⟫_ℝ=0 := p.complementary_inner
+  rw [hzero,hi]
+  unfold populationRealPayoff
+  change _=_
+  nlinarith only [hqa1,hqa2]
+
+/-- The reciprocal L2 vector anchors the resource ray at scale one. -/
+theorem GaussianPopulationSolution.reciprocal_anchor {m σ : ℝ}
+    (p : GaussianPopulationSolution m σ) :
+    ⟪populationGaussianOne+populationResourceGradient p.r p.n σ,p.r⟫_ℝ=1 := by
+  rw [inner_add_left,gaussianPopulation_resource_inner_balance p.r p.n σ p.energy_finite p.resource_euler]
+  ring
+
+/-- Uniform quantitative control of the resource coordinate in the
+forward orientation. The estimate needs only bounded norms and the
+signed saddle gap, not weak compactness of a sequence. -/
+theorem GaussianPopulationSolution.forward_resource_bound {m σ : ℝ}
+    (p : GaussianPopulationSolution m σ) (hσ : 0 < σ)
+    (x s : Lp ℝ 2 populationGaussianLaw) (K : ℝ) (hK : 0 ≤ K)
+    (hxB : ‖x‖≤K)
+    (hx : populationResourceEnergy populationGaussianLaw x ≠ ⊤)
+    (hs : s ∈ populationPositiveCone populationGaussianLaw) :
+    let Δ := populationSignedSlackPayoff x s p.n m σ-populationSignedSlackPayoff p.r p.s p.n m σ
+    let a := σ*⟪populationGaussianG,p.n⟫_ℝ/‖p.r‖
+    let u := populationGaussianOne+populationResourceGradient p.r p.n σ
+    0 ≤ Δ ∧ ‖x-p.r‖≤
+      (1+‖p.r‖*‖u‖)*Real.sqrt (2*K*Δ/(a*‖p.r‖))+
+      ‖p.r‖*(Real.sqrt (‖u‖*K)+1)*Real.sqrt Δ := by
+  let r := p.r
+  let n := p.n
+  let w := populationResourceGradient r n σ
+  let u := populationGaussianOne+w
+  let a := σ*⟪populationGaussianG,n⟫_ℝ/‖r‖
+  let Δ := populationSignedSlackPayoff x s n m σ-populationSignedSlackPayoff r p.s n m σ
+  let D := (populationResourceEnergy populationGaussianLaw x).toReal-
+    (populationResourceEnergy populationGaussianLaw r).toReal+⟪w,x-r⟫_ℝ
+  let M := ⟪u,x⟫_ℝ
+  have hq : 0 < ‖r‖ := norm_pos_iff.mpr (populationResourceEnergy_nonzero _ r p.energy_finite)
+  have ha : 0 < a := div_pos (mul_pos hσ p.G_pos) hq
+  have hdecomp := p.resource_gap_decomposition hσ x s
+  change Δ=D+a*(‖r‖*‖x‖-⟪r,x⟫_ℝ)+⟪n,s⟫_ℝ at hdecomp
+  have hrat := populationEnergy_ratio_gap r x w p.energy_finite hx
+    (populationResourceGradient_ae r n σ p.resource_euler)
+  change 0 < M ∧ (Real.sqrt M-1)^2≤D at hrat
+  have hD : 0 ≤ D := (sq_nonneg _).trans hrat.2
+  have hnorm := population_norm_support_gap r x a ha.le hq
+  have hslack := population_inner_nonneg populationGaussianLaw n s p.consumer_pos hs
+  have hΔ : 0 ≤ Δ := by linarith only [hdecomp,hD,hnorm,hslack]
+  have hB : (Real.sqrt M-1)^2≤Δ := by linarith only [hrat.2,hdecomp,hnorm,hslack]
+  have hN : a*(‖r‖*‖x‖-⟪r,x⟫_ℝ)≤Δ := by linarith only [hdecomp,hD,hslack]
+  have hden := mul_pos ha hq
+  have hδ : ‖x‖-⟪r,x⟫_ℝ/‖r‖≤Δ/(a*‖r‖) := by
+    apply (le_div_iff₀ hden).mpr
+    have he : (‖x‖-⟪r,x⟫_ℝ/‖r‖)*(a*‖r‖)=a*(‖r‖*‖x‖-⟪r,x⟫_ℝ) := by
+      field_simp [hq.ne']
+      <;> ring
+    rwa [he]
+  have hRaySq : ‖x-(‖x‖/‖r‖) • r‖^2≤2*K*Δ/(a*‖r‖) := by
+    rw [ray_distance_sq r x hq]
+    calc
+      _ ≤ 2*‖x‖*(Δ/(a*‖r‖)) :=
+        mul_le_mul_of_nonneg_left hδ (by positivity)
+      _ ≤ 2*K*(Δ/(a*‖r‖)) :=
+        mul_le_mul_of_nonneg_right (by linarith only [hxB]) (div_nonneg hΔ hden.le)
+      _ = _ := by ring
+  have hRay : ‖x-(‖x‖/‖r‖) • r‖≤Real.sqrt (2*K*Δ/(a*‖r‖)) := by
+    rw [← Real.sqrt_sq (norm_nonneg (x-(‖x‖/‖r‖) • r))]
+    exact Real.sqrt_le_sqrt hRaySq
+  have hM : M≤‖u‖*K :=
+    (real_inner_le_norm u x).trans (mul_le_mul_of_nonneg_left hxB (norm_nonneg u))
+  have hAbs : |Real.sqrt M-1|≤Real.sqrt Δ := by
+    rw [← Real.sqrt_sq_eq_abs]
+    exact Real.sqrt_le_sqrt hB
+  have hAbsM : |M-1|≤(Real.sqrt (‖u‖*K)+1)*Real.sqrt Δ := by
+    have hEq : M-1=(Real.sqrt M-1)*(Real.sqrt M+1) := by
+      nlinarith only [Real.sq_sqrt hrat.1.le]
+    rw [hEq,abs_mul,abs_of_nonneg (by positivity : 0≤Real.sqrt M+1)]
+    have hh : Real.sqrt M+1≤Real.sqrt (‖u‖*K)+1 :=
+      add_le_add (Real.sqrt_le_sqrt hM) le_rfl
+    simpa only [mul_comm] using mul_le_mul hAbs hh (by positivity) (by positivity)
+  have hAnchor : ⟪u,r⟫_ℝ=1 := p.reciprocal_anchor
+  change 0≤Δ ∧ ‖x-r‖≤_
+  refine ⟨hΔ,?_⟩
+  calc
+    _ ≤ (1+‖r‖*‖u‖)*‖x-(‖x‖/‖r‖) • r‖+‖r‖*|M-1| :=
+      population_ray_anchor_bound r x u hq hAnchor
+    _ ≤ _ := by
+      apply add_le_add
+      · exact mul_le_mul_of_nonneg_left hRay (by positivity)
+      · rw [mul_assoc]
+        exact mul_le_mul_of_nonneg_left hAbsM (norm_nonneg r)
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -7264,5 +7397,9 @@ theorem GaussianPopulationSolution.zero_boundary_null {m σ : ℝ}
 #print axioms gaussianPopulation_exists_normInterior_saddle_ge_one
 #print axioms gaussianPopulation_exists_signed_solution
 #print axioms GaussianPopulationSolution.zero_boundary_null
+
+#print axioms GaussianPopulationSolution.resource_gap_decomposition
+#print axioms GaussianPopulationSolution.reciprocal_anchor
+#print axioms GaussianPopulationSolution.forward_resource_bound
 
 end PC830Aux
