@@ -7446,7 +7446,9 @@ theorem GaussianPopulationSolution.reverse_ray_distance_bound {m σ : ℝ}
       populationSignedSlackPayoff p.r p.s y m σ=_
     rw [p.value_eq]
     unfold populationSignedSlackPayoff
-    rw [p.slack_eq,real_inner_smul_right,real_inner_comm y p.n]
+    rw [p.slack_eq,real_inner_smul_right]
+    have hcomm : ⟪y,p.n⟫_ℝ=⟪p.n,y⟫_ℝ := real_inner_comm p.n y
+    rw [hcomm]
     change _ = d*(‖y‖-⟪n,y⟫_ℝ/‖n‖)
     unfold d b h n
     ring
@@ -7461,6 +7463,96 @@ theorem GaussianPopulationSolution.reverse_ray_distance_bound {m σ : ℝ}
     2*‖y‖*(Δ/d) = 2*(‖y‖*(Δ/d)) := by ring
     _ ≤ 2*(K*(Δ/d)) := mul_le_mul_of_nonneg_left hmul (by norm_num)
     _ = 2*K*Δ/d := by ring
+
+
+/-- For each fixed resource and slack, the signed objective is
+continuous in the unrestricted multiplier. -/
+theorem populationSignedSlackPayoff_continuous_multiplier
+    (r s : Lp ℝ 2 populationGaussianLaw) (m σ : ℝ) :
+    Continuous (fun y : Lp ℝ 2 populationGaussianLaw =>
+      populationSignedSlackPayoff r s y m σ) := by
+  unfold populationSignedSlackPayoff
+  fun_prop
+
+/-- Reverse strong localization for bounded approximate optimizers.
+The comparison with each fixed interior scaled resource is precisely
+the test inequality that empirical step approximations must supply.
+No compactness of an infinite-dimensional norm ball is assumed. -/
+theorem GaussianPopulationSolution.reverse_localization_sequence {m σ : ℝ}
+    (p : GaussianPopulationSolution m σ) (hm : 0 < m) (hσ : 0 < σ)
+    (KR KN : ℝ) (hr : ‖p.r‖ < KR)
+    (y : ℕ → Lp ℝ 2 populationGaussianLaw)
+    (hy : ∀ j, ‖y j‖ ≤ KN)
+    (hBase : Tendsto (fun j => populationSignedSlackPayoff p.r p.s p.n m σ -
+      populationSignedSlackPayoff p.r p.s (y j) m σ) atTop (𝓝 0))
+    (hTest : ∀ t : ℝ, |t| < 1/2 → ‖(1+t) • p.r‖ < KR →
+      ∀ ε > 0, ∀ᶠ j in atTop,
+      populationSignedSlackPayoff p.r p.s p.n m σ - ε ≤
+      populationSignedSlackPayoff ((1+t) • p.r) p.s (y j) m σ) :
+    Tendsto y atTop (𝓝 p.n) := by
+  let n := p.n
+  let d := -σ*⟪populationGaussianH,p.r⟫_ℝ
+  let V := populationSignedSlackPayoff p.r p.s n m σ
+  let k : ℕ → ℝ := fun j => ‖y j‖/‖n‖
+  let e : ℕ → Lp ℝ 2 populationGaussianLaw := fun j => y j-k j • n
+  have hp : 0 < ‖n‖ := norm_pos_iff.mpr p.consumer_nonzero
+  have hd : 0 < d := mul_pos_of_neg_of_neg (neg_neg_of_pos hσ) p.H_neg
+  have hK : 0 ≤ KN := (norm_nonneg (y 0)).trans (hy 0)
+  have hUpper : Tendsto (fun j => Real.sqrt
+      (2*KN*(V-populationSignedSlackPayoff p.r p.s (y j) m σ)/d)) atTop (𝓝 0) := by
+    have hh := continuous_sqrt.continuousAt.tendsto.comp
+      (((tendsto_const_nhds.mul hBase).div_const d) :
+        Tendsto (fun j => (2*KN)*(V-populationSignedSlackPayoff p.r p.s (y j) m σ)/d)
+          atTop (𝓝 ((2*KN)*0/d)))
+    simpa only [mul_zero,zero_div,Real.sqrt_zero,Function.comp_def] using hh
+  have hNorm : Tendsto (fun j => ‖e j‖) atTop (𝓝 0) := by
+    apply tendsto_of_tendsto_of_tendsto_of_le_of_le
+      tendsto_const_nhds hUpper (fun _ => norm_nonneg _) 
+    intro j
+    have hh := p.reverse_ray_distance_bound hσ (y j) KN (hy j)
+    change ‖e j‖^2 ≤ 2*KN*(V-populationSignedSlackPayoff p.r p.s (y j) m σ)/d at hh
+    rw [← Real.sqrt_sq (norm_nonneg (e j))]
+    exact Real.sqrt_le_sqrt hh
+  have hErr : Tendsto e atTop (𝓝 0) := by
+    apply Metric.tendsto_nhds.mpr
+    intro ε hε
+    filter_upwards [hNorm.eventually (eventually_lt_nhds hε)] with j hj
+    simpa [dist_eq_norm] using hj
+  by_contra hbad
+  rw [Metric.tendsto_nhds] at hbad
+  obtain ⟨ε,hε,hbad⟩ : ∃ ε > 0, ¬ (∀ᶠ j in atTop, dist (y j) n < ε) := by
+    simpa only [not_forall,not_imp] using hbad
+  have hf : ∃ᶠ j in atTop, ε ≤ dist (y j) n := by
+    change ¬ (∀ᶠ j in atTop, ¬ ε ≤ dist (y j) n)
+    simpa only [not_le] using hbad
+  obtain ⟨ψ,hψ,hfar⟩ := extraction_of_frequently_atTop hf
+  have hk : ∀ j, (k ∘ ψ) j ∈ Set.Icc 0 (KN/‖n‖) := by
+    intro j
+    exact ⟨div_nonneg (norm_nonneg _) hp.le,div_le_div_of_nonneg_right (hy _) hp.le⟩
+  obtain ⟨a,ha,χ,hχ,hlim⟩ := isCompact_Icc.tendsto_subseq hk
+  let φ := ψ ∘ χ
+  have hφ : Tendsto φ atTop atTop := (hψ.comp hχ).tendsto_atTop
+  have hScale : Tendsto (fun j => k (φ j) • n) atTop (𝓝 (a • n)) :=
+    hlim.smul tendsto_const_nhds
+  have hNear : Tendsto (fun j => y (φ j)) atTop (𝓝 (a • n)) := by
+    have hh := (hErr.comp hφ).add hScale
+    simpa [Function.comp_def,e,sub_add_cancel] using hh
+  have ha1 : a = 1 := by
+    by_contra hne
+    obtain ⟨t,ht,htR,htF,hstrict⟩ := p.reverse_ray_strict_test hm KR a hr ha.1 hne
+    let L := populationSignedSlackPayoff ((1+t) • p.r) p.s (a • n) m σ
+    have hgap : 0 < (V-L)/2 := by change L < V at hstrict; linarith
+    have hPay : Tendsto (fun j => populationSignedSlackPayoff ((1+t) • p.r) p.s
+        (y (φ j)) m σ) atTop (𝓝 L) :=
+      (populationSignedSlackPayoff_continuous_multiplier ((1+t) • p.r) p.s m σ).continuousAt.tendsto.comp hNear
+    have hb := hφ.eventually (hTest t ht htR ((V-L)/2) hgap)
+    have hle : V-(V-L)/2 ≤ L := le_of_tendsto hPay hb
+    linarith only [hle,hgap]
+  have hNear' : Tendsto (fun j => y (φ j)) atTop (𝓝 n) := by simpa [ha1] using hNear
+  have hclose := (Metric.tendsto_nhds.mp hNear') ε hε
+  obtain ⟨j,hj⟩ := hclose.exists
+  exact (not_lt_of_ge (hfar (χ j))) hj
+
 
 #print axioms total_balance
 #print axioms total_abundance_bound
@@ -7799,5 +7891,8 @@ theorem GaussianPopulationSolution.reverse_ray_distance_bound {m σ : ℝ}
 #print axioms GaussianPopulationSolution.reverse_ray_strict_test
 
 #print axioms GaussianPopulationSolution.reverse_ray_distance_bound
+
+#print axioms populationSignedSlackPayoff_continuous_multiplier
+#print axioms GaussianPopulationSolution.reverse_localization_sequence
 
 end PC830Aux
