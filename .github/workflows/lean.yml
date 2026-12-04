@@ -42,8 +42,9 @@ jobs:
           from pathlib import Path
           output = Path("lean-axioms.log").read_text()
           allowed = {"propext", "Classical.choice", "Quot.sound"}
-          names = re.findall(r"^#print axioms ([A-Za-z0-9_]+)\s*$", Path("PC830Aux.lean").read_text(), re.M)
+          names = re.findall(r"^#print axioms ([A-Za-z0-9_.]+)\s*$", Path("PC830Aux.lean").read_text(), re.M)
           assert names, "No axiom audit targets found"
+          assert len(names) == len(set(names)), "Duplicate audit declarations"
           for name in names:
               full = "PC830Aux." + name
               pattern = "'" + re.escape(full) + r"' depends on axioms: \[(.*?)\]"
@@ -52,5 +53,6 @@ jobs:
                   actual = {x.strip() for x in match.group(1).split(",") if x.strip()}
                   assert actual <= allowed, f"{full}: unexpected axioms: {actual - allowed}"
               else:
-                  assert f"'{full}' does not depend on any axioms" in output, output
+                  assert f"'{full}' does not depend on any axioms" in output, full
+          print(f"All {len(names)} declared audit targets passed.")
           PY
