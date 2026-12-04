@@ -7711,6 +7711,125 @@ theorem GaussianPopulationSolution.packing_cutoffs_close {m σ : ℝ}
   exact hsj
 
 
+
+/-- A simple uniform upper bound for the unit Gaussian density. -/
+theorem standardGaussian_pdf_le_one (x : ℝ) : gaussianPDF 0 1 x ≤ 1 := by
+  have hs : 1 ≤ Real.sqrt (2*Real.pi) := by
+    have hh := Real.sqrt_le_sqrt (show (1:ℝ) ≤ 2*Real.pi by linarith [Real.pi_gt_three])
+    simpa using hh
+  have hinv : (Real.sqrt (2*Real.pi))⁻¹ ≤ 1 := by
+    apply (inv_le_one₀ (by linarith : 0 < Real.sqrt (2*Real.pi))).2
+    exact hs
+  have hexp : Real.exp (-x^2/2) ≤ 1 := by
+    rw [← Real.exp_zero]
+    apply Real.exp_le_exp.mpr
+    nlinarith only [sq_nonneg x]
+  unfold gaussianPDF
+  rw [← ENNReal.ofReal_one]
+  apply ENNReal.ofReal_le_ofReal
+  simp only [gaussianPDFReal,NNReal.coe_one,mul_one,sub_zero]
+  calc
+    _ ≤ 1*1 := mul_le_mul hinv hexp (Real.exp_nonneg _) (by norm_num)
+    _ = _ := by norm_num
+
+/-- The mass of a real interval is at most its length under the
+standard Gaussian. This uses the actual density, not an axiom. -/
+theorem standardGaussian_interval_real_le (a b : ℝ) (hab : a ≤ b) :
+    (gaussianReal 0 1).real (Set.Icc a b) ≤ b-a := by
+  have h : gaussianReal 0 1 (Set.Icc a b) ≤ ENNReal.ofReal (b-a) := by
+    rw [gaussianReal_apply 0 (by norm_num : (1:NNReal) ≠ 0)]
+    calc
+      _ ≤ ∫⁻ _ : ℝ in Set.Icc a b, (1:ℝ≥0∞) := lintegral_mono standardGaussian_pdf_le_one
+      _ = _ := by simp [Real.volume_Icc]
+  have hh := ENNReal.toReal_mono ENNReal.ofReal_ne_top h
+  simpa [Measure.real,ENNReal.toReal_ofReal (sub_nonneg.mpr hab)] using hh
+
+/-- Exact marginal real probability under the actual Gaussian pair. -/
+theorem populationGaussian_snd_measureReal (S : Set ℝ) (hS : MeasurableSet S) :
+    populationGaussianLaw.real (Prod.snd ⁻¹' S) = (gaussianReal 0 1).real S := by
+  have hm := measurePreserving_snd (μ := gaussianReal 0 1) (ν := gaussianReal 0 1)
+  have he : populationGaussianLaw (Prod.snd ⁻¹' S) = gaussianReal 0 1 S := by
+    rw [← Measure.map_apply measurable_snd hS]
+    exact congrArg (fun μ : Measure ℝ => μ S) hm.map_eq
+  exact congrArg ENNReal.toReal he
+
+/-- A uniform anti-concentration bound for the extinction derivative.
+The small-scale regime uses the second moment; the large-scale regime
+uses the Gaussian density bound. The constants are deliberately loose. -/
+theorem populationGaussian_extinction_smallball (v t : ℝ)
+    (hv : v ≤ 10) (ht : 0 ≤ t) :
+    populationGaussianLaw.real {z | |-19+v+t*z.2| ≤ 1/4} ≤ 1/5 := by
+  let S : Set (ℝ × ℝ) := {z | |-19+v+t*z.2| ≤ 1/4}
+  change populationGaussianLaw.real S ≤ 1/5
+  by_cases ht3 : t ≤ 3
+  · have hsub : S ⊆ {z : ℝ × ℝ | (25:ℝ)/4 ≤ z.2^2} := by
+      intro z hz
+      change |-19+v+t*z.2| ≤ 1/4 at hz
+      have hl := (abs_le.mp hz).1
+      have hp : (5:ℝ)/2 ≤ z.2 := by
+        by_contra! hh
+        have hm := mul_le_mul_of_nonneg_left hh.le ht
+        have hm' := mul_le_mul_of_nonneg_right ht3 (by norm_num : (0:ℝ) ≤ 5/2)
+        nlinarith only [hl,hv,hm,hm']
+      change (25:ℝ)/4 ≤ z.2^2
+      nlinarith only [hp,mul_nonneg (sub_nonneg.mpr hp) (show 0 ≤ z.2+5/2 by linarith)]
+    have hMark := mul_meas_ge_le_integral_of_nonneg
+      (ae_of_all populationGaussianLaw (fun z : ℝ × ℝ => sq_nonneg z.2))
+      populationGaussian_snd_memLp.integrable_sq (25/4 : ℝ)
+    rw [populationGaussian_snd_second_moment] at hMark
+    have hh := measureReal_mono (μ := populationGaussianLaw) hsub
+    linarith only [hMark,hh]
+  · have ht0 : 0 < t := by linarith
+    let a := (19-v-1/4)/t
+    let b := (19-v+1/4)/t
+    have hab : a ≤ b := by
+      unfold a b
+      exact div_le_div_of_nonneg_right (by linarith) ht
+    have hsub : S ⊆ Prod.snd ⁻¹' Set.Icc a b := by
+      intro z hz
+      change |-19+v+t*z.2| ≤ 1/4 at hz
+      obtain ⟨hl,hu⟩ := abs_le.mp hz
+      change a ≤ z.2 ∧ z.2 ≤ b
+      unfold a b
+      exact ⟨(div_le_iff₀ ht0).mpr (by linarith),
+        (le_div_iff₀ ht0).mpr (by linarith)⟩
+    have hlen : b-a=(1/2)/t := by unfold a b; ring
+    have hlen' : b-a ≤ 1/6 := by
+      rw [hlen]
+      apply (div_le_iff₀ ht0).mpr
+      linarith
+    calc
+      _ ≤ populationGaussianLaw.real (Prod.snd ⁻¹' Set.Icc a b) :=
+        measureReal_mono hsub
+      _ = (gaussianReal 0 1).real (Set.Icc a b) :=
+        populationGaussian_snd_measureReal _ measurableSet_Icc
+      _ ≤ b-a := standardGaussian_interval_real_le a b hab
+      _ ≤ 1/5 := hlen'.trans (by norm_num)
+
+/-- Real-probability Chebyshev bound for every actual population L2
+vector, with no independence requirement. -/
+theorem population_square_tail (x : Lp ℝ 2 populationGaussianLaw)
+    (ε : ℝ) (hε : 0 < ε) :
+    populationGaussianLaw.real {z | ε ≤ |x z|} ≤ ‖x‖^2/ε^2 := by
+  have hi : Integrable (fun z => (x z)^2) populationGaussianLaw := (Lp.memLp x).integrable_sq
+  have hMark := mul_meas_ge_le_integral_of_nonneg
+    (ae_of_all populationGaussianLaw (fun z => sq_nonneg (x z))) hi (ε^2)
+  have hnorm : ‖x‖^2=∫ z,(x z)^2 ∂populationGaussianLaw := by
+    rw [← real_inner_self_eq_norm_sq,population_inner_integral_mul]
+    simp_rw [pow_two]
+  rw [← hnorm] at hMark
+  have hsub : {z | ε ≤ |x z|} ⊆ {z | ε^2 ≤ (x z)^2} := by
+    intro z hz
+    change ε ≤ |x z| at hz
+    change ε^2 ≤ (x z)^2
+    rw [← sq_abs (x z)]
+    exact pow_le_pow_left₀ hε.le hz 2
+  have hm := measureReal_mono (μ := populationGaussianLaw) hsub
+  apply (le_div_iff₀ (sq_pos_of_pos hε)).mpr
+  have hh := mul_le_mul_of_nonneg_left hm (sq_nonneg ε)
+  nlinarith only [hh,hMark]
+
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -8062,5 +8181,11 @@ theorem GaussianPopulationSolution.packing_cutoffs_close {m σ : ℝ}
 #print axioms populationSoftSupport_tendsto
 #print axioms GaussianPopulationSolution.packing_complement
 #print axioms GaussianPopulationSolution.packing_cutoffs_close
+
+#print axioms standardGaussian_pdf_le_one
+#print axioms standardGaussian_interval_real_le
+#print axioms populationGaussian_snd_measureReal
+#print axioms populationGaussian_extinction_smallball
+#print axioms population_square_tail
 
 end PC830Aux
