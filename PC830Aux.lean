@@ -9366,6 +9366,148 @@ theorem populationJoint_approx_bound {M : ℕ} {K : Type*} [Fintype K]
   change ‖P.step (fun i => x k (z i))-x k‖^2 ≤ _
   linarith only [h,hh]
 
+
+/-- The same strong law, indexed by Fin M instead of a range sum. -/
+theorem gaussianSample_strong_law_fin (f : ℝ × ℝ → ℝ)
+    (hf : Measurable f) (hi : Integrable f populationGaussianLaw) :
+    ∀ᵐ z ∂gaussianSampleLaw,
+      Tendsto (fun M : ℕ => (∑ i : Fin M,f (z i.val))/(M:ℝ))
+        atTop (𝓝 (∫ w,f w ∂populationGaussianLaw)) := by
+  filter_upwards [gaussianSample_strong_law f hf hi] with z hz
+  simpa only [Fin.sum_univ_eq_sum_range] using hz
+
+/-- Empirical masses of each fixed joint simple-function label converge
+to the mass of the corresponding Gaussian cell. -/
+theorem gaussianSample_label_strong_law {K : Type*} [Fintype K]
+    (φ : K → SimpleFunc (ℝ × ℝ) ℝ) (l : PopulationSimpleLabel φ) :
+    ∀ᵐ z ∂gaussianSampleLaw,
+      Tendsto (fun M : ℕ =>
+        empiricalLabelCount (fun i : Fin M => populationSimpleLabel φ (z i.val)) l/(M:ℝ))
+        atTop (𝓝 (populationGaussianLaw.real {w | populationSimpleLabel φ w=l})) := by
+  classical
+  let C : Set (ℝ × ℝ) := {w | populationSimpleLabel φ w=l}
+  let f : ℝ × ℝ → ℝ := C.indicator (fun _ => 1)
+  have hC : MeasurableSet C := populationSimpleLabel_fiber_measurable φ l
+  have hf : Measurable f := hC.indicator measurable_const
+  have hi : Integrable f populationGaussianLaw := (integrable_const (1:ℝ)).indicator hC
+  filter_upwards [gaussianSample_strong_law_fin f hf hi] with z hz
+  have hsum (M : ℕ) : (∑ i : Fin M,f (z i.val))=
+      empiricalLabelCount (fun i : Fin M => populationSimpleLabel φ (z i.val)) l := by
+    calc
+      _ = ∑ i : Fin M,if populationSimpleLabel φ (z i.val)=l then (1:ℝ) else 0 := by
+        apply Finset.sum_congr rfl
+        intro i _
+        by_cases h : populationSimpleLabel φ (z i.val)=l <;>
+          simp [f,C,Set.indicator,h]
+      _ = _ := by
+        simpa only [mul_one] using empiricalLabelCount_sum_const
+          (fun i : Fin M => populationSimpleLabel φ (z i.val)) l (1:ℝ)
+  have hint : (∫ w,f w ∂populationGaussianLaw)=populationGaussianLaw.real C := by
+    unfold f
+    rw [integral_indicator_const 1 hC,smul_eq_mul,mul_one]
+  simpa only [hsum,hint,C] using hz
+
+private theorem finite_sum_tendsto_zero {K : Type*} [Fintype K]
+    (f : K → ℕ → ℝ) (h : ∀ k, Tendsto (f k) atTop (𝓝 0)) :
+    Tendsto (fun M : ℕ => ∑ k,f k M) atTop (𝓝 0) := by
+  classical
+  have hh (s : Finset K) : Tendsto (fun M : ℕ => ∑ k ∈ s,f k M) atTop (𝓝 0) := by
+    induction s using Finset.induction_on with
+    | empty =>
+      simpa only [Finset.sum_empty] using
+        (tendsto_const_nhds : Tendsto (fun _ : ℕ => (0:ℝ)) atTop (𝓝 0))
+    | @insert a s ha ih =>
+      simpa only [Finset.sum_insert ha,add_zero] using (h a).add ih
+  exact hh Finset.univ
+
+/-- Almost surely, for every accuracy and all sufficiently large sample
+sizes, a single equal-mass partition approximates all members of any
+fixed finite family of population L2 variables. No transport or empirical
+convergence hypothesis is added: both required laws follow from the
+countable Gaussian product. -/
+theorem gaussianSample_joint_approximation {K : Type*} [Fintype K]
+    (x : K → Lp ℝ 2 populationGaussianLaw) :
+    ∀ᵐ z ∂gaussianSampleLaw, ∀ ε : ℝ, 0 < ε →
+      ∀ᶠ M : ℕ in atTop, ∃ P : GaussianEqualMassPartition M,
+        ∀ k, ‖P.step (fun i => x k (z i.val))-x k‖ < ε := by
+  classical
+  have hE : ∀ᵐ z ∂gaussianSampleLaw, ∀ j : ℕ, ∀ k : K,
+      Tendsto (fun M : ℕ =>
+        (∑ i : Fin M,(populationSimpleApprox (x k) j (z i.val)-x k (z i.val))^2)/(M:ℝ))
+        atTop (𝓝 (∫ w,(populationSimpleApprox (x k) j w-x k w)^2 ∂populationGaussianLaw)) := by
+    apply ae_all_iff.mpr
+    intro j
+    apply ae_all_iff.mpr
+    intro k
+    exact gaussianSample_strong_law_fin _
+      (((populationSimpleApprox (x k) j).measurable.sub
+        (Lp.stronglyMeasurable (x k)).measurable).pow_const 2)
+      (populationSimpleApprox_error_integrable (x k) j)
+  have hL : ∀ᵐ z ∂gaussianSampleLaw, ∀ j : ℕ,
+      ∀ l : PopulationSimpleLabel (fun k => populationSimpleApprox (x k) j),
+        Tendsto (fun M : ℕ =>
+          empiricalLabelCount (fun i : Fin M =>
+            populationSimpleLabel (fun k => populationSimpleApprox (x k) j) (z i.val)) l/(M:ℝ))
+          atTop (𝓝 (populationGaussianLaw.real
+            {w | populationSimpleLabel (fun k => populationSimpleApprox (x k) j) w=l})) := by
+    apply ae_all_iff.mpr
+    intro j
+    apply ae_all_iff.mpr
+    intro l
+    exact gaussianSample_label_strong_law (fun k => populationSimpleApprox (x k) j) l
+  filter_upwards [hE,hL] with z hzE hzL
+  intro ε hε
+  have hε2 : 0 < ε^2/12 := by positivity
+  have hJ : ∀ᶠ j : ℕ in atTop, ∀ k : K,
+      (∫ w,(populationSimpleApprox (x k) j w-x k w)^2 ∂populationGaussianLaw)<ε^2/12 :=
+    Filter.eventually_all.mpr (fun k =>
+      (populationSimpleApprox_error_tendsto (x k)).eventually (eventually_lt_nhds hε2))
+  obtain ⟨j,hj⟩ := hJ.exists
+  let φ := fun k => populationSimpleApprox (x k) j
+  let C := fun l : PopulationSimpleLabel φ => {w | populationSimpleLabel φ w=l}
+  let L := fun (M : ℕ) (i : Fin M) => populationSimpleLabel φ (z i.val)
+  let I := fun k => ∫ w,(φ k w-x k w)^2 ∂populationGaussianLaw
+  let E := fun (k : K) (M : ℕ) => (∑ i : Fin M,(φ k (z i.val)-x k (z i.val))^2)/(M:ℝ)
+  let D := fun M : ℕ => ∑ l,|populationGaussianLaw.real (C l)-empiricalLabelCount (L M) l/(M:ℝ)|
+  let B := fun k => 4*(∑ v ∈ (φ k).range,|v|)^2
+  have hD : Tendsto D atTop (𝓝 0) := by
+    apply finite_sum_tendsto_zero
+    intro l
+    have hh := (tendsto_const_nhds :
+      Tendsto (fun _ : ℕ => populationGaussianLaw.real (C l)) atTop
+        (𝓝 (populationGaussianLaw.real (C l)))).sub (hzL j l)
+    have ha := continuous_abs.continuousAt.tendsto.comp hh
+    simpa only [Function.comp_def,sub_self,abs_zero] using ha
+  have hlim (k : K) : Tendsto (fun M : ℕ => 3*(E k M+B k*D M+I k)) atTop
+      (𝓝 (3*(I k+B k*0+I k))) := by
+    have he : Tendsto (E k) atTop (𝓝 (I k)) := hzE j k
+    have hb := (tendsto_const_nhds :
+      Tendsto (fun _ : ℕ => B k) atTop (𝓝 (B k))).mul hD
+    exact (tendsto_const_nhds :
+      Tendsto (fun _ : ℕ => (3:ℝ)) atTop (𝓝 3)).mul
+        ((he.add hb).add (tendsto_const_nhds :
+          Tendsto (fun _ : ℕ => I k) atTop (𝓝 (I k))))
+  have hlt (k : K) : 3*(I k+B k*0+I k)<ε^2 := by
+    have hk : I k<ε^2/12 := hj k
+    simp only [mul_zero,add_zero]
+    linarith only [hk,hε2]
+  have hsmall : ∀ᶠ M : ℕ in atTop, ∀ k,
+      3*(E k M+B k*D M+I k)<ε^2 :=
+    Filter.eventually_all.mpr (fun k => (hlim k).eventually (eventually_lt_nhds (hlt k)))
+  filter_upwards [hsmall,eventually_ge_atTop (1:ℕ)] with M hM hM1
+  obtain ⟨P,hP⟩ := populationJoint_approx_bound
+    (show 0<M by omega) x j (fun i : Fin M => z i.val)
+  refine ⟨P,?_⟩
+  intro k
+  have hk : ‖P.step (fun i => x k (z i.val))-x k‖^2 ≤
+      3*(E k M+B k*D M+I k) := by
+    simpa only [E,B,D,I,φ,C,L,mul_assoc] using hP k
+  by_contra hn
+  have hge := le_of_not_gt hn
+  have hsq := pow_le_pow_left₀ hε.le hge 2
+  linarith only [hk,hM k,hsq]
+
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -9812,5 +9954,9 @@ theorem populationJoint_approx_bound {M : ℕ} {K : Type*} [Fintype K]
 #print axioms GaussianEqualMassPartition.approx_coordinate_error
 
 #print axioms populationJoint_approx_bound
+
+#print axioms gaussianSample_strong_law_fin
+#print axioms gaussianSample_label_strong_law
+#print axioms gaussianSample_joint_approximation
 
 end PC830Aux
