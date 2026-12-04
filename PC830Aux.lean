@@ -3572,6 +3572,7 @@ noncomputable def extendedResourceCost (x : ℝ) : ℝ≥0∞ :=
 
 theorem extendedResourceCost_lsc : LowerSemicontinuous extendedResourceCost := by
   intro x
+  change LowerSemicontinuousAt extendedResourceCost x
   rw [lowerSemicontinuousAt_iff]
   intro t ht
   by_cases hx : 0 < x
@@ -3619,7 +3620,7 @@ theorem extendedResourceCost_convex (x y a b : ℝ)
   by_cases hx : 0 < x
   · by_cases hy : 0 < y
     · have hp : 0 < a*x+b*y := add_pos (mul_pos ha' hx) (mul_pos hb' hy)
-      have hlog := Real.strictConcaveOn_log_Ioi.concaveOn.2
+      have hlog := strictConcaveOn_log_Ioi.concaveOn.2
         (show x ∈ Set.Ioi (0 : ℝ) from hx) (show y ∈ Set.Ioi (0 : ℝ) from hy) ha hb hab
       simp only [smul_eq_mul] at hlog
       have hcost : resourceCost (a*x+b*y) ≤ a*resourceCost x+b*resourceCost y := by
@@ -3695,7 +3696,9 @@ theorem populationResourceEnergy_convex_sublevel {Ω : Type*} [MeasurableSpace �
       ENNReal.ofReal a*extendedResourceCost (x ω) +
         ENNReal.ofReal b*extendedResourceCost (y ω) := by
     filter_upwards [Lp.coeFn_add (a • x) (b • y),Lp.coeFn_smul a x,Lp.coeFn_smul b y] with ω h1 h2 h3
-    rw [h1,h2,h3]
+    rw [h1]
+    change extendedResourceCost ((a • x : Lp ℝ 2 μ) ω + (b • y : Lp ℝ 2 μ) ω) ≤ _
+    rw [h2,h3]
     exact extendedResourceCost_convex (x ω) (y ω) a b ha hb hab
   have hxmeas : AEMeasurable (fun ω => extendedResourceCost (x ω)) μ :=
     extendedResourceCost_measurable.comp_aemeasurable (Lp.aestronglyMeasurable x).aemeasurable
@@ -3707,10 +3710,13 @@ theorem populationResourceEnergy_convex_sublevel {Ω : Type*} [MeasurableSpace �
       ENNReal.ofReal b*extendedResourceCost (y ω) ∂μ := lintegral_mono_ae hpt
     _ = ENNReal.ofReal a*populationResourceEnergy μ x +
       ENNReal.ofReal b*populationResourceEnergy μ y := by
-      rw [lintegral_add_left' (aemeasurable_const.mul hxmeas),
-        lintegral_const_mul'' _ hxmeas,lintegral_const_mul'' _ hymeas]
-      rfl
-    _ ≤ ENNReal.ofReal a*t+ENNReal.ofReal b*t := by gcongr
+      have hm : AEMeasurable (fun ω => ENNReal.ofReal a * extendedResourceCost (x ω)) μ :=
+        aemeasurable_const.mul hxmeas
+      rw [lintegral_add_left' hm]
+      unfold populationResourceEnergy
+      rw [lintegral_const_mul'' _ hxmeas,lintegral_const_mul'' _ hymeas]
+    _ ≤ ENNReal.ofReal a*t+ENNReal.ofReal b*t :=
+      add_le_add (mul_le_mul_left' hx _) (mul_le_mul_left' hy _)
     _ = t := by rw [← add_mul,← ENNReal.ofReal_add ha hb,hab,ENNReal.ofReal_one,one_mul]
 
 /-- The extended population resource energy is weakly lower
