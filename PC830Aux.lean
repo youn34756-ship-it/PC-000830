@@ -3971,6 +3971,149 @@ theorem populationResourceEnergy_perturbed_weak {Ω : Type*} [MeasurableSpace Ω
     weak_quasiconvex_of_sublevels f
       (fun t => (populationResourceEnergy_perturbed_sublevels μ p hp hc t).2)⟩
 
+
+/-- The population payoff from equation (9) of PROOF.md. The
+vectors e, g and h represent the constant one and the two Gaussian
+coordinates in L2. Infinite resource energy is kept as +infinity. -/
+noncomputable def populationPayoff {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (e g h : Lp ℝ 2 μ) (m σ : ℝ)
+    (r n : Lp ℝ 2 μ) : EReal :=
+  (populationResourceEnergy μ r : EReal) +
+    ((⟪n,r⟫_ℝ + (⟪e,r⟫_ℝ-m)*⟪e,n⟫_ℝ +
+      σ*‖r‖*⟪g,n⟫_ℝ + σ*‖n‖*⟪h,r⟫_ℝ : ℝ) : EReal)
+
+/-- The resource-side sign condition G(n) >= 0 is exactly what makes
+the population payoff convex and weakly lower semicontinuous in r. -/
+theorem populationPayoff_resource_weak {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (e g h n : Lp ℝ 2 μ) (m σ : ℝ)
+    (hσ : 0 ≤ σ) (hn : 0 ≤ ⟪g,n⟫_ℝ) :
+    LowerSemicontinuous (fun r : WeakSpace ℝ (Lp ℝ 2 μ) =>
+      populationPayoff μ e g h m σ ((toWeakSpace ℝ (Lp ℝ 2 μ)).symm r) n) ∧
+    QuasiconvexOn ℝ Set.univ (fun r : WeakSpace ℝ (Lp ℝ 2 μ) =>
+      populationPayoff μ e g h m σ ((toWeakSpace ℝ (Lp ℝ 2 μ)).symm r) n) := by
+  let v := n + ⟪e,n⟫_ℝ • e + (σ*‖n‖) • h
+  let k := σ*⟪g,n⟫_ℝ
+  let c := -m*⟪e,n⟫_ℝ
+  let p : Lp ℝ 2 μ → ℝ := fun r => ⟪v,r⟫_ℝ+k*‖r‖+c
+  have hp : Continuous p := by
+    unfold p
+    fun_prop
+  have hc : ConvexOn ℝ Set.univ p := linear_norm_convex v k c (mul_nonneg hσ hn)
+  have hform (r : Lp ℝ 2 μ) : populationPayoff μ e g h m σ r n =
+      (populationResourceEnergy μ r : EReal)+(p r : EReal) := by
+    unfold populationPayoff p v k c
+    congr 1
+    apply EReal.coe_eq_coe_iff.mpr
+    simp only [inner_add_left,real_inner_smul_left]
+    ring
+  simp_rw [hform]
+  exact populationResourceEnergy_perturbed_weak μ p hp hc
+
+/-- The consumer-side sign condition H(r) <= 0 gives the negative
+of a convex continuous norm perturbation. Therefore the payoff
+is weakly upper semicontinuous and quasiconcave in n, also when
+the resource cost is infinite. -/
+theorem populationPayoff_consumer_weak {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (e g h r : Lp ℝ 2 μ) (m σ : ℝ)
+    (hσ : 0 ≤ σ) (hr : ⟪h,r⟫_ℝ ≤ 0) :
+    UpperSemicontinuous (fun n : WeakSpace ℝ (Lp ℝ 2 μ) =>
+      populationPayoff μ e g h m σ r ((toWeakSpace ℝ (Lp ℝ 2 μ)).symm n)) ∧
+    QuasiconcaveOn ℝ Set.univ (fun n : WeakSpace ℝ (Lp ℝ 2 μ) =>
+      populationPayoff μ e g h m σ r ((toWeakSpace ℝ (Lp ℝ 2 μ)).symm n)) := by
+  let v := -r - (⟪e,r⟫_ℝ-m) • e - (σ*‖r‖) • g
+  let k := -(σ*⟪h,r⟫_ℝ)
+  let p : Lp ℝ 2 μ → ℝ := fun n => ⟪v,n⟫_ℝ+k*‖n‖+0
+  have hp : Continuous p := by unfold p; fun_prop
+  have hk : 0 ≤ k := neg_nonneg.mpr (mul_nonpos_of_nonneg_of_nonpos hσ hr)
+  have hc : ConvexOn ℝ Set.univ p := linear_norm_convex v k 0 hk
+  by_cases hF : populationResourceEnergy μ r = ⊤
+  · have hform (n : Lp ℝ 2 μ) : populationPayoff μ e g h m σ r n = ⊤ := by
+      simp [populationPayoff,hF]
+    simp_rw [hform]
+    refine ⟨continuous_const.upperSemicontinuous,?_⟩
+    exact quasiconcaveOn_iff_min_le.mpr ⟨convex_univ,fun x _ y _ a b _ _ _ => by simp⟩
+  have hform (n : Lp ℝ 2 μ) : populationPayoff μ e g h m σ r n =
+      (((populationResourceEnergy μ r).toReal-p n : ℝ) : EReal) := by
+    unfold populationPayoff p v k
+    rw [← EReal.coe_ennreal_toReal hF,← EReal.coe_add]
+    apply EReal.coe_eq_coe_iff.mpr
+    simp only [inner_sub_left,inner_neg_left,real_inner_smul_left]
+    rw [show ⟪n,r⟫_ℝ = ⟪r,n⟫_ℝ from real_inner_comm r n]
+    ring
+  have hclosed (t : ℝ) : IsClosed {x | p x ≤ t} :=
+    isClosed_le hp continuous_const
+  have hconv (t : ℝ) : Convex ℝ {x | p x ≤ t} := by
+    have h := hc.quasiconvexOn t
+    simpa only [Set.mem_univ,true_and] using h
+  let pw : WeakSpace ℝ (Lp ℝ 2 μ) → ℝ := fun x => p ((toWeakSpace ℝ (Lp ℝ 2 μ)).symm x)
+  have hl : LowerSemicontinuous pw := hilbert_weak_lsc_of_closed_convex_sublevels p hclosed hconv
+  have hq : QuasiconvexOn ℝ Set.univ pw := weak_quasiconvex_of_sublevels p hconv
+  let T : ℝ → EReal := fun x => (((populationResourceEnergy μ r).toReal-x : ℝ) : EReal)
+  have hT : Continuous T := continuous_coe_real_ereal.comp (continuous_const.sub continuous_id)
+  have hanti : Antitone T := by
+    intro x y hxy
+    exact EReal.coe_le_coe_iff.mpr (sub_le_sub_left hxy _)
+  simp_rw [hform]
+  exact ⟨hT.comp_lowerSemicontinuous_antitone hl hanti,hq.antitone_comp hanti⟩
+
+/-- Existence of the actual finite-valued population saddle (9)--(10)
+on L2. The hypothesis is only a finite-energy feasible reference
+resource and nonnegative norm cutoffs. The Gaussian-specific bounded
+reference will be constructed separately. In particular, no saddle
+existence, quasiconvexity, semicontinuity or weak compactness of these
+particular domains is assumed. -/
+theorem populationPayoff_exists_saddle {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (e g h : Lp ℝ 2 μ) (m σ KR KN : ℝ)
+    (hσ : 0 ≤ σ) (hKN : 0 ≤ KN)
+    (rref : Lp ℝ 2 μ)
+    (hRef : rref ∈ populationDomain μ (-h) KR)
+    (hRefFinite : populationResourceEnergy μ rref ≠ ⊤) :
+    ∃ r ∈ populationDomain μ (-h) KR, ∃ n ∈ populationDomain μ g KN,
+      populationResourceEnergy μ r ≠ ⊤ ∧
+      (∀ n' ∈ populationDomain μ g KN,
+        populationPayoff μ e g h m σ r n' ≤ populationPayoff μ e g h m σ r n) ∧
+      (∀ r' ∈ populationDomain μ (-h) KR,
+        populationPayoff μ e g h m σ r n ≤ populationPayoff μ e g h m σ r' n) := by
+  let R := populationDomain μ (-h) KR
+  let N := populationDomain μ g KN
+  let F := populationPayoff μ e g h m σ
+  let W := toWeakSpace ℝ (Lp ℝ 2 μ)
+  have hRv : Convex ℝ R := populationDomain_convex μ (-h) KR
+  have hNv : Convex ℝ N := populationDomain_convex μ g KN
+  have hRwv : Convex ℝ (W '' R) := hRv.linear_image W.toLinearMap
+  have hNwv : Convex ℝ (W '' N) := hNv.linear_image W.toLinearMap
+  have hsR (r : Lp ℝ 2 μ) (hr : r ∈ R) : ⟪h,r⟫_ℝ ≤ 0 := by
+    have hn := hr.2.2
+    rw [inner_neg_left] at hn
+    exact neg_nonneg.mp hn
+  have hl (n : Lp ℝ 2 μ) (hn : n ∈ N) :
+      LowerSemicontinuousOn (fun r => F (W.symm r) n) (W '' R) :=
+    (populationPayoff_resource_weak μ e g h n m σ hσ hn.2.2).1.lowerSemicontinuousOn _
+  have hu (r : Lp ℝ 2 μ) (hr : r ∈ R) :
+      UpperSemicontinuousOn (fun n => F r (W.symm n)) (W '' N) :=
+    (populationPayoff_consumer_weak μ e g h r m σ hσ (hsR r hr)).1.upperSemicontinuousOn _
+  have hv (n : Lp ℝ 2 μ) (hn : n ∈ N) :
+      QuasiconvexOn ℝ (W '' R) (fun r => F (W.symm r) n) :=
+    Convex.quasiconvexOn_restrict (populationPayoff_resource_weak μ e g h n m σ hσ hn.2.2).2
+      (Set.subset_univ _) hRwv
+  have hw (r : Lp ℝ 2 μ) (hr : r ∈ R) :
+      QuasiconcaveOn ℝ (W '' N) (fun n => F r (W.symm n)) :=
+    Convex.quasiconcaveOn_restrict (populationPayoff_consumer_weak μ e g h r m σ hσ (hsR r hr)).2
+      (Set.subset_univ _) hNwv
+  obtain ⟨r,hr,n,hn,hmax,hmin⟩ := hilbert_population_saddle_of_sublevels
+    (Lp ℝ 2 μ) R N F ⟨rref,hRef⟩ ⟨0,populationDomain_zero μ g KN hKN⟩
+    (populationDomain_closed μ (-h) KR) (populationDomain_closed μ g KN)
+    (populationDomain_bounded μ (-h) KR) (populationDomain_bounded μ g KN)
+    hRv hNv hl hu hv hw
+  have hf : populationResourceEnergy μ r ≠ ⊤ := by
+    intro ht
+    have h := hmin rref hRef
+    unfold F populationPayoff at h
+    rw [ht,EReal.coe_ennreal_top,EReal.top_add_coe,
+      ← EReal.coe_ennreal_toReal hRefFinite,← EReal.coe_add] at h
+    exact (not_le_of_gt (EReal.coe_lt_top _)) h
+  exact ⟨r,hr,n,hn,hf,hmax,hmin⟩
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -4142,5 +4285,9 @@ theorem populationResourceEnergy_perturbed_weak {Ω : Type*} [MeasurableSpace Ω
 #print axioms populationResourceEnergy_perturbed_sublevels
 #print axioms weak_quasiconvex_of_sublevels
 #print axioms populationResourceEnergy_perturbed_weak
+
+#print axioms populationPayoff_resource_weak
+#print axioms populationPayoff_consumer_weak
+#print axioms populationPayoff_exists_saddle
 
 end PC830Aux
