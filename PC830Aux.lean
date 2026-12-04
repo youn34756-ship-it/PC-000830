@@ -993,6 +993,86 @@ theorem gaussianLinear_stein {I : Type*} [Fintype I] {d : ℕ}
     rw [norm_mul]
     exact mul_le_mul_of_nonneg_right (hD a _) (norm_nonneg _)
 
+
+/-- A Gaussian coordinate is integrable for every finite product size. -/
+theorem standardGaussianPi_eval_integrable (d : ℕ) (i : Fin d) :
+    Integrable (fun z : Fin d → ℝ => z i) (standardGaussianPi d) := by
+  have hnormal : Integrable (id : ℝ → ℝ) (gaussianReal 0 1) := by
+    apply memLp_one_iff_integrable.mp
+    exact memLp_id_gaussianReal (μ := 0) (v := 1) 1
+  exact integrable_eval hnormal
+
+/-- A bounded continuous function multiplied by a Gaussian coordinate
+is integrable. -/
+theorem standardGaussianPi_coordinate_mul_integrable {d : ℕ}
+    (i : Fin d) (f : (Fin d → ℝ) → ℝ)
+    (hf : Continuous f) (B : ℝ) (hB : ∀ z, ‖f z‖ ≤ B) :
+    Integrable (fun z => z i * f z) (standardGaussianPi d) := by
+  have hc := standardGaussianPi_eval_integrable d i
+  refine (hc.norm.mul_const B).mono' (by fun_prop) ?_
+  filter_upwards [] with z
+  change ‖z i * f z‖ ≤ ‖z i‖ * B
+  rw [norm_mul]
+  exact mul_le_mul_of_nonneg_left (hB _) (norm_nonneg _)
+
+/-- Stein's identity contracted with a second coefficient matrix.
+This is the covariance-weighted Hessian expression in Gaussian
+interpolation, proved by Gaussian integration by parts, not assumed. -/
+theorem gaussianLinear_expectation_contraction {I : Type*} [Fintype I] {d : ℕ}
+    (K T : I → Fin (d + 1) → ℝ)
+    (G : I → (I → ℝ) → ℝ) (H : I → I → (I → ℝ) → ℝ)
+    (hG : ∀ a, Continuous (G a)) (hH : ∀ a b, Continuous (H a b))
+    (D E : ℝ) (hD : ∀ a x, ‖G a x‖ ≤ D) (hE : ∀ a b x, ‖H a b x‖ ≤ E)
+    (hchain : ∀ (a : I) (x : ℝ → I → ℝ) (t : ℝ) (v : I → ℝ),
+      (∀ b, HasDerivAt (fun s => x s b) (v b) t) →
+      HasDerivAt (fun s => G a (x s)) (∑ b, H a b (x t) * v b) t) :
+    (∫ z, ∑ a, G a (gaussianLinearImage K z) * gaussianLinearImage T z a
+        ∂standardGaussianPi (d + 1)) =
+      ∑ a, ∑ b, (∑ i, T a i * K b i) *
+        (∫ z, H a b (gaussianLinearImage K z) ∂standardGaussianPi (d + 1)) := by
+  let μ := standardGaussianPi (d + 1)
+  have hterm (a : I) (i : Fin (d + 1)) :
+      Integrable (fun z => T a i * (z i * G a (gaussianLinearImage K z))) μ :=
+    (standardGaussianPi_coordinate_mul_integrable i
+      (fun z => G a (gaussianLinearImage K z))
+      ((hG a).comp (gaussianLinearImage_continuous K)) D (fun z => hD a _)).const_mul _
+  have hpoint (z : Fin (d + 1) → ℝ) :
+      (∑ a, G a (gaussianLinearImage K z) * gaussianLinearImage T z a) =
+        ∑ a, ∑ i, T a i * (z i * G a (gaussianLinearImage K z)) := by
+    apply Finset.sum_congr rfl
+    intro a _
+    change G a (gaussianLinearImage K z) * (∑ i, T a i * z i) = _
+    rw [Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro i _
+    ring
+  change (∫ z, ∑ a, G a (gaussianLinearImage K z) * gaussianLinearImage T z a ∂μ) = _
+  simp_rw [hpoint]
+  rw [integral_finsetSum Finset.univ (fun a _ =>
+      integrable_finsetSum Finset.univ (fun i _ => hterm a i))]
+  apply Finset.sum_congr rfl
+  intro a _
+  rw [integral_finsetSum Finset.univ (fun i _ => hterm a i)]
+  calc
+    (∑ i, ∫ z, T a i * (z i * G a (gaussianLinearImage K z)) ∂μ) =
+        ∑ i, T a i * ∑ b, K b i *
+          (∫ z, H a b (gaussianLinearImage K z) ∂μ) := by
+      apply Finset.sum_congr rfl
+      intro i _
+      rw [integral_const_mul]
+      rw [gaussianLinear_stein K (G a) (H a) (hG a) (hH a)
+        D E (hD a) (hE a) (hchain a) i]
+    _ = ∑ b, (∑ i, T a i * K b i) *
+          (∫ z, H a b (gaussianLinearImage K z) ∂μ) := by
+      simp_rw [Finset.mul_sum]
+      rw [Finset.sum_comm]
+      apply Finset.sum_congr rfl
+      intro b _
+      rw [Finset.sum_mul]
+      apply Finset.sum_congr rfl
+      intro i _
+      ring
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -1035,5 +1115,9 @@ theorem gaussianLinear_stein {I : Type*} [Fintype I] {d : ℕ}
 #print axioms gaussianLinearImage_continuous
 #print axioms gaussianLinearImage_coordinate_derivative
 #print axioms gaussianLinear_stein
+
+#print axioms standardGaussianPi_eval_integrable
+#print axioms standardGaussianPi_coordinate_mul_integrable
+#print axioms gaussianLinear_expectation_contraction
 
 end PC830Aux
