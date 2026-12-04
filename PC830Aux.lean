@@ -10900,6 +10900,410 @@ theorem empiricalPrimalSet_nonempty (M : ℕ) (hM : 0<M) (KR KS : ℝ)
 
 
 
+/-- Continuous extension of the resource cost on the finite feasible
+domain. The floor is strictly positive even at M=0. -/
+noncomputable def flooredResourceEnergy {M : ℕ} (r : Fin M → ℝ) : ℝ :=
+  empiricalResourceEnergy (fun i => max (Real.exp (-(M:ℝ)^2)) (r i))
+
+@[fun_prop] theorem flooredResourceEnergy_continuous (M : ℕ) :
+    Continuous (flooredResourceEnergy : (Fin M → ℝ) → ℝ) := by
+  unfold flooredResourceEnergy empiricalResourceEnergy
+  apply Continuous.div_const
+  apply continuous_finset_sum
+  intro i _
+  unfold resourceCost
+  have hc : Continuous (fun r : Fin M → ℝ => max (Real.exp (-(M:ℝ)^2)) (r i)) :=
+    continuous_const.max (continuous_apply i)
+  exact hc.sub (hc.log (fun r => (lt_of_lt_of_le (Real.exp_pos _) (le_max_left _ _)).ne'))
+
+theorem flooredResourceEnergy_eq {M : ℕ} (KR : ℝ) (r : Fin M → ℝ)
+    (hr : r ∈ empiricalResourceSet M KR) :
+    flooredResourceEnergy r = empiricalResourceEnergy r := by
+  unfold flooredResourceEnergy
+  congr 1
+  funext i
+  exact max_eq_right (hr.2 i)
+
+/-- Continuous normalized primary Lagrangian, equal to the original
+on the compact domains, with no positivity imposed on its multiplier. -/
+noncomputable def finitePrimaryPayoff {M : ℕ} (C : Fin M → Fin M → ℝ)
+    (r s n : Fin M → ℝ) (m : ℝ) : ℝ :=
+  flooredResourceEnergy r+(∑ i,n i*((∑ j,C i j*r j)+s i-m))/(M:ℝ)
+
+theorem finitePrimaryPayoff_continuous (M : ℕ) (m : ℝ) :
+    Continuous (fun x : (Fin M → Fin M → ℝ) ×
+      (((Fin M → ℝ) × (Fin M → ℝ)) × (Fin M → ℝ)) =>
+        finitePrimaryPayoff x.1 x.2.1.1 x.2.1.2 x.2.2 m) := by
+  unfold finitePrimaryPayoff
+  fun_prop
+
+theorem finitePrimaryPayoff_eq {M : ℕ} (KR : ℝ)
+    (C : Fin M → Fin M → ℝ) (r s n : Fin M → ℝ) (m : ℝ)
+    (hr : r ∈ empiricalResourceSet M KR) :
+    finitePrimaryPayoff C r s n m = slackLagrangian C m r s n/(M:ℝ) := by
+  rw [finitePrimaryPayoff,flooredResourceEnergy_eq KR r hr]
+  unfold empiricalResourceEnergy slackLagrangian resourceObjective
+  ring
+
+theorem resourceCost_convex_positive (x y a b : ℝ)
+    (hx : 0<x) (hy : 0<y) (ha : 0≤a) (hb : 0≤b) (hab : a+b=1) :
+    resourceCost (a*x+b*y) ≤ a*resourceCost x+b*resourceCost y := by
+  have hlog := strictConcaveOn_log_Ioi.concaveOn.2
+    (show x ∈ Set.Ioi (0:ℝ) from hx) (show y ∈ Set.Ioi (0:ℝ) from hy) ha hb hab
+  simp only [smul_eq_mul] at hlog
+  unfold resourceCost
+  linarith only [hlog]
+
+theorem finitePrimaryPayoff_convex (M : ℕ) (hM : 0<M) (KR KS : ℝ)
+    (hKR : 0≤KR) (hKS : 0≤KS) (C : Fin M → Fin M → ℝ)
+    (n : Fin M → ℝ) (m : ℝ) :
+    ConvexOn ℝ (empiricalPrimalSet M KR KS)
+      (fun x => finitePrimaryPayoff C x.1 x.2 n m) := by
+  have hv := empiricalPrimalSet_convex M hM KR KS hKR hKS
+  refine ⟨hv,?_⟩
+  intro x hx y hy a b ha hb hab
+  have hab' := hv hx hy ha hb hab
+  have hMr : (0:ℝ)<M := by exact_mod_cast hM
+  change finitePrimaryPayoff C (a • x+b • y).1 (a • x+b • y).2 n m ≤
+    a*finitePrimaryPayoff C x.1 x.2 n m+b*finitePrimaryPayoff C y.1 y.2 n m
+  rw [finitePrimaryPayoff_eq KR _ _ _ _ _ hab'.1,
+    finitePrimaryPayoff_eq KR _ _ _ _ _ hx.1,finitePrimaryPayoff_eq KR _ _ _ _ _ hy.1]
+  change slackLagrangian C m (a • x.1+b • y.1) (a • x.2+b • y.2) n/(M:ℝ) ≤
+    a*(slackLagrangian C m x.1 x.2 n/(M:ℝ))+b*(slackLagrangian C m y.1 y.2 n/(M:ℝ))
+  have hp (i : Fin M) : 0<x.1 i := (Real.exp_pos _).trans_le (hx.1.2 i)
+  have hq (i : Fin M) : 0<y.1 i := (Real.exp_pos _).trans_le (hy.1.2 i)
+  have hres : resourceObjective (a • x.1+b • y.1)≤
+      a*resourceObjective x.1+b*resourceObjective y.1 := by
+    unfold resourceObjective
+    simp only [Pi.add_apply,Pi.smul_apply,smul_eq_mul,Finset.mul_sum,← Finset.sum_add_distrib]
+    exact Finset.sum_le_sum (fun i _ => resourceCost_convex_positive _ _ a b (hp i) (hq i) ha hb hab)
+  have hlin : (∑ i,n i*((∑ j,C i j*(a*x.1 j+b*y.1 j))+(a*x.2 i+b*y.2 i)-m)) =
+      a*(∑ i,n i*((∑ j,C i j*x.1 j)+x.2 i-m))+
+      b*(∑ i,n i*((∑ j,C i j*y.1 j)+y.2 i-m)) := by
+    simp only [Finset.mul_sum,← Finset.sum_add_distrib]
+    apply Finset.sum_congr rfl
+    intro i _
+    have he : (∑ j,C i j*(a*x.1 j+b*y.1 j)) =
+        a*(∑ j,C i j*x.1 j)+b*(∑ j,C i j*y.1 j) := by
+      simp only [Finset.mul_sum,← Finset.sum_add_distrib]
+      apply Finset.sum_congr rfl
+      intro j _
+      ring
+    rw [he]
+    have hh := congrArg (fun t : ℝ => t*n i*m) hab
+    nlinarith only [hh]
+  unfold slackLagrangian
+  simp only [Pi.add_apply,Pi.smul_apply,smul_eq_mul]
+  rw [hlin]
+  have hle := add_le_add hres (le_rfl :
+    a*(∑ i,n i*((∑ j,C i j*x.1 j)+x.2 i-m))+
+    b*(∑ i,n i*((∑ j,C i j*y.1 j)+y.2 i-m)) ≤ _)
+  calc
+    _ ≤ (a*resourceObjective x.1+b*resourceObjective y.1+
+      (a*(∑ i,n i*((∑ j,C i j*x.1 j)+x.2 i-m))+
+      b*(∑ i,n i*((∑ j,C i j*y.1 j)+y.2 i-m))))/(M:ℝ) :=
+        div_le_div_of_nonneg_right hle hMr.le
+    _ = _ := by ring
+
+theorem finitePrimaryPayoff_concave (M : ℕ) (hM : 0<M) (KN : ℝ)
+    (hKN : 0≤KN) (C : Fin M → Fin M → ℝ) (r s : Fin M → ℝ) (m : ℝ) :
+    ConcaveOn ℝ (empiricalBall M KN)
+      (fun n => finitePrimaryPayoff C r s n m) := by
+  refine ⟨empiricalBall_convex M hM KN hKN,?_⟩
+  intro x hx y hy a b ha hb hab
+  have he : (∑ i,(a*x i+b*y i)*((∑ j,C i j*r j)+s i-m)) =
+      a*(∑ i,x i*((∑ j,C i j*r j)+s i-m))+
+      b*(∑ i,y i*((∑ j,C i j*r j)+s i-m)) := by
+    simp only [Finset.mul_sum,← Finset.sum_add_distrib]
+    apply Finset.sum_congr rfl
+    intro i _
+    ring
+  unfold finitePrimaryPayoff
+  simp only [Pi.add_apply,Pi.smul_apply,smul_eq_mul]
+  rw [he]
+  calc
+    _ = (a+b)*flooredResourceEnergy r+
+      (a*(∑ i,x i*((∑ j,C i j*r j)+s i-m))+
+       b*(∑ i,y i*((∑ j,C i j*r j)+s i-m)))/(M:ℝ) := by ring
+    _ = _ := by rw [hab,one_mul]
+    _ ≤ _ := le_rfl
+
+/-- The primary finite compact saddle exists for every real preference
+matrix. Sion is applied to the original convex-concave objective, not
+to the generally nonconvex auxiliary Gaussian objective. -/
+theorem finitePrimary_saddle_exists (M : ℕ) (hM : 0<M)
+    (KR KS KN : ℝ) (hKR : 1≤KR) (hKS : 0≤KS) (hKN : 0≤KN)
+    (C : Fin M → Fin M → ℝ) (m : ℝ) :
+    ∃ x ∈ empiricalPrimalSet M KR KS, ∃ n ∈ empiricalBall M KN,
+      (∀ y ∈ empiricalBall M KN,
+        finitePrimaryPayoff C x.1 x.2 y m ≤ finitePrimaryPayoff C x.1 x.2 n m) ∧
+      (∀ y ∈ empiricalPrimalSet M KR KS,
+        finitePrimaryPayoff C x.1 x.2 n m ≤ finitePrimaryPayoff C y.1 y.2 n m) := by
+  let X := empiricalPrimalSet M KR KS
+  let Y := empiricalBall M KN
+  let F := fun x : (Fin M → ℝ) × (Fin M → ℝ) => fun n : Fin M → ℝ =>
+    finitePrimaryPayoff C x.1 x.2 n m
+  let f := fun x n => (F x n : EReal)
+  have hKR0 : 0≤KR := (by norm_num : (0:ℝ)≤1).trans hKR
+  have hX := empiricalPrimalSet_convex M hM KR KS hKR0 hKS
+  have hY := empiricalBall_convex M hM KN hKN
+  have hc : Continuous (fun xy : ((Fin M → ℝ) × (Fin M → ℝ)) × (Fin M → ℝ) => F xy.1 xy.2) :=
+    (finitePrimaryPayoff_continuous M m).comp (continuous_const.prodMk continuous_id)
+  have hl : ∀ n ∈ Y, LowerSemicontinuousOn (fun x => f x n) X := by
+    intro n hn
+    have hh : Continuous (fun x => f x n) :=
+      continuous_coe_real_ereal.comp (hc.comp (continuous_id.prodMk (continuous_const (y:=n))))
+    exact hh.lowerSemicontinuous.lowerSemicontinuousOn X
+  have hu : ∀ x ∈ X, UpperSemicontinuousOn (fun n => f x n) Y := by
+    intro x hx
+    have hh : Continuous (fun n => f x n) :=
+      continuous_coe_real_ereal.comp (hc.comp ((continuous_const (y:=x)).prodMk continuous_id))
+    exact hh.upperSemicontinuous.upperSemicontinuousOn Y
+  have hv : ∀ n ∈ Y, QuasiconvexOn ℝ X (fun x => f x n) := by
+    intro n hn
+    have hh := (finitePrimaryPayoff_convex M hM KR KS hKR0 hKS C n m).quasiconvexOn
+    refine quasiconvexOn_iff_le_max.mpr ⟨hX,?_⟩
+    intro x hx y hy a b ha hb hab
+    have h := (quasiconvexOn_iff_le_max.mp hh).2 hx hy ha hb hab
+    change ((F (a • x+b • y) n:ℝ):EReal) ≤ max (F x n:EReal) (F y n:EReal)
+    rcases le_total (F x n) (F y n) with hxy|hyx
+    · rw [max_eq_right hxy] at h
+      exact (EReal.coe_le_coe_iff.mpr h).trans (le_max_right _ _)
+    · rw [max_eq_left hyx] at h
+      exact (EReal.coe_le_coe_iff.mpr h).trans (le_max_left _ _)
+  have hw : ∀ x ∈ X, QuasiconcaveOn ℝ Y (fun n => f x n) := by
+    intro x hx
+    have hh := (finitePrimaryPayoff_concave M hM KN hKN C x.1 x.2 m).quasiconcaveOn
+    refine quasiconcaveOn_iff_min_le.mpr ⟨hY,?_⟩
+    intro y hy z hz a b ha hb hab
+    have h := (quasiconcaveOn_iff_min_le.mp hh).2 hy hz ha hb hab
+    change min (F x y:EReal) (F x z:EReal) ≤ ((F x (a • y+b • z):ℝ):EReal)
+    rcases le_total (F x y) (F x z) with hyz|hzy
+    · rw [min_eq_left hyz] at h
+      exact (min_le_left _ _).trans (EReal.coe_le_coe_iff.mpr h)
+    · rw [min_eq_right hzy] at h
+      exact (min_le_right _ _).trans (EReal.coe_le_coe_iff.mpr h)
+  obtain ⟨x,hx,n,hn,hs⟩ := Sion.exists_saddlePointOn'
+    (f := f) (empiricalPrimalSet_nonempty M hM KR KS hKR hKS) hX
+    (empiricalPrimalSet_compact M hM KR KS hKR0 hKS) hl hv hY
+    (empiricalBall_nonempty M KN hKN) (empiricalBall_compact M hM KN hKN) hu hw
+  refine ⟨x,hx,n,hn,?_,?_⟩
+  · intro y hy
+    exact EReal.coe_le_coe_iff.mp (hs x hx y hy)
+  · intro y hy
+    exact EReal.coe_le_coe_iff.mp (hs y hy n hn)
+
+
+
+/-- Strong population localization yields a deterministic positive
+forward gap outside any fixed neighborhood, uniform over all finite
+embeddings. This avoids choosing a random limiting gap. -/
+theorem GaussianPopulationSolution.forward_deterministic_gap
+    {m σ : ℝ} (p : GaussianPopulationSolution m σ) (hσ : 0 < σ)
+    (KR KN : ℝ) (hKN : 0 < KN) (hnK : ‖p.n‖ ≤ KN)
+    (ε : ℝ) (hε : 0 < ε) :
+    ∃ d > 0, ∀ x s : Lp ℝ 2 populationGaussianLaw,
+      ‖x‖ ≤ KR → populationResourceEnergy populationGaussianLaw x ≠ ⊤ →
+      s ∈ populationPositiveCone populationGaussianLaw →
+      (ε ≤ ‖x-p.r‖ ∨ ε ≤ ‖s-p.s‖) →
+      populationSignedSlackPayoff p.r p.s p.n m σ+d ≤ populationForwardValue x s m σ KN := by
+  classical
+  by_contra! h
+  let V := populationSignedSlackPayoff p.r p.s p.n m σ
+  let d := fun j : ℕ => 1/((j:ℝ)+1)
+  have hd (j : ℕ) : 0 < d j := by unfold d; positivity
+  choose x s hB hF hS hbad hval using fun j => h (d j) (hd j)
+  have hD : Tendsto d atTop (𝓝 0) := by
+    unfold d
+    exact tendsto_one_div_add_atTop_nhds_zero_nat
+  have hU : Tendsto (fun j => populationForwardValue (x j) (s j) m σ KN-V)
+      atTop (𝓝 0) := by
+    apply tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds hD
+    · intro j
+      exact sub_nonneg.mpr ((p.forward_value_min KN hKN.le hnK).1 (x j) (s j) (hF j) (hS j))
+    · intro j
+      have hh := hval j
+      change populationForwardValue (x j) (s j) m σ KN < V+d j at hh
+      linarith only [hh]
+  obtain ⟨hx,hs⟩ := p.forward_localization_sequence hσ KR KN hKN hnK x s hB hF hS hU
+  have h1 := (Metric.tendsto_nhds.mp hx) ε hε
+  have h2 := (Metric.tendsto_nhds.mp hs) ε hε
+  obtain ⟨j,hj,hj'⟩ := (h1.and h2).exists
+  rw [dist_eq_norm] at hj hj'
+  exact (hbad j).elim (fun h => (not_lt_of_ge h) hj) (fun h => (not_lt_of_ge h) hj')
+
+/-- Transfer the deterministic gap to empirical forward rows; only
+the two Gaussian field errors are used for this uniform transfer. -/
+theorem GaussianPopulationSampleApprox.forward_gap
+    {m σ : ℝ} {p : GaussianPopulationSolution m σ} {z : ℕ → ℝ × ℝ}
+    (w : GaussianPopulationSampleApprox p z) (hσ : 0 < σ)
+    (KR KN : ℝ) (hKR : 0 ≤ KR) (hKN : 0 < KN) (hnK : ‖p.n‖ ≤ KN)
+    (ε : ℝ) (hε : 0 < ε) :
+    ∃ d > 0, ∀ᶠ j : ℕ in atTop, ∀ r s : Fin (j+1) → ℝ,
+      (∀ i, 0 < r i) → (∀ i, 0 ≤ s i) → empiricalNorm r ≤ KR →
+      (ε ≤ ‖(w.partition j).step r-p.r‖ ∨ ε ≤ ‖(w.partition j).step s-p.s‖) →
+      populationSignedSlackPayoff p.r p.s p.n m σ+d ≤
+        empiricalForwardValue r s (fun i => (z i.val).1) (fun i => (z i.val).2) m σ KN := by
+  obtain ⟨d,hd,hgap⟩ := p.forward_deterministic_gap hσ KR KN hKN hnK ε hε
+  refine ⟨d/2,by positivity,?_⟩
+  let E := fun j =>
+    ‖(w.partition j).step (fun i => (z i.val).1)-populationGaussianG‖+
+    ‖(w.partition j).step (fun i => (z i.val).2)-populationGaussianH‖
+  have hE : Tendsto E atTop (𝓝 0) := w.field_error_tendsto
+  have hU : Tendsto (fun j => σ*KR*KN*E j) atTop (𝓝 0) := by
+    simpa only [mul_zero] using (tendsto_const_nhds :
+      Tendsto (fun _ : ℕ => σ*KR*KN) atTop (𝓝 (σ*KR*KN))).mul hE
+  filter_upwards [hU.eventually (eventually_lt_nhds (show 0<d/2 by positivity))] with j hj
+  intro r s hr hs hB hb
+  have hp := hgap ((w.partition j).step r) ((w.partition j).step s)
+    (by rw [(w.partition j).norm_step]; exact hB)
+    ((w.partition j).energy_step r hr).1 ((w.partition j).step_positive s hs) hb
+  have he := (w.partition j).forward_value_error r s
+    (fun i => (z i.val).1) (fun i => (z i.val).2) m σ KN hσ.le hKN.le hr
+  change |empiricalForwardValue r s (fun i => (z i.val).1)
+    (fun i => (z i.val).2) m σ KN-
+      populationForwardValue ((w.partition j).step r) ((w.partition j).step s) m σ KN|
+      ≤σ*empiricalNorm r*KN*E j at he
+  have hh := mul_le_mul_of_nonneg_right
+    (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hB hσ.le) hKN.le)
+    (show 0≤E j from add_nonneg (norm_nonneg _) (norm_nonneg _))
+  have hbound := (abs_le.mp (he.trans hh)).1
+  linarith only [hp,hbound,hj]
+
+/-- Uniformity of a fixed reverse scaled test, deduced from the
+already established convergence against every bounded sequence.
+The witness sequence is zero whenever no counterexample exists. -/
+theorem GaussianPopulationSampleApprox.reverse_scaled_test_uniform
+    {m σ : ℝ} {p : GaussianPopulationSolution m σ} {z : ℕ → ℝ × ℝ}
+    (w : GaussianPopulationSampleApprox p z) (hσ : 0 ≤ σ)
+    (KN t : ℝ) (hKN : 0 ≤ KN) (ht : |t| < 1/2) (ε : ℝ) (hε : 0 < ε) :
+    ∀ᶠ j : ℕ in atTop, ∀ n : Fin (j+1) → ℝ, empiricalNorm n ≤ KN →
+      |empiricalAuxiliaryPayoff (fun i => (1+t)*p.r (z i.val))
+        (fun i => p.s (z i.val)) n (fun i => (z i.val).1)
+        (fun i => (z i.val).2) m σ-
+      populationSignedSlackPayoff ((1+t) • p.r) p.s ((w.partition j).step n) m σ| < ε := by
+  classical
+  let D := fun (j : ℕ) (n : Fin (j+1) → ℝ) =>
+    empiricalAuxiliaryPayoff (fun i => (1+t)*p.r (z i.val))
+      (fun i => p.s (z i.val)) n (fun i => (z i.val).1)
+      (fun i => (z i.val).2) m σ-
+    populationSignedSlackPayoff ((1+t) • p.r) p.s ((w.partition j).step n) m σ
+  have hchoose (j : ℕ) : ∃ n : Fin (j+1) → ℝ, empiricalNorm n ≤ KN ∧
+      ((∃ v : Fin (j+1) → ℝ, empiricalNorm v ≤ KN ∧ ε ≤ |D j v|) → ε ≤ |D j n|) := by
+    by_cases h : ∃ v : Fin (j+1) → ℝ, empiricalNorm v ≤ KN ∧ ε ≤ |D j v|
+    · obtain ⟨v,hv,hv'⟩ := h
+      exact ⟨v,hv,fun _ => hv'⟩
+    · refine ⟨0,?_,fun hh => (h hh).elim⟩
+      simpa [empiricalNorm,empiricalInner] using hKN
+  choose n hn hbad using hchoose
+  have hlim : Tendsto (fun j => D j (n j)) atTop (𝓝 0) :=
+    w.reverse_scaled_test_close hσ KN t hKN ht n hn
+  have hnear := (Metric.tendsto_nhds.mp hlim) ε hε
+  filter_upwards [hnear] with j hj
+  intro v hv
+  change |D j v| < ε
+  by_contra! h
+  have hh := hbad j ⟨v,hv,h⟩
+  rw [Real.dist_eq,sub_zero] at hj
+  exact (not_lt_of_ge hh) hj
+
+/-- Every feasible reverse row has an eventual lower bound by the
+negative population saddle value, uniformly over the entire ball. -/
+theorem GaussianPopulationSampleApprox.reverse_uniform_lower
+    {m σ : ℝ} {p : GaussianPopulationSolution m σ} {z : ℕ → ℝ × ℝ}
+    (w : GaussianPopulationSampleApprox p z) (hσ : 0 ≤ σ)
+    (KN : ℝ) (hKN : 0 ≤ KN) (ε : ℝ) (hε : 0 < ε) :
+    ∀ᶠ j : ℕ in atTop, ∀ n : Fin (j+1) → ℝ, empiricalNorm n ≤ KN →
+      -populationSignedSlackPayoff p.r p.s p.n m σ-ε ≤
+      -empiricalAuxiliaryPayoff (fun i => p.r (z i.val))
+        (fun i => p.s (z i.val)) n (fun i => (z i.val).1)
+        (fun i => (z i.val).2) m σ := by
+  have h := w.reverse_scaled_test_uniform hσ KN 0 hKN (by norm_num) ε hε
+  filter_upwards [h] with j hj
+  intro n hn
+  have hh := hj n hn
+  simp only [zero_add,add_zero,one_mul,one_smul] at hh
+  have hmax := p.max_signed ((w.partition j).step n)
+  linarith only [(abs_lt.mp hh).2,hmax]
+
+
+
+/-- The exact finite auxiliary law obtained from the common infinite
+sequence of Gaussian pairs. The two coordinate arrays are independent
+and have the same product law used by Gordon's comparison. -/
+noncomputable def gaussianPairPrefix (M : ℕ) (z : ℕ → ℝ × ℝ) :
+    (Fin M ⊕ Fin M) → ℝ :=
+  Sum.elim (fun i : Fin M => (z i.val).1) (fun i : Fin M => (z i.val).2)
+
+theorem gaussianPairPrefix_law (M : ℕ) :
+    MeasurePreserving (gaussianPairPrefix M) gaussianSampleLaw
+      (gaussianProduct (Fin M ⊕ Fin M)) := by
+  let γ := gaussianReal 0 1
+  let e := MeasurableEquiv.arrowProdEquivProdArrow ℝ ℝ (Fin M)
+  let E := MeasurableEquiv.sumPiEquivProdPi (fun _ : Fin M ⊕ Fin M => ℝ)
+  have h1 : MeasurePreserving (fun z : ℕ → ℝ × ℝ => fun i : Fin M => z i.val)
+      gaussianSampleLaw (Measure.pi (fun _ : Fin M => populationGaussianLaw)) := by
+    refine ⟨?_,gaussianSample_prefix_law M⟩
+    exact measurable_pi_lambda (fun i : Fin M => (gaussianSample_eval_law i.val).measurable)
+  have h2 : MeasurePreserving e (Measure.pi (fun _ : Fin M => populationGaussianLaw))
+      ((gaussianProduct (Fin M)).prod (gaussianProduct (Fin M))) :=
+    measurePreserving_arrowProdEquivProdArrow ℝ ℝ (Fin M)
+      (fun _ => γ) (fun _ => γ)
+  have h3 : MeasurePreserving E.symm
+      ((gaussianProduct (Fin M)).prod (gaussianProduct (Fin M)))
+      (gaussianProduct (Fin M ⊕ Fin M)) :=
+    (measurePreserving_sumPiEquivProdPi (fun _ : Fin M ⊕ Fin M => γ)).symm
+  have h := h3.comp (h2.comp h1)
+  convert h using 1
+  funext z i
+  cases i <;> rfl
+
+/-- Deterministic identity-specialist mean matrix and the exact
+independent Gaussian perturbation of the original task. -/
+noncomputable def finiteMeanPreference (M : ℕ) : Matrix (Fin M) (Fin M) ℝ :=
+  fun i j => (if i=j then 1 else 0)+1/(M:ℝ)
+
+noncomputable def finitePreference {M : ℕ} (σ : ℝ)
+    (Z : Fin M × Fin M → ℝ) : Matrix (Fin M) (Fin M) ℝ :=
+  fun i j => finiteMeanPreference M i j+σ/Real.sqrt M*Z (i,j)
+
+theorem finitePreference_full_rank {M : ℕ} (hM : 0 < M) (σ : ℝ) (hσ : 0 < σ) :
+    ∀ᵐ Z ∂gaussianProduct (Fin M × Fin M), (finitePreference σ Z).det ≠ 0 := by
+  have hMr : (0:ℝ)<M := by exact_mod_cast hM
+  exact affine_gaussian_matrix_det_ne_zero M (finiteMeanPreference M)
+    (σ/Real.sqrt M) (div_ne_zero hσ.ne' (Real.sqrt_pos.2 hMr).ne')
+
+theorem finitePrimaryPayoff_affine {M : ℕ} (A : Matrix (Fin M) (Fin M) ℝ)
+    (a : ℝ) (Z : Fin M × Fin M → ℝ) (r s n : Fin M → ℝ) (m : ℝ) :
+    finitePrimaryPayoff (fun i j => A i j+a*Z (i,j)) r s n m =
+      (a/(M:ℝ))*(∑ i,∑ j,n i*Z (i,j)*r j)+finitePrimaryPayoff A r s n m := by
+  have he (i : Fin M) :
+      (∑ j,(A i j+a*Z (i,j))*r j) = (∑ j,A i j*r j)+a*(∑ j,Z (i,j)*r j) := by
+    simp only [Finset.mul_sum,← Finset.sum_add_distrib]
+    apply Finset.sum_congr rfl
+    intro j _
+    ring
+  have hh : (∑ i,n i*((∑ j,(A i j+a*Z (i,j))*r j)+s i-m)) =
+      a*(∑ i,∑ j,n i*Z (i,j)*r j)+(∑ i,n i*((∑ j,A i j*r j)+s i-m)) := by
+    calc
+      _ = ∑ i, (a*(∑ j,n i*Z (i,j)*r j)+n i*((∑ j,A i j*r j)+s i-m)) := by
+        apply Finset.sum_congr rfl
+        intro i _
+        rw [he i]
+        have hi : (∑ j,n i*Z (i,j)*r j)=n i*(∑ j,Z (i,j)*r j) := by
+          rw [Finset.mul_sum]
+          apply Finset.sum_congr rfl
+          intro j _
+          ring
+        rw [hi]
+        ring
+      _ = _ := by rw [Finset.sum_add_distrib,← Finset.mul_sum]
+  unfold finitePrimaryPayoff
+  rw [hh]
+  ring
+
+
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -11414,6 +11818,26 @@ theorem empiricalPrimalSet_nonempty (M : ℕ) (hM : 0<M) (KR KS : ℝ)
 #print axioms empiricalPrimalSet_compact
 #print axioms empiricalPrimalSet_convex
 #print axioms empiricalPrimalSet_nonempty
+
+#print axioms flooredResourceEnergy_continuous
+#print axioms flooredResourceEnergy_eq
+#print axioms finitePrimaryPayoff_continuous
+#print axioms finitePrimaryPayoff_eq
+#print axioms resourceCost_convex_positive
+#print axioms finitePrimaryPayoff_convex
+#print axioms finitePrimaryPayoff_concave
+#print axioms finitePrimary_saddle_exists
+
+#print axioms GaussianPopulationSolution.forward_deterministic_gap
+#print axioms GaussianPopulationSampleApprox.forward_gap
+#print axioms GaussianPopulationSampleApprox.reverse_scaled_test_uniform
+#print axioms GaussianPopulationSampleApprox.reverse_uniform_lower
+
+#print axioms gaussianPairPrefix_law
+
+
+#print axioms finitePreference_full_rank
+#print axioms finitePrimaryPayoff_affine
 
 
 end PC830Aux
