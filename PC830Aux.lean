@@ -5346,6 +5346,137 @@ theorem relativeDirection_perturb_ae {Ω : Type*} [MeasurableSpace Ω]
   rw [hd]
   ring
 
+
+/-- Exact energy change along a relative resource direction.
+All logarithms are integrated only after proving positivity and
+integrability of the perturbed real cost. -/
+theorem populationRelativeEnergy_formula {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) [IsFiniteMeasure μ] (r : Lp ℝ 2 μ)
+    (hr : populationResourceEnergy μ r ≠ ⊤)
+    (b : Ω → ℝ) (hbmeas : AEStronglyMeasurable b μ)
+    (hb : ∀ᵐ z ∂μ, |b z| ≤ 1) (t : ℝ) (ht : |t| < 1/2) :
+    populationResourceEnergy μ (r+t • relativeDirection μ r b hbmeas hb) ≠ ⊤ ∧
+    (populationResourceEnergy μ (r+t • relativeDirection μ r b hbmeas hb)).toReal =
+      (populationResourceEnergy μ r).toReal+t*(∫ z,r z*b z ∂μ) -
+        ∫ z,Real.log (1+t*b z) ∂μ := by
+  let d := relativeDirection μ r b hbmeas hb
+  let r' := r+t • d
+  have hp := populationResourceEnergy_positive_ae μ r hr
+  have hpert := relativeDirection_perturb_ae μ r b hbmeas hb t
+  have hp' : ∀ᵐ z ∂μ, 0 < r' z := by
+    filter_upwards [hp,hb,hpert] with z hz hB hR
+    change r' z=r z*(1+t*b z) at hR
+    rw [hR]
+    have hh := relative_log_factor_bounds t (b z) ht hB
+    exact mul_pos hz (by linarith only [hh.1])
+  have hcost : (fun z => resourceCost (r' z)) =ᵐ[μ]
+      (fun z => resourceCost (r z)+t*(r z*b z)-Real.log (1+t*b z)) := by
+    filter_upwards [hp,hb,hpert] with z hz hB hR
+    change r' z=r z*(1+t*b z) at hR
+    change resourceCost (r' z)=resourceCost (r z)+t*(r z*b z)-Real.log (1+t*b z)
+    rw [hR]
+    unfold resourceCost
+    have hh := relative_log_factor_bounds t (b z) ht hB
+    rw [Real.log_mul hz.ne' (by linarith only [hh.1] : 1+t*b z ≠ 0)]
+    ring
+  obtain ⟨hi,hI⟩ := populationResourceEnergy_integrable μ r hr
+  have hd : Integrable (fun z => r z*b z) μ :=
+    (relativeDirection_memLp μ r b hbmeas hb).integrable (by norm_num)
+  have hl := relative_log_integrable μ b hbmeas hb t ht
+  have hi' : Integrable (fun z => resourceCost (r' z)) μ :=
+    ((hi.add (hd.const_mul t)).sub hl).congr hcost.symm
+  have hn' : 0 ≤ᵐ[μ] (fun z => resourceCost (r' z)) := by
+    filter_upwards [hp'] with z hz
+    exact (by norm_num : (0 : ℝ) ≤ 1).trans (resourceCost_ge_one _ hz)
+  have he : populationResourceEnergy μ r' =
+      ENNReal.ofReal (∫ z,resourceCost (r' z) ∂μ) := by
+    unfold populationResourceEnergy
+    calc
+      _ = ∫⁻ z, ENNReal.ofReal (resourceCost (r' z)) ∂μ := by
+        apply lintegral_congr_ae
+        filter_upwards [hp'] with z hz
+        simp [extendedResourceCost,hz]
+      _ = _ := (ofReal_integral_eq_lintegral_ofReal hi' hn').symm
+  change populationResourceEnergy μ r' ≠ ⊤ ∧
+    (populationResourceEnergy μ r').toReal = _
+  refine ⟨by rw [he]; exact ENNReal.ofReal_ne_top,?_⟩
+  rw [he,ENNReal.toReal_ofReal (integral_nonneg_of_ae hn'),integral_congr_ae hcost,
+    integral_sub (hi.add (hd.const_mul t)) hl,integral_add hi (hd.const_mul t),
+    integral_const_mul,← hI]
+
+theorem populationRelativeEnergy_derivative {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) [IsFiniteMeasure μ] (r : Lp ℝ 2 μ)
+    (hr : populationResourceEnergy μ r ≠ ⊤)
+    (b : Ω → ℝ) (hbmeas : AEStronglyMeasurable b μ)
+    (hb : ∀ᵐ z ∂μ, |b z| ≤ 1) :
+    HasDerivAt (fun t : ℝ =>
+      (populationResourceEnergy μ (r+t • relativeDirection μ r b hbmeas hb)).toReal)
+      ((∫ z,r z*b z ∂μ)-(∫ z,b z ∂μ)) 0 := by
+  have ha : HasDerivAt (fun t : ℝ =>
+      (populationResourceEnergy μ r).toReal+t*(∫ z,r z*b z ∂μ))
+      (∫ z,r z*b z ∂μ) 0 :=
+    ((hasDerivAt_id' (0 : ℝ)).mul_const _).const_add _
+  have hd := ha.sub (relative_log_integral_derivative μ b hbmeas hb)
+  apply hd.congr_of_eventuallyEq
+  have he : ∀ᶠ t : ℝ in 𝓝 0, |t| < 1/2 := by
+    have hc : ContinuousAt (fun t : ℝ => |t|) 0 := continuous_abs.continuousAt
+    exact hc.eventually (eventually_lt_nhds (by norm_num))
+  filter_upwards [he] with t ht
+  exact (populationRelativeEnergy_formula μ r hr b hbmeas hb t ht).2
+
+/-- Norm derivative at a nonzero vector, proved by differentiating
+the exact squared Hilbert norm. -/
+theorem hilbert_norm_affine_derivative {E : Type*} [NormedAddCommGroup E]
+    [InnerProductSpace ℝ E] (r d : E) (hr : r ≠ 0) :
+    HasDerivAt (fun t : ℝ => ‖r+t • d‖) (⟪r,d⟫_ℝ/‖r‖) 0 := by
+  let f : ℝ → ℝ := fun t => ‖r‖^2+2*⟪r,d⟫_ℝ*t+t^2*‖d‖^2
+  have hf (t : ℝ) : f t = ‖r+t • d‖^2 := by
+    unfold f
+    rw [norm_add_sq_real,real_inner_smul_right,norm_smul,Real.norm_eq_abs,mul_pow,sq_abs]
+    ring
+  have hlin : HasDerivAt (fun t : ℝ => ‖r‖^2+2*⟪r,d⟫_ℝ*t) (2*⟪r,d⟫_ℝ) 0 :=
+    ((hasDerivAt_id' (0 : ℝ)).const_mul (2*⟪r,d⟫_ℝ)).const_add _
+  have hquad : HasDerivAt (fun t : ℝ => t^2*‖d‖^2) 0 0 := by
+    simpa using ((hasDerivAt_id' (0 : ℝ)).pow 2).mul_const (‖d‖^2)
+  have hd : HasDerivAt f (2*⟪r,d⟫_ℝ) 0 := by
+    simpa [f] using hlin.add hquad
+  have hp : 0 < ‖r‖ := norm_pos_iff.mpr hr
+  have h0 : f 0=‖r‖^2 := by simp [f]
+  have hder := hd.sqrt (by rw [h0]; positivity)
+  have he : (fun t : ℝ => Real.sqrt (f t)) = (fun t : ℝ => ‖r+t • d‖) := by
+    funext t
+    rw [hf,Real.sqrt_sq (norm_nonneg _)]
+  rw [he,h0,Real.sqrt_sq (norm_nonneg _)] at hder
+  convert hder using 1
+  field_simp [hp.ne']
+
+/-- Exact directional derivative of the real population objective
+under bounded multiplicative resource variations. -/
+theorem populationRelativePayoff_derivative {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) [IsProbabilityMeasure μ]
+    (e g h r n : Lp ℝ 2 μ) (m σ : ℝ)
+    (hr : populationResourceEnergy μ r ≠ ⊤)
+    (b : Ω → ℝ) (hbmeas : AEStronglyMeasurable b μ)
+    (hb : ∀ᵐ z ∂μ, |b z| ≤ 1) :
+    let d := relativeDirection μ r b hbmeas hb
+    HasDerivAt (fun t : ℝ => populationRealPayoff μ e g h m σ (r+t • d) n)
+      ((∫ z,r z*b z ∂μ)-(∫ z,b z ∂μ)+⟪n,d⟫_ℝ+
+        ⟪e,d⟫_ℝ*⟪e,n⟫_ℝ+
+        σ*⟪g,n⟫_ℝ*(⟪r,d⟫_ℝ/‖r‖)+σ*‖n‖*⟪h,d⟫_ℝ) 0 := by
+  dsimp only
+  let d := relativeDirection μ r b hbmeas hb
+  have hE := populationRelativeEnergy_derivative μ r hr b hbmeas hb
+  have hN := hilbert_norm_affine_derivative r d (populationResourceEnergy_nonzero μ r hr)
+  have hlin (x : Lp ℝ 2 μ) :
+      HasDerivAt (fun t : ℝ => ⟪x,r+t • d⟫_ℝ) ⟪x,d⟫_ℝ 0 := by
+    simp_rw [inner_add_right,real_inner_smul_right]
+    exact ((hasDerivAt_id' (0 : ℝ)).mul_const _).const_add _
+  have hL := (((hE.add (hlin n)).add (((hlin e).sub_const m).mul_const ⟪e,n⟫_ℝ)).add
+    ((hN.const_mul σ).mul_const ⟪g,n⟫_ℝ)).add
+    ((hlin h).const_mul (σ*‖n‖))
+  unfold populationRealPayoff
+  convert hL using 1 <;> ring
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -5605,5 +5736,10 @@ theorem relativeDirection_perturb_ae {Ω : Type*} [MeasurableSpace Ω]
 #print axioms relativeDirection_memLp
 #print axioms relativeDirection_ae
 #print axioms relativeDirection_perturb_ae
+
+#print axioms populationRelativeEnergy_formula
+#print axioms populationRelativeEnergy_derivative
+#print axioms hilbert_norm_affine_derivative
+#print axioms populationRelativePayoff_derivative
 
 end PC830Aux
