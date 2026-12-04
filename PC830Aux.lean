@@ -2180,6 +2180,130 @@ theorem compactMinmax_net_convergence {X Y : Type*}
   exact (finiteMinmax_net_error p r V (ε/2) (xs n) (ys n)
     hrow hmax hmin hatt hX hY).trans_lt (by linarith)
 
+
+/-- The full (not discretized) min-max value. -/
+noncomputable def compactMinmaxValue {X Y : Type*} (p : X → Y → ℝ) : ℝ :=
+  sInf (Set.range (fun x => sSup (Set.range (p x))))
+
+theorem compactMinmaxValue_eq_of_attainment {X Y : Type*}
+    (p : X → Y → ℝ) (r : X → ℝ) (V : ℝ)
+    (hrow : ∀ x y, p x y ≤ r x) (hmax : ∀ x, ∃ y, p x y = r x)
+    (hmin : ∀ x, V ≤ r x) (hatt : ∃ x, r x = V) :
+    compactMinmaxValue p = V := by
+  have hr (x : X) : sSup (Set.range (p x)) = r x := by
+    apply IsGreatest.csSup_eq
+    exact ⟨hmax x, fun z ⟨y,hy⟩ => hy ▸ hrow x y⟩
+  unfold compactMinmaxValue
+  simp_rw [hr]
+  apply IsLeast.csInf_eq
+  exact ⟨hatt, fun z ⟨x,hx⟩ => hx ▸ hmin x⟩
+
+theorem finiteMinmax_continuous {I J Z : Type*} [Fintype I] [Fintype J]
+    [Nonempty I] [Nonempty J] [TopologicalSpace Z]
+    (p : Z → I → J → ℝ) (hp : ∀ i j, Continuous (fun z => p z i j)) :
+    Continuous (fun z => finiteMinmax (p z)) := by
+  unfold finiteMinmax
+  apply Continuous.finset_inf'_apply
+  intro i _
+  apply Continuous.finset_sup'_apply
+  intro j _
+  exact hp i j
+
+/-- Compact-index Gaussian comparison, proved using deterministic
+finite nets and the finite-array probability theorem. All Gaussian
+coefficients and deterministic shifts are continuous in the compact
+indices. The covariance comparison is explicit, and the conclusion
+allows atoms at the threshold. -/
+theorem gordonCompactLowerTailComparison {X Y : Type*}
+    [MetricSpace X] [MetricSpace Y] [CompactSpace X] [CompactSpace Y]
+    [Nonempty X] [Nonempty Y] {d : ℕ}
+    (A B : X → Y → Fin (d+1) → ℝ) (shift : X → Y → ℝ)
+    (hcA : ∀ i, Continuous (fun xy : X × Y => A xy.1 xy.2 i))
+    (hcB : ∀ i, Continuous (fun xy : X × Y => B xy.1 xy.2 i))
+    (hcS : Continuous (fun xy : X × Y => shift xy.1 xy.2))
+    (hAB : ∀ x y x' y', (∑ i, A x y i * B x' y' i) = 0)
+    (hBA : ∀ x y x' y', (∑ i, B x y i * A x' y' i) = 0)
+    (hrow : ∀ x y y', (∑ i, A x y i * A x y' i) = ∑ i, B x y i * B x y' i)
+    (hcov : ∀ x y x' y', (∑ i, B x y i * B x' y' i) ≤ ∑ i, A x y i * A x' y' i)
+    (c : ℝ) :
+    standardGaussianPi (d+1)
+      {z | compactMinmaxValue (fun x y => (∑ i, A x y i * z i) + shift x y) < c} ≤
+    standardGaussianPi (d+1)
+      {z | compactMinmaxValue (fun x y => (∑ i, B x y i * z i) + shift x y) ≤ c} := by
+  classical
+  let e : ℕ → ℝ := fun n => 1 / ((n : ℝ)+1)
+  have he (n : ℕ) : 0 < e n := by unfold e; positivity
+  choose tx htx hx using fun n => compact_finite_net (X := X) (e n) (he n)
+  choose ty hty hy using fun n => compact_finite_net (X := Y) (e n) (he n)
+  let I : ℕ → Type _ := fun n => {x : X // x ∈ tx n}
+  let J : ℕ → Type _ := fun n => {y : Y // y ∈ ty n}
+  letI : ∀ n, Fintype (I n) := fun n => inferInstanceAs (Fintype {x : X // x ∈ tx n})
+  letI : ∀ n, Fintype (J n) := fun n => inferInstanceAs (Fintype {y : Y // y ∈ ty n})
+  letI : ∀ n, Nonempty (I n) := fun n => by
+    obtain ⟨x,hx⟩ := htx n
+    exact ⟨⟨x,hx⟩⟩
+  letI : ∀ n, Nonempty (J n) := fun n => by
+    obtain ⟨y,hy⟩ := hty n
+    exact ⟨⟨y,hy⟩⟩
+  let xs : ∀ n, I n → X := fun _ i => i.val
+  let ys : ∀ n, J n → Y := fun _ j => j.val
+  have hres (δ : ℝ) (hδ : 0 < δ) : ∀ᶠ n : ℕ in atTop, e n < δ := by
+    obtain ⟨N,hN⟩ := exists_nat_gt (1 / δ)
+    filter_upwards [eventually_ge_atTop N] with n hn
+    have hcast : (N : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
+    have hpos : 0 < (n : ℝ)+1 := by positivity
+    unfold e
+    apply (div_lt_iff₀ hpos).mpr
+    have h := (div_lt_iff₀ hδ).mp hN
+    nlinarith only [h, mul_nonneg (sub_nonneg.mpr hcast) hδ.le, hδ]
+  have hX (δ : ℝ) (hδ : 0 < δ) :
+      ∀ᶠ n : ℕ in atTop, ∀ x, ∃ i, dist (xs n i) x < δ := by
+    filter_upwards [hres δ hδ] with n hn x
+    obtain ⟨y,hy,hxy⟩ := hx n x
+    exact ⟨⟨y,hy⟩, by simpa only [xs, dist_comm] using hxy.trans hn⟩
+  have hY (δ : ℝ) (hδ : 0 < δ) :
+      ∀ᶠ n : ℕ in atTop, ∀ y, ∃ j, dist (ys n j) y < δ := by
+    filter_upwards [hres δ hδ] with n hn y
+    obtain ⟨x,hx,hyx⟩ := hy n y
+    exact ⟨⟨x,hx⟩, by simpa only [ys, dist_comm] using hyx.trans hn⟩
+  let μ := standardGaussianPi (d+1)
+  letI : IsProbabilityMeasure μ := by
+    dsimp [μ,standardGaussianPi]
+    infer_instance
+  let val (K : X → Y → Fin (d+1) → ℝ) (z : Fin (d+1) → ℝ) (x : X) (y : Y) :=
+    (∑ i, K x y i * z i) + shift x y
+  let seq (K : X → Y → Fin (d+1) → ℝ) (n : ℕ) (z : Fin (d+1) → ℝ) :=
+    finiteMinmax (fun i : I n => fun j : J n => val K z (xs n i) (ys n j))
+  have hmeas (K : X → Y → Fin (d+1) → ℝ) (n : ℕ) :
+      AEStronglyMeasurable (seq K n) μ := by
+    apply Continuous.aestronglyMeasurable
+    apply finiteMinmax_continuous
+    intro i j
+    unfold val
+    fun_prop
+  have hlim (K : X → Y → Fin (d+1) → ℝ)
+      (hcK : ∀ i, Continuous (fun xy : X × Y => K xy.1 xy.2 i))
+      (z : Fin (d+1) → ℝ) :
+      Tendsto (fun n => seq K n z) atTop (𝓝 (compactMinmaxValue (val K z))) := by
+    have hp : Continuous (fun xy : X × Y => val K z xy.1 xy.2) := by
+      unfold val
+      apply Continuous.add _ hcS
+      exact continuous_finset_sum _ (fun i _ => (hcK i).mul continuous_const)
+    obtain ⟨r,V,_,hr,hm,hl,ha⟩ := compactMinmax_attainment (val K z) hp
+    rw [compactMinmaxValue_eq_of_attainment (val K z) r V hr hm hl ha]
+    exact compactMinmax_net_convergence (val K z) hp r V hr hm hl ha xs ys hX hY
+  apply lowerTailComparison_of_pointwise_limits μ μ (seq A) (seq B)
+    (fun z => compactMinmaxValue (val A z)) (fun z => compactMinmaxValue (val B z))
+    (hmeas A) (hmeas B) (hlim A hcA) (hlim B hcB) _ c
+  intro n t
+  exact gordonFiniteLowerTailComparison
+    (fun a : I n × J n => A (xs n a.1) (ys n a.2))
+    (fun a : I n × J n => B (xs n a.1) (ys n a.2))
+    (fun a : I n × J n => shift (xs n a.1) (ys n a.2)) t
+    (fun a b => hAB _ _ _ _) (fun a b => hBA _ _ _ _)
+    (fun a b hab => by simp only [hab]; exact hrow _ _ _)
+    (fun a b _ => hcov _ _ _ _)
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -2266,5 +2390,9 @@ theorem compactMinmax_net_convergence {X Y : Type*}
 #print axioms compact_finite_net
 #print axioms compactMinmax_attainment
 #print axioms compactMinmax_net_convergence
+
+#print axioms compactMinmaxValue_eq_of_attainment
+#print axioms finiteMinmax_continuous
+#print axioms gordonCompactLowerTailComparison
 
 end PC830Aux
