@@ -7366,6 +7366,57 @@ theorem GaussianPopulationSolution.forward_slack_bound {m σ : ℝ}
       exact norm_sub_le _ _
     _≤_ := add_le_add hZ (populationSlackCoeff_lipschitz r x m σ hσ.le)
 
+/-- Every wrong nonnegative multiplier-ray scale admits a strictly
+improving feasible test resource. The radius remains strictly interior. -/
+theorem GaussianPopulationSolution.reverse_ray_strict_test {m σ : ℝ}
+    (p : GaussianPopulationSolution m σ) (hm : 0 < m)
+    (KR k : ℝ) (hr : ‖p.r‖ < KR) (hk : 0 ≤ k) (hk1 : k ≠ 1) :
+    ∃ t : ℝ, |t| < 1/2 ∧ ‖(1+t) • p.r‖ < KR ∧
+      populationResourceEnergy populationGaussianLaw ((1+t) • p.r) ≠ ⊤ ∧
+      populationSignedSlackPayoff ((1+t) • p.r) p.s (k • p.n) m σ <
+      populationSignedSlackPayoff p.r p.s p.n m σ := by
+  let u := ⟪populationGaussianOne,p.r⟫_ℝ
+  let c := u+k*(1-u)
+  let F : ℝ → ℝ := fun t => t*c-Real.log (1+t)
+  have hu : u < 1 := p.resource_mean_lt_one hm
+  have hc : c-1 ≠ 0 := by
+    intro h
+    apply hk1
+    have he : (k-1)*(1-u)=0 := by
+      change u+k*(1-u)-1=0 at h
+      nlinarith only [h]
+    rcases mul_eq_zero.mp he with h | h
+    · linarith
+    · linarith
+  have hlin : HasDerivAt (fun t : ℝ => t*c) c 0 := by
+    simpa only [one_mul] using (hasDerivAt_id' (0 : ℝ)).mul_const c
+  have hlog : HasDerivAt (fun t : ℝ => Real.log (1+t)) 1 0 := by
+    have ha := (hasDerivAt_id' (0 : ℝ)).const_add 1
+    have hb : HasDerivAt Real.log ((1+(0 : ℝ))⁻¹) (1+0) :=
+      Real.hasDerivAt_log (by norm_num)
+    simpa [Function.comp_def,add_comm] using hb.scomp (0 : ℝ) ha
+  have hd : HasDerivAt F (c-1) 0 := hlin.sub hlog
+  by_contra! h
+  have hsmall : ∀ᶠ t : ℝ in 𝓝 0, |t| < 1/2 := by
+    have hcont : ContinuousAt (fun t : ℝ => |t|) 0 := continuous_abs.continuousAt
+    exact hcont.eventually (eventually_lt_nhds (by norm_num))
+  have hball : ∀ᶠ t : ℝ in 𝓝 0, ‖(1+t) • p.r‖ < KR := by
+    have hcont : ContinuousAt (fun t : ℝ => ‖(1+t) • p.r‖) 0 := by fun_prop
+    exact hcont.eventually (eventually_lt_nhds (by simpa using hr))
+  have hloc : IsLocalMin F 0 := by
+    change ∀ᶠ t : ℝ in 𝓝 0, F 0 ≤ F t
+    filter_upwards [hsmall,hball] with t ht htB
+    have hfin := (populationResourceEnergy_scale_near p.r p.energy_finite t ht).1
+    have hh := h t ht htB hfin
+    rw [p.reverse_ray_test_formula k t hk ht] at hh
+    change _ ≤ _ at hh
+    simp only [F,zero_mul,add_zero,Real.log_one,sub_zero]
+    change 0 ≤ t*(u+k*(1-u))-Real.log (1+t)
+    change populationSignedSlackPayoff p.r p.s p.n m σ ≤
+      populationSignedSlackPayoff p.r p.s p.n m σ+t*(u+k*(1-u))-Real.log (1+t) at hh
+    linarith only [hh]
+  exact hc (hloc.hasDerivAt_eq_zero hd)
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -7699,5 +7750,7 @@ theorem GaussianPopulationSolution.forward_slack_bound {m σ : ℝ}
 
 #print axioms population_slack_distance_sq_bound
 #print axioms GaussianPopulationSolution.forward_slack_bound
+
+#print axioms GaussianPopulationSolution.reverse_ray_strict_test
 
 end PC830Aux
