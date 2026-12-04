@@ -2014,7 +2014,7 @@ theorem finiteMinmax_net_error
       have hh : V - ε ≤ p (xs i) (ys j) := by
         have ha := (abs_le.mp (hj (xs i))).1
         linarith only [ha, hy, hmin (xs i)]
-      exact hh.trans (Finset.le_sup' _ (Finset.mem_univ j))
+      exact hh.trans (Finset.le_sup' (fun k : J => p (xs i) (ys k)) (Finset.mem_univ j))
     linarith
   · obtain ⟨x, hx⟩ := hminAttain
     obtain ⟨i, hi⟩ := hxs x
