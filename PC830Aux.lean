@@ -268,6 +268,106 @@ theorem packing_converges_in_measure_of_cutoffs
       exact (not_lt_of_ge hω) (by simpa [Real.dist_eq] using habs)
     _ ≤ _ := measure_union_le _ _
 
+/-- Resource stationarity written without a logarithm. -/
+theorem equilibrium_load {M : ℕ} {C : Fin M → Fin M → ℝ}
+    {N R : Fin M → ℝ} (h : Equilibrium C N R) (j : Fin M) :
+    (∑ i, N i * C i j) = 1 / R j - 1 := by
+  have hR := (h.1 j).1
+  have he := (h.1 j).2
+  have hd : 1 / R j = 1 + ∑ i, N i * C i j := by
+    apply (div_eq_iff hR.ne').2
+    rw [mul_comm]
+    exact he.symm
+  linarith
+
+/-- Resource concentrations are unique among complementarity equilibria,
+even for signed preference matrices. This proof uses only the finite
+equations, not existence or an imported convex-duality theorem. -/
+theorem equilibrium_resource_unique {M : ℕ} (C : Fin M → Fin M → ℝ)
+    (N R N' R' : Fin M → ℝ)
+    (h : Equilibrium C N R) (h' : Equilibrium C N' R') : R = R' := by
+  classical
+  have hspecies (i : Fin M) :
+      0 ≤ (N i - N' i) * (∑ j, C i j * (R j - R' j)) := by
+    obtain ⟨hn, hg, hc⟩ := h.2 i
+    obtain ⟨hn', hg', hc'⟩ := h'.2 i
+    have hcross := mul_nonpos_of_nonneg_of_nonpos hn hg'
+    have hcross' := mul_nonpos_of_nonneg_of_nonpos hn' hg
+    rw [show (∑ j, C i j * (R j - R' j)) =
+      (∑ j, C i j * R j) - (∑ j, C i j * R' j) by
+        simp only [mul_sub, Finset.sum_sub_distrib]]
+    nlinarith only [hc, hc', hcross, hcross']
+  have hload (j : Fin M) :
+      (∑ i, (N i - N' i) * C i j) = 1 / R j - 1 / R' j := by
+    simp only [sub_mul, Finset.sum_sub_distrib]
+    rw [equilibrium_load h j, equilibrium_load h' j]
+    ring
+  have hswap :
+      (∑ i, (N i - N' i) * (∑ j, C i j * (R j - R' j))) =
+        ∑ j, (R j - R' j) * (1 / R j - 1 / R' j) := by
+    calc
+      (∑ i, (N i - N' i) * (∑ j, C i j * (R j - R' j))) =
+          ∑ i, ∑ j, (N i - N' i) * (C i j * (R j - R' j)) := by
+        simp only [Finset.mul_sum]
+      _ = ∑ j, ∑ i, (N i - N' i) * (C i j * (R j - R' j)) :=
+        Finset.sum_comm
+      _ = _ := by
+        apply Finset.sum_congr rfl
+        intro j _
+        rw [← hload j, Finset.mul_sum]
+        apply Finset.sum_congr rfl
+        intro i _
+        ring
+  have hformula (j : Fin M) :
+      (R j - R' j) * (1 / R j - 1 / R' j) =
+        -(R j - R' j)^2 / (R j * R' j) := by
+    have hp := (h.1 j).1.ne'
+    have hp' := (h'.1 j).1.ne'
+    field_simp [hp, hp'] <;> ring
+  have hpoint (j : Fin M) :
+      (R j - R' j) * (1 / R j - 1 / R' j) ≤ 0 := by
+    rw [hformula]
+    exact div_nonpos_of_nonpos_of_nonneg (neg_nonpos.mpr (sq_nonneg _))
+      (mul_pos (h.1 j).1 (h'.1 j).1).le
+  have htot : (∑ j, (R j - R' j) * (1 / R j - 1 / R' j)) = 0 := by
+    apply le_antisymm (Finset.sum_nonpos (fun j _ => hpoint j))
+    rw [← hswap]
+    exact Finset.sum_nonneg (fun i _ => hspecies i)
+  have hneg : (∑ j, -((R j - R' j) * (1 / R j - 1 / R' j))) = 0 := by
+    rw [Finset.sum_neg_distrib, htot, neg_zero]
+  funext j
+  have hsingle :
+      -((R j - R' j) * (1 / R j - 1 / R' j)) ≤
+        ∑ k, -((R k - R' k) * (1 / R k - 1 / R' k)) :=
+    Finset.single_le_sum (f := fun k =>
+      -((R k - R' k) * (1 / R k - 1 / R' k)))
+      (fun k _ => neg_nonneg.mpr (hpoint k)) (Finset.mem_univ j)
+  rw [hneg] at hsingle
+  have heq : (R j - R' j) * (1 / R j - 1 / R' j) = 0 :=
+    le_antisymm (hpoint j) (by linarith only [hsingle])
+  rw [hformula] at heq
+  have hsq : (R j - R' j)^2 = 0 := by
+    have hn := (div_eq_iff (mul_ne_zero (h.1 j).1.ne' (h'.1 j).1.ne')).1 heq
+    linarith only [hn]
+  have hm : (R j - R' j) * (R j - R' j) = 0 := by
+    simpa [pow_two] using hsq
+  exact sub_eq_zero.mp ((mul_eq_zero.mp hm).elim id id)
+
+/-- If the transpose preference map is injective, both consumers and
+resources are unique. This is conditional on the deterministic
+invertibility property, not an assumption about Gaussian convergence. -/
+theorem equilibrium_unique_of_injective {M : ℕ} (C : Fin M → Fin M → ℝ)
+    (hinj : Function.Injective (fun x : Fin M → ℝ =>
+      fun j : Fin M => ∑ i, x i * C i j))
+    (N R N' R' : Fin M → ℝ)
+    (h : Equilibrium C N R) (h' : Equilibrium C N' R') :
+    N = N' ∧ R = R' := by
+  have hr := equilibrium_resource_unique C N R N' R' h h'
+  refine ⟨hinj ?_, hr⟩
+  funext j
+  change (∑ i, N i * C i j) = ∑ i, N' i * C i j
+  rw [equilibrium_load h j, equilibrium_load h' j, hr]
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -277,5 +377,8 @@ theorem packing_converges_in_measure_of_cutoffs
 #print axioms support_sandwich
 #print axioms normalized_support_sandwich
 #print axioms packing_converges_in_measure_of_cutoffs
+#print axioms equilibrium_load
+#print axioms equilibrium_resource_unique
+#print axioms equilibrium_unique_of_injective
 
 end PC830Aux
