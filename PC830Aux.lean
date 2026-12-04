@@ -11356,7 +11356,7 @@ theorem GaussianPopulationSolution.reverse_two_ray_tests {m σ : ℝ}
     linarith only [h,hh]
   refine ⟨tl,tr,htl,htr,htlR,htrR,?_⟩
   intro k hk hfar
-  have he : ‖k • p.n-p.n‖=|k-1|*‖p.n‖ := by
+  have he : ‖k • p.n-p.n‖ = |k-1| * ‖p.n‖ := by
     rw [show k • p.n-p.n=(k-1) • p.n by rw [sub_smul,one_smul],
       norm_smul,Real.norm_eq_abs]
   have hside : k ≤ 1-c ∨ 1+c ≤ k := by
@@ -11565,10 +11565,10 @@ theorem compactMinmaxValue_lt_iff_row {X Y : Type*}
   constructor
   · intro h
     obtain ⟨x,hx⟩ := hatt
-    exact ⟨x,fun y => (hrow x y).trans_lt (hx ▸ h)⟩
+    exact ⟨x,fun y => (hrow x y).trans_lt (by linarith only [hx,h])⟩
   · rintro ⟨x,hx⟩
     obtain ⟨y,hy⟩ := hmax x
-    exact (hmin x).trans_lt (hy ▸ hx y)
+    exact (hmin x).trans_lt (by linarith only [hy,hx y])
 
 /-- Non-strict version of the compact row-event characterization. -/
 theorem compactMinmaxValue_le_iff_row {X Y : Type*}
@@ -11581,10 +11581,10 @@ theorem compactMinmaxValue_le_iff_row {X Y : Type*}
   constructor
   · intro h
     obtain ⟨x,hx⟩ := hatt
-    exact ⟨x,fun y => (hrow x y).trans (hx ▸ h)⟩
+    exact ⟨x,fun y => (hrow x y).trans (by linarith only [hx,h])⟩
   · rintro ⟨x,hx⟩
     obtain ⟨y,hy⟩ := hmax x
-    exact (hmin x).trans (hy ▸ hx y)
+    exact (hmin x).trans (by linarith only [hy,hx y])
 
 /-- At a genuine saddle the two opposite compact min-max values are
 exact negatives, with no auxiliary convexity hypothesis. -/
@@ -11647,7 +11647,7 @@ theorem affineCompactMinmax_continuous {X Y K : Type*}
   choose B hB using hbound
   apply continuous_iff_continuousAt.mpr
   intro z
-  let E (w : K → ℝ) : ℝ := ∑ i,B i*|w i-z i|
+  let E (w : K → ℝ) : ℝ := ∑ i,B i * |w i-z i|
   have hE : Continuous E := by unfold E; fun_prop
   have hEz : E z = 0 := by simp [E]
   have hD (w : K → ℝ) (x : X) (y : Y) : |P w x y-P z x y| ≤ E w := by
@@ -11667,7 +11667,7 @@ theorem affineCompactMinmax_continuous {X Y K : Type*}
   apply Metric.tendsto_nhds.mpr
   intro ε hε
   have ht : Tendsto E (𝓝 z) (𝓝 0) := by
-    simpa only [hEz] using hE.continuousAt (x := z)
+    simpa only [hEz] using (hE.continuousAt : ContinuousAt E z)
   filter_upwards [ht.eventually (eventually_lt_nhds hε)] with w hw
   rw [Real.dist_eq]
   exact (compactMinmaxValue_abs_le (P w) (P z) (hp w) (hp z) (E w) (hD w)).trans_lt hw
