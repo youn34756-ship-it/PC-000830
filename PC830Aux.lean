@@ -7978,9 +7978,11 @@ theorem GaussianPopulationSolution.zero_disorder_energy_gap {σ : ℝ}
   have heR : (populationResourceEnergy populationGaussianLaw ((1/20:ℝ) • e)).toReal=
     resourceCost (1/20) := hr0.2
   rw [heR] at hmin
-  have hs0 : 0 ≤ ⟪(19/2:ℝ) • e,p.s⟫_ℝ := hslack
-  change _ ≤ σ*(19/2)*‖p.r‖+(σ*⟪g,p.n⟫_ℝ)/20
-  nlinarith only [hmax,hmin,hcor',hs0,real_inner_comm e p.r,real_inner_comm e p.n]
+  have hs0 : 0 ≤ (19/2:ℝ)*⟪e,p.s⟫_ℝ := by
+    simpa only [n0,real_inner_smul_left] using hslack
+  change (populationResourceEnergy populationGaussianLaw p.r).toReal-resourceCost (1/20)+
+      19*(⟪e,p.r⟫_ℝ-1/20) ≤ σ*(19/2)*‖p.r‖+(σ*⟪g,p.n⟫_ℝ)/20
+  nlinarith only [hmax,hmin,hcor',hs0,real_inner_comm e p.n]
 
 
 
@@ -8018,8 +8020,9 @@ theorem resourceCost_zeroDisorder_inverse_gap (x : ℝ) (hx : 0 < x) :
   have hxU : x < (201:ℝ)/4000 := by nlinarith only [hU,hs]
   have hiU : 1/x < 20+1/8 := (div_lt_iff₀ hx).mpr (by linarith only [hxL])
   have hiL : 20-1/8 < 1/x := (lt_div_iff₀ hx).mpr (by linarith only [hxU])
-  rw [one_div] at hiU hiL
-  have habs' : |x⁻¹-20| < 1/8 := abs_lt.mpr ⟨by linarith only [hiL],by linarith only [hiU]⟩
+  have hiU' : x⁻¹ < 20+1/8 := by simpa only [one_div] using hiU
+  have hiL' : 20-1/8 < x⁻¹ := by simpa only [one_div] using hiL
+  have habs' : |x⁻¹-20| < 1/8 := abs_lt.mpr ⟨by linarith only [hiL'],by linarith only [hiU']⟩
   exact (not_lt_of_ge hbad) habs'
 
 /-- The integral Bregman cost controls the probability of a reciprocal
@@ -8096,8 +8099,9 @@ theorem GaussianPopulationSolution.extinction_bound {σ : ℝ}
     (populationResourceEnergy_nonzero _ r p.energy_finite)
   have ha : 0 ≤ a := div_nonneg (mul_nonneg hσ.le p.G_pos.le) (norm_nonneg _)
   have hw : ‖w‖=σ*⟪populationGaussianG,n⟫_ℝ := by
-    unfold w a
+    unfold w
     rw [norm_smul,Real.norm_of_nonneg ha]
+    unfold a
     field_simp [hq.ne']
   rw [hw] at hB
   have hsub : E ≤ᵐ[μ] S ∪ (A ∪ B) := by
@@ -8132,9 +8136,16 @@ theorem GaussianPopulationSolution.extinction_bound {σ : ℝ}
     simp [μ,populationPacking]
   change μ.real A ≤ _ at hA
   change μ.real B ≤ (σ*⟪populationGaussianG,n⟫_ℝ)^2/(1/8:ℝ)^2 at hB
-  change 1-populationPacking n ≤ _
+  change 1-populationPacking n ≤ 1/5+
+      1000000*((populationResourceEnergy populationGaussianLaw r).toReal-resourceCost (1/20)+
+        19*(⟪populationGaussianOne,r⟫_ℝ-1/20))+
+      64*(σ*⟪populationGaussianG,n⟫_ℝ)^2
   rw [← hE]
-  linarith only [hle,hU,hS,hA,hB]
+  have hB' : μ.real B ≤ 64*(σ*⟪populationGaussianG,n⟫_ℝ)^2 := by
+    calc
+      _ ≤ _ := hB
+      _ = _ := by ring
+  linarith only [hle,hU,hS,hA,hB']
 
 /-- The strict majority packing conclusion holds uniformly at
 sufficiently small positive disorder for the actual population saddle.
@@ -8163,7 +8174,7 @@ theorem gaussianPopulation_exists_packing_majority :
     have h := (lt_div_iff₀ (by linarith : 0<KR+1)).mp h3
     change σ*(KR+1)<ε at h
     have hh := mul_le_mul_of_nonneg_left hr.le hσ.le
-    nlinarith only [h,hh,hσ]
+    exact hh.trans_lt ((mul_lt_mul_of_pos_left (show KR<KR+1 by linarith) hσ).trans h)
   have hG := p.zero_disorder_energy_gap hσ.le
   have hE := p.extinction_bound hσ
   have hD : (populationResourceEnergy populationGaussianLaw p.r).toReal-resourceCost (1/20)+
