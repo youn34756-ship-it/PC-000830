@@ -5,13 +5,15 @@ A mathematical proof of the precise official target `pc000830_weak_disorder_pack
 - [Full mathematical proof](PROOF.md)
 - [Chinese summary](SUMMARY_ZH.md)
 
-**Status:** Complete mathematical argument for the precise checker target, pending independent scrutiny and Lean formalization. No checker pass is claimed. The broad open-ended classification of all structured ensembles is outside the theorem. The official gated challenge package is not included.
+**Status:** The exact checker-facing theorem now compiles in Lean 4.35.0 with the pinned official Mathlib revision, and all 469 axiom audits pass. Official-statement comparator replay is running; no Physics Commons platform acceptance is claimed. The broader open-ended classification of all structured ensembles is outside the theorem. The explicit numerical threshold and stronger limit toward one in PROOF.md are mathematical claims beyond the formal target.
 
 Problem: https://openrsi.foundation/openrsi-physics/#commons/p/PC-830
 
 ## Lean formalization
 
 - Standalone development: [PC830Aux.lean](PC830Aux.lean), Lean and Mathlib pinned by the project configuration.
-- [Verified snapshot](https://github.com/youn34756-ship-it/PC-000830/actions/runs/47346139347), commit `73b570c5d782683835e6b6018453c9cb03bfe20f`: 339 audited declarations; successful `lake build` and axiom audit with dependencies restricted to `propext`, `Classical.choice`, `Quot.sound`. Extends the previous [314-declaration snapshot](https://github.com/youn34756-ship-it/PC-000830/actions/runs/47342279658) with exact arbitrary-mass Gaussian slicing, finite disjoint allocation, equal-mass partitions and maximal label matching, unmatched-mass and L² error bounds, sequential forward localization, support-cutoff continuity, the strong law for the countable Gaussian product, and exact finite-prefix laws. The verified population majority theorem establishes a positive threshold, not the explicit numerical threshold or stronger limit of one in PROOF.md.
-- Work in progress: simultaneous simple-function approximation on matched partitions, asymptotic auxiliary value and gap estimates, finite random matrix probability transfer, and final official theorem assembly. The gated official package is not part of this repository.
-- [Current CI runs](https://github.com/youn34756-ship-it/PC-000830/actions). The official main theorem and official checker have **not** passed Lean verification. Auxiliary proof counts are not a measure of completion of the official theorem.
+- [Submission file](submission/Solution.lean): self-contained official-format proof, with the original theorem name and definitions.
+- [Verified build and axiom audit](https://github.com/youn34756-ship-it/PC-000830/actions/runs/47399265526), proof commit `ff76efe7845cf3ceab08960223210b56b0044299`: all 469 declared audit targets pass, including the full checker-facing theorem. Dependencies are restricted to `propext`, `Classical.choice`, `Quot.sound`.
+- [Submission validation run](https://github.com/youn34756-ship-it/PC-000830/actions/runs/47399281664): includes the same Lean `lake comparator` command and original definitions and statement. Comparator replay is not yet confirmed.
+- The Lean theorem proves existence of a positive disorder threshold and convergence in probability to a packing fraction strictly above one half. It does not formalize the stronger numerical threshold or limit as disorder tends to zero claimed in PROOF.md.
+- [Current CI runs](https://github.com/youn34756-ship-it/PC-000830/actions).
