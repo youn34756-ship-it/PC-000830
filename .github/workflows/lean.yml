@@ -1,0 +1,41 @@
+name: Lean auxiliary proof check
+
+on:
+  push:
+    paths:
+      - '**.lean'
+      - 'lean-toolchain'
+      - 'lakefile.toml'
+      - 'lake-manifest.json'
+      - '.github/workflows/lean.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: leanprover/lean-action@v1
+        with:
+          build: true
+      - name: Check auxiliary theorem and print axioms
+        run: |
+          set -euo pipefail
+          lake env lean PC830Aux.lean | tee lean-axioms.log
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          output = Path("lean-axioms.log").read_text()
+          allowed = {"propext", "Classical.choice", "Quot.sound"}
+          pattern = r"'PC830Aux\.total_balance' depends on axioms: \[(.*?)\]"
+          match = re.search(pattern, output, re.S)
+          if match:
+              actual = {x.strip() for x in match.group(1).split(",") if x.strip()}
+              assert actual <= allowed, f"Unexpected axioms: {actual - allowed}"
+          else:
+              assert "'PC830Aux.total_balance' does not depend on any axioms" in output, output
+          PY
