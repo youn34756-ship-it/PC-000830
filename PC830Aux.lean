@@ -11266,7 +11266,7 @@ theorem euclideanNorm_empiricalNorm {M : ℕ} (hM : 0 < M) (x : Fin M → ℝ) :
   have hsum : 0 ≤ ∑ i : Fin M, x i*x i := Finset.sum_nonneg (fun i _ => mul_self_nonneg _)
   rw [EuclideanSpace.norm_eq,empiricalNorm,empiricalInner]
   simp only [Real.norm_eq_abs,sq_abs,pow_two]
-  have he : (∑ i : Fin M, |x i|*|x i|) = ∑ i : Fin M, x i*x i := by
+  have he : (∑ i : Fin M, |x i| * |x i|) = ∑ i : Fin M, x i*x i := by
     apply Finset.sum_congr rfl
     intro i _
     simpa only [pow_two] using (sq_abs (x i))
@@ -11300,7 +11300,8 @@ theorem normalizedGordonLowerTail {X Y : Type*}
   let N : Y → EuclideanSpace ℝ (Fin M) := fun y => WithLp.toLp 2 (n y)
   have hto : Continuous (WithLp.toLp 2 : (Fin M → ℝ) → EuclideanSpace ℝ (Fin M)) :=
     PiLp.continuous_toLp 2 (fun _ : Fin M => ℝ)
-  have hR : Continuous R := continuous_const.smul (hto.comp hr)
+  have hR : Continuous R := by
+    exact (continuous_const (y := a)).smul (hto.comp hr)
   have hN : Continuous N := hto.comp hn
   have hrval (x : X) (j : Fin M) : R x j = a*r x j := rfl
   have hnval (y : Y) (i : Fin M) : N y i = n y i := rfl
