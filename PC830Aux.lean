@@ -8932,6 +8932,97 @@ theorem GaussianEqualMassPartition.coordinate_match_bound {M : ℕ}
   rw [hnorm,← integral_add_compl hS hq]
   linarith only [h1,h2]
 
+
+/-- Near-minimal forward auxiliary values force strong convergence of
+both the resource and the explicit slack. The proof uses the previously
+verified quantitative localization bounds. -/
+theorem GaussianPopulationSolution.forward_localization_sequence {m σ : ℝ}
+    (p : GaussianPopulationSolution m σ) (hσ : 0 < σ)
+    (KR KN : ℝ) (hKN : 0 < KN) (hnK : ‖p.n‖ ≤ KN)
+    (x s : ℕ → Lp ℝ 2 populationGaussianLaw)
+    (hxB : ∀ j, ‖x j‖ ≤ KR)
+    (hx : ∀ j, populationResourceEnergy populationGaussianLaw (x j) ≠ ⊤)
+    (hs : ∀ j, s j ∈ populationPositiveCone populationGaussianLaw)
+    (hValue : Tendsto (fun j =>
+      (populationResourceEnergy populationGaussianLaw (x j)).toReal+
+      KN*max 0 (‖populationSlackCoeff (x j) m σ+s j‖+
+        σ*⟪populationGaussianH,x j⟫_ℝ)-
+      populationSignedSlackPayoff p.r p.s p.n m σ) atTop (𝓝 0)) :
+    Tendsto x atTop (𝓝 p.r) ∧ Tendsto s atTop (𝓝 p.s) := by
+  let V := populationSignedSlackPayoff p.r p.s p.n m σ
+  let U : ℕ → ℝ := fun j =>
+    (populationResourceEnergy populationGaussianLaw (x j)).toReal+
+      KN*max 0 (‖populationSlackCoeff (x j) m σ+s j‖+
+        σ*⟪populationGaussianH,x j⟫_ℝ)
+  let D : ℕ → ℝ := fun j => populationSignedSlackPayoff (x j) (s j) p.n m σ-V
+  let Δ : ℕ → ℝ := fun j => U j-V
+  let a := σ*⟪populationGaussianG,p.n⟫_ℝ/‖p.r‖
+  let u := populationGaussianOne+populationResourceGradient p.r p.n σ
+  let W := ‖populationResourceGradient p.r p.n σ‖
+  let b := -σ*⟪populationGaussianH,p.r⟫_ℝ/‖p.n‖
+  have hKR : 0 ≤ KR := (norm_nonneg (x 0)).trans (hxB 0)
+  have hD0 (j : ℕ) : 0 ≤ D j :=
+    (p.forward_resource_bound hσ (x j) (s j) KR hKR (hxB j) (hx j) (hs j)).1
+  have hDle (j : ℕ) : D j ≤ Δ j := by
+    have hh := (populationSignedSlackPayoff_ball (x j) (s j) m σ KN hKN.le).1 p.n hnK
+    exact sub_le_sub_right hh V
+  have hΔ : Tendsto Δ atTop (𝓝 0) := hValue
+  have hD : Tendsto D atTop (𝓝 0) :=
+    tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds hΔ hD0 hDle
+  let F : ℝ → ℝ := fun d =>
+    (1+‖p.r‖*‖u‖)*Real.sqrt (2*KR*d/(a*‖p.r‖))+
+      ‖p.r‖*(Real.sqrt (‖u‖*KR)+1)*Real.sqrt d
+  have hFc : Continuous F := by unfold F; fun_prop
+  have hF0 : F 0=0 := by simp [F]
+  have hFlim : Tendsto (fun j => F (D j)) atTop (𝓝 0) := by
+    have hh := hFc.continuousAt.tendsto.comp hD
+    simpa [Function.comp_def,hF0] using hh
+  have hε : Tendsto (fun j => ‖x j-p.r‖) atTop (𝓝 0) := by
+    apply tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds hFlim
+      (fun _ => norm_nonneg _)
+    intro j
+    exact (p.forward_resource_bound hσ (x j) (s j) KR hKR (hxB j) (hx j) (hs j)).2
+  let H : ℝ × ℝ → ℝ := fun q =>
+    let E := σ*q.2+(q.1+W*q.2)/KN
+    let δ := q.1+σ*‖p.n‖*q.2
+    Real.sqrt (2*(b*‖p.n‖)*E+E^2+2*b*δ)+(2+σ)*q.2
+  have hHc : Continuous H := by unfold H; dsimp; fun_prop
+  have hH0 : H (0,0)=0 := by simp [H]
+  have hHlim : Tendsto (fun j => H (Δ j,‖x j-p.r‖)) atTop (𝓝 0) := by
+    have hh := hHc.continuousAt.tendsto.comp (hΔ.prodMk_nhds hε)
+    simpa [Function.comp_def,hH0] using hh
+  have hsNorm : Tendsto (fun j => ‖s j-p.s‖) atTop (𝓝 0) := by
+    apply tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds hHlim
+      (fun _ => norm_nonneg _)
+    intro j
+    exact (p.forward_slack_bound hσ (x j) (s j) KN hKN hnK (hx j) (hs j)).2
+  constructor
+  · apply Metric.tendsto_nhds.mpr
+    intro ε hε'
+    filter_upwards [hε.eventually (eventually_lt_nhds hε')] with j hj
+    simpa only [dist_eq_norm] using hj
+  · apply Metric.tendsto_nhds.mpr
+    intro ε hε'
+    filter_upwards [hsNorm.eventually (eventually_lt_nhds hε')] with j hj
+    simpa only [dist_eq_norm] using hj
+
+/-- Strong L2 convergence suffices for convergence of every fixed
+support cutoff; no unsupported continuity of the positive indicator
+is used. -/
+theorem populationSoftSupport_continuous_integral (δ : ℝ) (hδ : 0 < δ) :
+    Continuous (fun x : Lp ℝ 2 populationGaussianLaw =>
+      ∫ z,softSupport δ (x z) ∂populationGaussianLaw) := by
+  let K : ℝ≥0 := ⟨1/δ,by positivity⟩
+  apply (show LipschitzWith K (fun x : Lp ℝ 2 populationGaussianLaw =>
+    ∫ z,softSupport δ (x z) ∂populationGaussianLaw) from ?_).continuous
+  apply LipschitzWith.of_dist_le_mul
+  intro x y
+  rw [Real.dist_eq,dist_eq_norm]
+  calc
+    _ ≤ ‖x-y‖/δ := populationSoftSupport_integral_gap δ hδ x y
+    _ = _ := by change _=(1/δ)*‖x-y‖; ring
+
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -9350,5 +9441,9 @@ theorem GaussianEqualMassPartition.coordinate_match_bound {M : ℕ}
 #print axioms GaussianEqualMassPartition.coordinate_distance_sq
 
 #print axioms GaussianEqualMassPartition.coordinate_match_bound
+
+#print axioms GaussianPopulationSolution.forward_localization_sequence
+
+#print axioms populationSoftSupport_continuous_integral
 
 end PC830Aux
