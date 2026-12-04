@@ -4622,6 +4622,178 @@ theorem populationGaussian_tail_split (n : Lp ℝ 2 populationGaussianLaw)
   have hc := real_inner_le_norm u n
   linarith only [hsplit,hc]
 
+
+/-- L2 norm of the positive part of a centered unit Gaussian.
+The half second moment follows from reflection invariance. -/
+theorem standardGaussian_positive_second_moment :
+    (∫ x : ℝ, (max 0 x)^2 ∂gaussianReal 0 1) = 1/2 := by
+  let γ := gaussianReal 0 1
+  have hM : MemLp (fun x : ℝ => max 0 x) 2 γ := by
+    apply (memLp_id_gaussianReal (μ := 0) (v := 1) 2).of_le (by fun_prop)
+    apply ae_of_all
+    intro x
+    rw [Real.norm_of_nonneg (le_max_left _ _)]
+    exact max_le (norm_nonneg _) (by simpa [Real.norm_eq_abs] using le_abs_self x)
+  have hN : MemLp (fun x : ℝ => max 0 (-x)) 2 γ := by
+    apply (memLp_id_gaussianReal (μ := 0) (v := 1) 2).of_le (by fun_prop)
+    apply ae_of_all
+    intro x
+    rw [Real.norm_of_nonneg (le_max_left _ _)]
+    exact max_le (norm_nonneg _) (by simpa [Real.norm_eq_abs] using neg_le_abs x)
+  have he := integral_map_of_stronglyMeasurable (μ := γ)
+    (φ := fun x : ℝ => -x) (by fun_prop : Measurable (fun x : ℝ => -x))
+    (f := fun x : ℝ => (max 0 x)^2) (by fun_prop)
+  have hmap : γ.map (fun x : ℝ => -x) = γ := by
+    simpa [γ] using (gaussianReal_map_neg (μ := 0) (v := 1))
+  rw [hmap] at he
+  have hsum : (∫ x : ℝ, (max 0 x)^2 ∂γ)+(∫ x : ℝ, (max 0 (-x))^2 ∂γ)=1 := by
+    rw [← integral_add hM.integrable_sq hN.integrable_sq]
+    calc
+      _ = ∫ x : ℝ, x^2 ∂γ := by
+        apply integral_congr_ae
+        apply ae_of_all
+        intro x
+        by_cases h : 0 ≤ x
+        · rw [max_eq_right h,max_eq_left (neg_nonpos.mpr h)]
+          ring
+        · have h' := le_of_not_ge h
+          rw [max_eq_left h',max_eq_right (neg_nonneg.mpr h')]
+          ring
+      _ = 1 := standardGaussian_second_moment
+  linarith only [he,hsum]
+
+theorem populationGaussian_positive_norm_sq :
+    ‖populationGaussianTail 0 (by norm_num)‖^2 = 1/2 := by
+  rw [populationGaussianTail_norm_sq]
+  have hm := measurePreserving_fst (μ := gaussianReal 0 1) (ν := gaussianReal 0 1)
+  have he := integral_map_of_stronglyMeasurable (μ := populationGaussianLaw)
+    (φ := Prod.fst) measurable_fst (f := fun x : ℝ => (max 0 x)^2) (by fun_prop)
+  rw [show populationGaussianLaw.map Prod.fst = gaussianReal 0 1 from hm.map_eq] at he
+  simpa only [sub_zero] using he.symm.trans standardGaussian_positive_second_moment
+
+theorem populationGaussian_positive_correlation :
+    ⟪populationGaussianG,populationGaussianTail 0 (by norm_num)⟫_ℝ = 1/2 := by
+  rw [← populationGaussian_positive_norm_sq,← real_inner_self_eq_norm_sq,
+    population_inner_integral_mul,population_inner_integral_mul]
+  apply integral_congr_ae
+  filter_upwards [populationGaussianG_ae,populationGaussianTail_ae 0 (by norm_num)] with z hg ht
+  rw [hg,ht,sub_zero]
+  by_cases h : 0 ≤ z.1
+  · simp [max_eq_right h]
+  · simp [max_eq_left (le_of_not_ge h)]
+
+theorem populationPositiveCone_add {Ω : Type*} [MeasurableSpace Ω] (μ : Measure Ω)
+    (x y : Lp ℝ 2 μ) (hx : x ∈ populationPositiveCone μ) (hy : y ∈ populationPositiveCone μ) :
+    x+y ∈ populationPositiveCone μ := by
+  change ∀ᵐ z ∂μ, 0 ≤ x z at hx
+  change ∀ᵐ z ∂μ, 0 ≤ y z at hy
+  change ∀ᵐ z ∂μ, 0 ≤ (x+y : Lp ℝ 2 μ) z
+  filter_upwards [hx,hy,Lp.coeFn_add x y] with z h1 h2 hz
+  rw [hz]
+  exact add_nonneg h1 h2
+
+theorem populationPositiveCone_smul {Ω : Type*} [MeasurableSpace Ω] (μ : Measure Ω)
+    (x : Lp ℝ 2 μ) (hx : x ∈ populationPositiveCone μ) (a : ℝ) (ha : 0 ≤ a) :
+    a • x ∈ populationPositiveCone μ := by
+  change ∀ᵐ z ∂μ, 0 ≤ x z at hx
+  change ∀ᵐ z ∂μ, 0 ≤ (a • x : Lp ℝ 2 μ) z
+  filter_upwards [hx,Lp.coeFn_smul a x] with z hz hs
+  rw [hs]
+  exact mul_nonneg ha hz
+
+theorem populationGaussianOne_positive :
+    populationGaussianOne ∈ populationPositiveCone populationGaussianLaw :=
+  (populationGaussianOne_feasible 1 le_rfl).1
+
+theorem populationGaussian_mean_nonneg (x : Lp ℝ 2 populationGaussianLaw)
+    (hx : x ∈ populationPositiveCone populationGaussianLaw) :
+    0 ≤ ⟪populationGaussianOne,x⟫_ℝ :=
+  population_inner_nonneg _ _ _ populationGaussianOne_positive hx
+
+theorem populationGaussian_mean_le_norm (x : Lp ℝ 2 populationGaussianLaw) :
+    ⟪populationGaussianOne,x⟫_ℝ ≤ ‖x‖ := by
+  simpa only [populationGaussianOne_norm,one_mul] using real_inner_le_norm populationGaussianOne x
+
+theorem populationResourceEnergy_nonzero {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) [IsProbabilityMeasure μ] (r : Lp ℝ 2 μ)
+    (hr : populationResourceEnergy μ r ≠ ⊤) : r ≠ 0 := by
+  intro hz
+  subst r
+  have h := populationResourceEnergy_positive_ae μ 0 hr
+  have hfalse : ∀ᵐ z ∂μ, False := by
+    filter_upwards [h,Lp.coeFn_zero (E := ℝ) (p := (2 : ℝ≥0∞)) (μ := μ)] with z hz hz0
+    rw [hz0] at hz
+    exact (lt_irrefl 0) hz
+  simpa using hfalse
+
+/-- The paper's actual test multiplier r/||r||+2g_+ is feasible,
+and supplies the lower bound in (12). -/
+theorem populationGaussian_resource_test (m σ KN : ℝ)
+    (hm : 0 ≤ m) (hσ : 0 ≤ σ) (hKN : 3 ≤ KN)
+    (r : Lp ℝ 2 populationGaussianLaw)
+    (hr : r ∈ populationPositiveCone populationGaussianLaw)
+    (hf : populationResourceEnergy populationGaussianLaw r ≠ ⊤) :
+    ∃ n ∈ populationDomain populationGaussianLaw populationGaussianG KN,
+      (((populationResourceEnergy populationGaussianLaw r).toReal +
+        (1-3*σ)*‖r‖-3*m : ℝ) : EReal) ≤
+      populationPayoff populationGaussianLaw populationGaussianOne populationGaussianG
+        populationGaussianH m σ r n := by
+  let u := populationGaussianTail 0 (by norm_num)
+  let q := ‖r‖
+  let n : Lp ℝ 2 populationGaussianLaw := q⁻¹ • r+ (2 : ℝ) • u
+  have hq : 0 < q := norm_pos_iff.mpr (populationResourceEnergy_nonzero _ r hf)
+  have h1 : ‖q⁻¹ • r‖=1 := by
+    rw [norm_smul,Real.norm_of_nonneg (inv_nonneg.mpr hq.le)]
+    exact inv_mul_cancel₀ hq.ne'
+  have hu : ‖u‖ < 1 := by
+    have hs : ‖u‖^2=1/2 := populationGaussian_positive_norm_sq
+    nlinarith only [hs,norm_nonneg u]
+  have hn : ‖n‖ < 3 := by
+    calc
+      ‖n‖ ≤ ‖q⁻¹ • r‖+‖(2 : ℝ) • u‖ := norm_add_le _ _
+      _ = 1+2*‖u‖ := by rw [h1,norm_smul,Real.norm_of_nonneg (by norm_num : (0 : ℝ) ≤ 2)]
+      _ < 3 := by linarith
+  have hup : u ∈ populationPositiveCone populationGaussianLaw :=
+    populationGaussianTail_positive 0 (by norm_num)
+  have hnp : n ∈ populationPositiveCone populationGaussianLaw :=
+    populationPositiveCone_add _ _ _
+      (populationPositiveCone_smul _ r hr _ (inv_nonneg.mpr hq.le))
+      (populationPositiveCone_smul _ u hup 2 (by norm_num))
+  have hG : 0 ≤ ⟪populationGaussianG,n⟫_ℝ := by
+    have h := real_inner_le_norm (-populationGaussianG) r
+    rw [inner_neg_left,norm_neg,populationGaussianG_norm,one_mul] at h
+    have hl : -q ≤ ⟪populationGaussianG,r⟫_ℝ := by linarith only [h]
+    have h' := mul_le_mul_of_nonneg_left hl (inv_nonneg.mpr hq.le)
+    have hmul : q⁻¹*q=1 := inv_mul_cancel₀ hq.ne'
+    have hc : ⟪populationGaussianG,u⟫_ℝ=1/2 := populationGaussian_positive_correlation
+    unfold n
+    rw [inner_add_right,real_inner_smul_right,real_inner_smul_right,hc]
+    nlinarith only [h',hmul]
+  refine ⟨n,⟨hnp,hn.le.trans hKN,hG⟩,?_⟩
+  have hnr : q ≤ ⟪n,r⟫_ℝ := by
+    have h := population_inner_nonneg populationGaussianLaw u r hup hr
+    have he : q⁻¹*‖r‖^2=q := by
+      change q⁻¹*q^2=q
+      field_simp [hq.ne']
+    unfold n
+    rw [inner_add_left,real_inner_smul_left,real_inner_smul_left,real_inner_self_eq_norm_sq,he]
+    linarith
+  have hmeans := populationGaussian_mean_nonneg r hr
+  have hmeann := populationGaussian_mean_nonneg n hnp
+  have hmeanb := (populationGaussian_mean_le_norm n).trans hn.le
+  have hH := real_inner_le_norm (-populationGaussianH) r
+  rw [inner_neg_left,norm_neg,populationGaussianH_norm,one_mul] at hH
+  have hH' : -q ≤ ⟪populationGaussianH,r⟫_ℝ := by linarith only [hH]
+  have htail : -3*σ*q ≤ σ*‖n‖*⟪populationGaussianH,r⟫_ℝ := by
+    have hA := mul_le_mul_of_nonneg_left hH' (mul_nonneg hσ (norm_nonneg n))
+    have hB := mul_le_mul_of_nonneg_right hn.le (mul_nonneg hσ hq.le)
+    nlinarith only [hA,hB]
+  have hnoise := mul_nonneg (mul_nonneg hσ hq.le) hG
+  have hmprod := mul_nonneg hmeans hmeann
+  have hmb := mul_le_mul_of_nonneg_left hmeanb hm
+  rw [populationPayoff_real_eq _ _ _ _ _ _ _ _ hf,EReal.coe_le_coe_iff]
+  nlinarith only [hnr,htail,hnoise,hmprod,hmb]
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -4847,5 +5019,16 @@ theorem populationGaussian_tail_split (n : Lp ℝ 2 populationGaussianLaw)
 #print axioms populationGaussianTail_nat_norm_sq_limit
 #print axioms populationGaussianTail_small
 #print axioms populationGaussian_tail_split
+
+#print axioms standardGaussian_positive_second_moment
+#print axioms populationGaussian_positive_norm_sq
+#print axioms populationGaussian_positive_correlation
+#print axioms populationPositiveCone_add
+#print axioms populationPositiveCone_smul
+#print axioms populationGaussianOne_positive
+#print axioms populationGaussian_mean_nonneg
+#print axioms populationGaussian_mean_le_norm
+#print axioms populationResourceEnergy_nonzero
+#print axioms populationGaussian_resource_test
 
 end PC830Aux
