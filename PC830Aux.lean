@@ -184,6 +184,90 @@ theorem support_sandwich {M : ℕ} (N s : Fin M → ℝ) (δ : ℝ)
   rw [← sum_positiveIndicator]
   exact ⟨hN, by linarith only [htotal, hs]⟩
 
+/-- The exact support bound in normalized form. -/
+theorem normalized_support_sandwich {M : ℕ} (hM : 0 < M)
+    (N s : Fin M → ℝ) (δ : ℝ) (hδ : 0 < δ)
+    (hcomp : ∀ i, N i * s i = 0) :
+    (∑ i, softSupport δ (N i)) / (M : ℝ) ≤ packingFraction N ∧
+    packingFraction N ≤ 1 - (∑ i, softSupport δ (s i)) / (M : ℝ) := by
+  classical
+  have hm : 0 < (M : ℝ) := by exact_mod_cast hM
+  obtain ⟨hlo, hhi⟩ := support_sandwich N s δ hδ hcomp
+  unfold packingFraction
+  constructor
+  · exact div_le_div_of_nonneg_right hlo hm.le
+  · calc
+      ((Finset.univ.filter (fun i => 0 < N i)).card : ℝ) / (M : ℝ) ≤
+          ((M : ℝ) - ∑ i, softSupport δ (s i)) / (M : ℝ) :=
+        div_le_div_of_nonneg_right hhi hm.le
+      _ = 1 - (∑ i, softSupport δ (s i)) / (M : ℝ) := by
+        rw [sub_div, div_self hm.ne']
+
+open Filter MeasureTheory
+open scoped Topology ENNReal
+
+/-- Abstract probability squeeze for exact support recovery. The two
+cutoff averages converge separately in measure to constants. If the
+population expectations approximate complementary probabilities,
+the intervening packing fraction converges in measure, even though
+its defining strict-positive indicator is discontinuous.
+
+This proves the probability transfer in Section 5 of PROOF.md under
+its explicit cutoff-convergence and population-limit hypotheses.
+It does not prove the Gaussian localization hypotheses themselves. -/
+theorem packing_converges_in_measure_of_cutoffs
+    {Ω ι : Type*} [MeasurableSpace Ω] (μ : Measure Ω)
+    (l : Filter ι)
+    (packing : ι → Ω → ℝ)
+    (lower slack : ℝ → ι → Ω → ℝ)
+    (A B : ℝ → ℝ) (ρ : ℝ)
+    (hSandwich : ∀ δ > 0, ∀ i ω,
+      lower δ i ω ≤ packing i ω ∧ packing i ω ≤ 1 - slack δ i ω)
+    (hLower : ∀ δ > 0,
+      TendstoInMeasure μ (lower δ) l (fun _ => A δ))
+    (hSlack : ∀ δ > 0,
+      TendstoInMeasure μ (slack δ) l (fun _ => B δ))
+    (hClose : ∀ ε > 0, ∃ δ > 0,
+      ρ - ε < A δ ∧ 1 - ρ - ε < B δ) :
+    TendstoInMeasure μ packing l (fun _ => ρ) := by
+  apply (tendstoInMeasure_iff_dist).2
+  intro ε hε
+  have he : 0 < ε / 2 := by linarith
+  obtain ⟨δ, hδ, ha, hb⟩ := hClose (ε / 2) he
+  have hl := (tendstoInMeasure_iff_dist.1 (hLower δ hδ)) (ε / 2) he
+  have hs := (tendstoInMeasure_iff_dist.1 (hSlack δ hδ)) (ε / 2) he
+  have hlim : Tendsto (fun i =>
+      μ {ω | ε / 2 ≤ dist (lower δ i ω) (A δ)} +
+      μ {ω | ε / 2 ≤ dist (slack δ i ω) (B δ)}) l (𝓝 0) := by
+    simpa using hl.add hs
+  apply tendsto_of_tendsto_of_tendsto_of_le_of_le
+    tendsto_const_nhds hlim (fun _ => zero_le _)
+  intro i
+  calc
+    μ {ω | ε ≤ dist (packing i ω) ρ} ≤
+      μ ({ω | ε / 2 ≤ dist (lower δ i ω) (A δ)} ∪
+         {ω | ε / 2 ≤ dist (slack δ i ω) (B δ)}) := by
+      apply measure_mono
+      intro ω hω
+      change ε ≤ dist (packing i ω) ρ at hω
+      change ε / 2 ≤ dist (lower δ i ω) (A δ) ∨
+        ε / 2 ≤ dist (slack δ i ω) (B δ)
+      by_cases h1 : ε / 2 ≤ dist (lower δ i ω) (A δ)
+      · exact Or.inl h1
+      by_cases h2 : ε / 2 ≤ dist (slack δ i ω) (B δ)
+      · exact Or.inr h2
+      exfalso
+      have h1' : |lower δ i ω - A δ| < ε / 2 := by
+        simpa [Real.dist_eq] using lt_of_not_ge h1
+      have h2' : |slack δ i ω - B δ| < ε / 2 := by
+        simpa [Real.dist_eq] using lt_of_not_ge h2
+      obtain ⟨hlo, hhi⟩ := hSandwich δ hδ i ω
+      have habs : |packing i ω - ρ| < ε := abs_lt.mpr
+        ⟨by linarith only [(abs_lt.mp h1').1, ha, hlo],
+         by linarith only [(abs_lt.mp h2').1, hb, hhi]⟩
+      exact (not_lt_of_ge hω) (by simpa [Real.dist_eq] using habs)
+    _ ≤ _ := measure_union_le _ _
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -191,5 +275,7 @@ theorem support_sandwich {M : ℕ} (N s : Fin M → ℝ) (δ : ℝ)
 #print axioms softSupport_nonneg
 #print axioms softSupport_le_indicator
 #print axioms support_sandwich
+#print axioms normalized_support_sandwich
+#print axioms packing_converges_in_measure_of_cutoffs
 
 end PC830Aux
