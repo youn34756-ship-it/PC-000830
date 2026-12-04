@@ -4117,6 +4117,179 @@ theorem populationPayoff_exists_saddle {Ω : Type*} [MeasurableSpace Ω]
     exact (not_le_of_gt (EReal.coe_lt_top _)) h
   exact ⟨r,hr,n,hn,hf,hmax,hmin⟩
 
+
+/-! Actual independent pair of standard Gaussian coordinates in L2. -/
+
+noncomputable def populationGaussianLaw : Measure (ℝ × ℝ) :=
+  (gaussianReal 0 1).prod (gaussianReal 0 1)
+
+noncomputable instance populationGaussianLaw_probability : IsProbabilityMeasure populationGaussianLaw := by
+  unfold populationGaussianLaw
+  infer_instance
+
+theorem populationGaussian_fst_memLp : MemLp (Prod.fst : ℝ × ℝ → ℝ) 2 populationGaussianLaw := by
+  have hm := (memLp_id_gaussianReal (μ := 0) (v := 1) 2).comp_measurePreserving
+    (measurePreserving_fst (μ := gaussianReal 0 1) (ν := gaussianReal 0 1))
+  exact hm
+
+theorem populationGaussian_snd_memLp : MemLp (Prod.snd : ℝ × ℝ → ℝ) 2 populationGaussianLaw := by
+  have hm := (memLp_id_gaussianReal (μ := 0) (v := 1) 2).comp_measurePreserving
+    (measurePreserving_snd (μ := gaussianReal 0 1) (ν := gaussianReal 0 1))
+  exact hm
+
+noncomputable def populationGaussianG : Lp ℝ 2 populationGaussianLaw :=
+  populationGaussian_fst_memLp.toLp Prod.fst
+
+noncomputable def populationGaussianH : Lp ℝ 2 populationGaussianLaw :=
+  populationGaussian_snd_memLp.toLp Prod.snd
+
+noncomputable def populationGaussianOne : Lp ℝ 2 populationGaussianLaw :=
+  (memLp_const (1 : ℝ)).toLp (fun _ => 1)
+
+theorem populationGaussianG_ae : populationGaussianG =ᵐ[populationGaussianLaw] Prod.fst :=
+  MemLp.coeFn_toLp populationGaussian_fst_memLp
+
+theorem populationGaussianH_ae : populationGaussianH =ᵐ[populationGaussianLaw] Prod.snd :=
+  MemLp.coeFn_toLp populationGaussian_snd_memLp
+
+theorem populationGaussianOne_ae :
+    populationGaussianOne =ᵐ[populationGaussianLaw] (fun _ => 1) :=
+  MemLp.coeFn_toLp (memLp_const (1 : ℝ))
+
+theorem populationGaussian_fst_integral :
+    (∫ z : ℝ × ℝ, z.1 ∂populationGaussianLaw) = 0 := by
+  have hm := measurePreserving_fst (μ := gaussianReal 0 1) (ν := gaussianReal 0 1)
+  have he := integral_map_of_stronglyMeasurable (μ := populationGaussianLaw)
+    (φ := Prod.fst) measurable_fst (f := id) continuous_id.stronglyMeasurable
+  rw [show populationGaussianLaw.map Prod.fst = gaussianReal 0 1 from hm.map_eq] at he
+  simpa only [id_eq,integral_id_gaussianReal] using he.symm
+
+theorem populationGaussian_snd_integral :
+    (∫ z : ℝ × ℝ, z.2 ∂populationGaussianLaw) = 0 := by
+  have hm := measurePreserving_snd (μ := gaussianReal 0 1) (ν := gaussianReal 0 1)
+  have he := integral_map_of_stronglyMeasurable (μ := populationGaussianLaw)
+    (φ := Prod.snd) measurable_snd (f := id) continuous_id.stronglyMeasurable
+  rw [show populationGaussianLaw.map Prod.snd = gaussianReal 0 1 from hm.map_eq] at he
+  simpa only [id_eq,integral_id_gaussianReal] using he.symm
+
+theorem standardGaussian_second_moment : (∫ x : ℝ, x^2 ∂gaussianReal 0 1) = 1 := by
+  have hv := variance_id_gaussianReal (μ := 0) (v := 1)
+  rw [variance_eq_integral measurable_id.aemeasurable] at hv
+  simpa [integral_id_gaussianReal] using hv
+
+theorem populationGaussian_fst_second_moment :
+    (∫ z : ℝ × ℝ, z.1^2 ∂populationGaussianLaw) = 1 := by
+  have hm := measurePreserving_fst (μ := gaussianReal 0 1) (ν := gaussianReal 0 1)
+  have he := integral_map_of_stronglyMeasurable (μ := populationGaussianLaw)
+    (φ := Prod.fst) measurable_fst (f := fun x : ℝ => x^2)
+    (by fun_prop : StronglyMeasurable (fun x : ℝ => x^2))
+  rw [show populationGaussianLaw.map Prod.fst = gaussianReal 0 1 from hm.map_eq] at he
+  exact he.symm.trans standardGaussian_second_moment
+
+theorem populationGaussian_snd_second_moment :
+    (∫ z : ℝ × ℝ, z.2^2 ∂populationGaussianLaw) = 1 := by
+  have hm := measurePreserving_snd (μ := gaussianReal 0 1) (ν := gaussianReal 0 1)
+  have he := integral_map_of_stronglyMeasurable (μ := populationGaussianLaw)
+    (φ := Prod.snd) measurable_snd (f := fun x : ℝ => x^2)
+    (by fun_prop : StronglyMeasurable (fun x : ℝ => x^2))
+  rw [show populationGaussianLaw.map Prod.snd = gaussianReal 0 1 from hm.map_eq] at he
+  exact he.symm.trans standardGaussian_second_moment
+
+theorem populationGaussianG_norm : ‖populationGaussianG‖ = 1 := by
+  have hs : ‖populationGaussianG‖^2 = 1 := by
+    rw [← real_inner_self_eq_norm_sq,L2.inner_def]
+    calc
+      _ = ∫ z : ℝ × ℝ, z.1^2 ∂populationGaussianLaw := by
+        apply integral_congr_ae
+        filter_upwards [populationGaussianG_ae] with z hz
+        simp only [hz,RCLike.inner_apply',RCLike.conj_to_real,pow_two]
+      _ = 1 := populationGaussian_fst_second_moment
+  nlinarith only [hs,norm_nonneg populationGaussianG]
+
+theorem populationGaussianH_norm : ‖populationGaussianH‖ = 1 := by
+  have hs : ‖populationGaussianH‖^2 = 1 := by
+    rw [← real_inner_self_eq_norm_sq,L2.inner_def]
+    calc
+      _ = ∫ z : ℝ × ℝ, z.2^2 ∂populationGaussianLaw := by
+        apply integral_congr_ae
+        filter_upwards [populationGaussianH_ae] with z hz
+        simp only [hz,RCLike.inner_apply',RCLike.conj_to_real,pow_two]
+      _ = 1 := populationGaussian_snd_second_moment
+  nlinarith only [hs,norm_nonneg populationGaussianH]
+
+theorem populationGaussianOne_norm : ‖populationGaussianOne‖ = 1 := by
+  have hs : ‖populationGaussianOne‖^2 = 1 := by
+    rw [← real_inner_self_eq_norm_sq,L2.inner_def]
+    calc
+      _ = ∫ _ : ℝ × ℝ, (1 : ℝ) ∂populationGaussianLaw := by
+        apply integral_congr_ae
+        filter_upwards [populationGaussianOne_ae] with z hz
+        simp [hz,RCLike.inner_apply']
+      _ = 1 := by simp
+  nlinarith only [hs,norm_nonneg populationGaussianOne]
+
+theorem populationGaussianG_centered : ⟪populationGaussianG,populationGaussianOne⟫_ℝ = 0 := by
+  rw [L2.inner_def]
+  calc
+    _ = ∫ z : ℝ × ℝ, z.1 ∂populationGaussianLaw := by
+      apply integral_congr_ae
+      filter_upwards [populationGaussianG_ae,populationGaussianOne_ae] with z hg he
+      simp [hg,he,RCLike.inner_apply']
+    _ = 0 := populationGaussian_fst_integral
+
+theorem populationGaussianH_centered : ⟪populationGaussianH,populationGaussianOne⟫_ℝ = 0 := by
+  rw [L2.inner_def]
+  calc
+    _ = ∫ z : ℝ × ℝ, z.2 ∂populationGaussianLaw := by
+      apply integral_congr_ae
+      filter_upwards [populationGaussianH_ae,populationGaussianOne_ae] with z hh he
+      simp [hh,he,RCLike.inner_apply']
+    _ = 0 := populationGaussian_snd_integral
+
+/-- The constant-one function is a finite-energy feasible resource
+for the temporary signed domain, for KR >= 1. -/
+theorem populationGaussianOne_feasible (KR : ℝ) (hKR : 1 ≤ KR) :
+    populationGaussianOne ∈ populationDomain populationGaussianLaw (-populationGaussianH) KR := by
+  refine ⟨?_,?_,?_⟩
+  · change ∀ᵐ z ∂populationGaussianLaw, 0 ≤ populationGaussianOne z
+    filter_upwards [populationGaussianOne_ae] with z hz
+    rw [hz]
+    norm_num
+  · rwa [populationGaussianOne_norm]
+  · rw [inner_neg_left,populationGaussianH_centered,neg_zero]
+
+theorem populationGaussianOne_energy :
+    populationResourceEnergy populationGaussianLaw populationGaussianOne = 1 := by
+  unfold populationResourceEnergy
+  calc
+    _ = ∫⁻ _ : ℝ × ℝ, (1 : ℝ≥0∞) ∂populationGaussianLaw := by
+      apply lintegral_congr_ae
+      filter_upwards [populationGaussianOne_ae] with z hz
+      simp [hz,extendedResourceCost,resourceCost]
+    _ = 1 := by simp
+
+/-- Actual Gaussian population saddle existence, with no abstract
+reference resource hypothesis. The stricter reference for weak
+disorder bounds is a separate next step. -/
+theorem gaussianPopulation_exists_saddle (m σ KR KN : ℝ)
+    (hσ : 0 ≤ σ) (hKR : 1 ≤ KR) (hKN : 0 ≤ KN) :
+    ∃ r ∈ populationDomain populationGaussianLaw (-populationGaussianH) KR,
+    ∃ n ∈ populationDomain populationGaussianLaw populationGaussianG KN,
+      populationResourceEnergy populationGaussianLaw r ≠ ⊤ ∧
+      (∀ n' ∈ populationDomain populationGaussianLaw populationGaussianG KN,
+        populationPayoff populationGaussianLaw populationGaussianOne populationGaussianG
+          populationGaussianH m σ r n' ≤
+        populationPayoff populationGaussianLaw populationGaussianOne populationGaussianG
+          populationGaussianH m σ r n) ∧
+      (∀ r' ∈ populationDomain populationGaussianLaw (-populationGaussianH) KR,
+        populationPayoff populationGaussianLaw populationGaussianOne populationGaussianG
+          populationGaussianH m σ r n ≤
+        populationPayoff populationGaussianLaw populationGaussianOne populationGaussianG
+          populationGaussianH m σ r' n) :=
+  populationPayoff_exists_saddle populationGaussianLaw populationGaussianOne
+    populationGaussianG populationGaussianH m σ KR KN hσ hKN populationGaussianOne
+    (populationGaussianOne_feasible KR hKR) (by rw [populationGaussianOne_energy]; simp)
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -4292,5 +4465,24 @@ theorem populationPayoff_exists_saddle {Ω : Type*} [MeasurableSpace Ω]
 #print axioms populationPayoff_resource_weak
 #print axioms populationPayoff_consumer_weak
 #print axioms populationPayoff_exists_saddle
+
+#print axioms populationGaussian_fst_memLp
+#print axioms populationGaussian_snd_memLp
+#print axioms populationGaussianG_ae
+#print axioms populationGaussianH_ae
+#print axioms populationGaussianOne_ae
+#print axioms populationGaussian_fst_integral
+#print axioms populationGaussian_snd_integral
+#print axioms standardGaussian_second_moment
+#print axioms populationGaussian_fst_second_moment
+#print axioms populationGaussian_snd_second_moment
+#print axioms populationGaussianG_norm
+#print axioms populationGaussianH_norm
+#print axioms populationGaussianOne_norm
+#print axioms populationGaussianG_centered
+#print axioms populationGaussianH_centered
+#print axioms populationGaussianOne_feasible
+#print axioms populationGaussianOne_energy
+#print axioms gaussianPopulation_exists_saddle
 
 end PC830Aux
