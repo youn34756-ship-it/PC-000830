@@ -943,7 +943,7 @@ theorem gaussianLinear_stein {I : Type*} [Fintype I] {d : ℕ}
     calc
       ‖df z‖ ≤ ∑ a, ‖H a (gaussianLinearImage A z) * A a i‖ := by
         dsimp [df]
-        exact norm_sum_le _ _
+        exact norm_sum_le Finset.univ (fun a : I => H a (gaussianLinearImage A z) * A a i)
       _ ≤ _ := Finset.sum_le_sum (fun a _ => by
         rw [norm_mul]
         exact mul_le_mul_of_nonneg_right (hD a _) (norm_nonneg _))
@@ -972,7 +972,8 @@ theorem gaussianLinear_stein {I : Type*} [Fintype I] {d : ℕ}
     intro j
     by_cases h : j = i
     · subst j
-      simpa only [Fin.insertNth_apply_same] using continuous_id
+      simp only [Fin.insertNth_apply_same]
+      fun_prop
     · obtain ⟨k, hk⟩ := Fin.exists_succAbove_eq h
       rw [← hk]
       simp only [Fin.insertNth_apply_succAbove]
