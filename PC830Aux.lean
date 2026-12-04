@@ -4798,6 +4798,190 @@ theorem populationGaussian_resource_test (m σ KN : ℝ)
   rw [populationPayoff_real_eq _ _ _ _ _ _ _ _ hf,EReal.coe_le_coe_iff]
   nlinarith only [hnr,htail,hnoise,hmprod,hmb]
 
+
+/-- Positive reference correlation magnitude d0 in equation (11). -/
+noncomputable def populationReferenceD (m : ℝ) (hm : 0 < m) : ℝ :=
+  -⟪populationGaussianH,populationReference m hm⟫_ℝ
+
+theorem populationReferenceD_pos (m : ℝ) (hm : 0 < m) :
+    0 < populationReferenceD m hm := neg_pos.mpr (populationReference_H_neg m hm)
+
+/-- The deterministic reference part is bounded by -m/2 times the
+mean abundance. The pointwise reference and its mean are both
+bounded by 3m/16. -/
+theorem populationReference_linear_bound (m : ℝ) (hm : 0 < m)
+    (n : Lp ℝ 2 populationGaussianLaw)
+    (hn : n ∈ populationPositiveCone populationGaussianLaw) :
+    ⟪n,populationReference m hm⟫_ℝ +
+      (⟪populationGaussianOne,populationReference m hm⟫_ℝ-m)*
+        ⟪populationGaussianOne,n⟫_ℝ ≤ -(m/2)*⟪populationGaussianOne,n⟫_ℝ := by
+  have hmean := populationGaussian_mean_nonneg n hn
+  have hr : ⟪n,populationReference m hm⟫_ℝ ≤ (3*m/16)*⟪populationGaussianOne,n⟫_ℝ := by
+    rw [real_inner_comm n (populationReference m hm),
+      ← real_inner_smul_left,population_inner_integral_mul,population_inner_integral_mul]
+    apply integral_mono_ae (population_inner_mul_integrable _ _ _) (population_inner_mul_integrable _ _ _)
+    filter_upwards [populationReference_positive_bounded m hm,populationGaussianOne_ae,
+      Lp.coeFn_smul (3*m/16) populationGaussianOne,hn] with z hr he hs hnz
+    rw [hs,he]
+    change populationReference m hm z * n z ≤ ((3*m/16)*1)*n z
+    simpa using mul_le_mul_of_nonneg_right hr.2 hnz
+  have hb := mul_le_mul_of_nonneg_right (populationReference_mean_bound m hm) hmean
+  have hpos := mul_nonneg hm.le hmean
+  nlinarith only [hr,hb,hpos]
+
+/-- The actual weak-disorder reference upper bound (11).
+Using the explicit upper bound Q=3m/16 on the reference norm instead
+of q0 makes the choice of tail threshold elementary and only
+strengthens the sufficient small-disorder condition. -/
+theorem populationReference_weakDisorder_upper (m : ℝ) (hm : 0 < m) :
+    ∃ σ0 > 0, ∀ σ, 0 < σ → σ < σ0 →
+      ∀ n : Lp ℝ 2 populationGaussianLaw,
+      n ∈ populationPositiveCone populationGaussianLaw →
+      populationPayoff populationGaussianLaw populationGaussianOne populationGaussianG
+        populationGaussianH m σ (populationReference m hm) n ≤
+      ((((populationResourceEnergy populationGaussianLaw (populationReference m hm)).toReal -
+        (m/4)*⟪populationGaussianOne,n⟫_ℝ -
+        σ*populationReferenceD m hm*‖n‖/2) : ℝ) : EReal) := by
+  let Q : ℝ := 3*m/16
+  let d := populationReferenceD m hm
+  have hQ : 0 < Q := by unfold Q; positivity
+  have hd : 0 < d := populationReferenceD_pos m hm
+  obtain ⟨A,hA,htail⟩ := populationGaussianTail_small (d/(2*Q)) (by positivity)
+  let σ0 := m/(4*Q*(A+1))
+  have hσ0 : 0 < σ0 := by unfold σ0; positivity
+  refine ⟨σ0,hσ0,?_⟩
+  intro σ hσ hσlt n hn
+  let T := m/(4*σ*Q)
+  have hT : 0 < T := by unfold T; positivity
+  have hTA : A ≤ T := by
+    have h := (lt_div_iff₀ (by positivity : 0 < 4*Q*(A+1))).mp hσlt
+    unfold T
+    apply (le_div_iff₀ (by positivity : 0 < 4*σ*Q)).mpr
+    have hp : 0 ≤ 4*σ*Q := by positivity
+    nlinarith only [h,hp]
+  have hTail := htail T hTA hT.le
+  have htailQ : Q*‖populationGaussianTail T hT.le‖ ≤ d/2 := by
+    have h := (lt_div_iff₀ (by positivity : 0 < 2*Q)).mp hTail
+    nlinarith only [h]
+  let r := populationReference m hm
+  have hq : ‖r‖ ≤ Q := populationReference_norm_bound m hm
+  have hMean := populationGaussian_mean_nonneg n hn
+  have hsplit := populationGaussian_tail_split n hn T hT.le
+  have hsplit' := mul_le_mul_of_nonneg_left hsplit (mul_nonneg hσ.le (norm_nonneg r))
+  have he : 4*σ*Q*T=m := by
+    unfold T
+    field_simp
+  have hFirst : σ*‖r‖*T*⟪populationGaussianOne,n⟫_ℝ ≤
+      (m/4)*⟪populationGaussianOne,n⟫_ℝ := by
+    have h := mul_le_mul_of_nonneg_right hq (show 0 ≤ σ*T*⟪populationGaussianOne,n⟫_ℝ by positivity)
+    have he' := congrArg (fun x : ℝ => x*⟪populationGaussianOne,n⟫_ℝ) he
+    nlinarith only [h,he']
+  have hSecond : σ*‖r‖*‖populationGaussianTail T hT.le‖*‖n‖ ≤ σ*d*‖n‖/2 := by
+    have h := mul_le_mul_of_nonneg_right hq (norm_nonneg (populationGaussianTail T hT.le))
+    have h' := mul_le_mul_of_nonneg_right (h.trans htailQ) (mul_nonneg hσ.le (norm_nonneg n))
+    nlinarith only [h']
+  have hnoise : σ*‖r‖*⟪populationGaussianG,n⟫_ℝ ≤
+      (m/4)*⟪populationGaussianOne,n⟫_ℝ+σ*d*‖n‖/2 := by
+    nlinarith only [hsplit',hFirst,hSecond]
+  have hlin := populationReference_linear_bound m hm n hn
+  have hcorr : ⟪populationGaussianH,r⟫_ℝ = -d := by
+    unfold d populationReferenceD r
+    ring
+  rw [populationPayoff_real_eq _ _ _ _ _ _ _ _ (populationReference_energy_finite m hm),
+    EReal.coe_le_coe_iff]
+  change (populationResourceEnergy populationGaussianLaw r).toReal + _ ≤
+    (populationResourceEnergy populationGaussianLaw r).toReal -
+      (m/4)*⟪populationGaussianOne,n⟫_ℝ-σ*d*‖n‖/2
+  rw [hcorr]
+  nlinarith only [hlin,hnoise]
+
+/-- The real value of the population payoff, used only when resource
+energy is finite. -/
+noncomputable def populationRealPayoff {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (e g h : Lp ℝ 2 μ) (m σ : ℝ)
+    (r n : Lp ℝ 2 μ) : ℝ :=
+  (populationResourceEnergy μ r).toReal + ⟪n,r⟫_ℝ +
+  (⟪e,r⟫_ℝ-m)*⟪e,n⟫_ℝ + σ*‖r‖*⟪g,n⟫_ℝ + σ*‖n‖*⟪h,r⟫_ℝ
+
+theorem populationPayoff_coe_real {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (e g h : Lp ℝ 2 μ) (m σ : ℝ)
+    (r n : Lp ℝ 2 μ) (hr : populationResourceEnergy μ r ≠ ⊤) :
+    populationPayoff μ e g h m σ r n = (populationRealPayoff μ e g h m σ r n : EReal) :=
+  populationPayoff_real_eq μ e g h m σ r n hr
+
+/-- Strict norm interiority of the actual Gaussian population saddle.
+KR is fixed before sigma is chosen; KN may depend on sigma, as in
+the proof. The sign-boundary and nonzero-multiplier arguments are
+not part of this theorem. -/
+theorem gaussianPopulation_exists_normInterior_saddle (m : ℝ) (hm : 0 < m) :
+    ∃ KR > 0, ∃ σ0 > 0, ∀ σ, 0 < σ → σ < σ0 →
+      ∃ KN > 0, ∃ r ∈ populationDomain populationGaussianLaw (-populationGaussianH) KR,
+      ∃ n ∈ populationDomain populationGaussianLaw populationGaussianG KN,
+      populationResourceEnergy populationGaussianLaw r ≠ ⊤ ∧
+      ‖r‖ < KR ∧ ‖n‖ < KN ∧
+      (∀ n' ∈ populationDomain populationGaussianLaw populationGaussianG KN,
+        populationPayoff populationGaussianLaw populationGaussianOne populationGaussianG
+          populationGaussianH m σ r n' ≤
+        populationPayoff populationGaussianLaw populationGaussianOne populationGaussianG
+          populationGaussianH m σ r n) ∧
+      (∀ r' ∈ populationDomain populationGaussianLaw (-populationGaussianH) KR,
+        populationPayoff populationGaussianLaw populationGaussianOne populationGaussianG
+          populationGaussianH m σ r n ≤
+        populationPayoff populationGaussianLaw populationGaussianOne populationGaussianG
+          populationGaussianH m σ r' n) := by
+  let rref := populationReference m hm
+  let Fref := (populationResourceEnergy populationGaussianLaw rref).toReal
+  let d := populationReferenceD m hm
+  let KR := max 1 (2*(Fref-1+3*m))+1
+  have hKR1 : 1 ≤ KR := by
+    unfold KR
+    linarith only [le_max_left (1 : ℝ) (2*(Fref-1+3*m))]
+  have hKR : 2*(Fref-1+3*m) < KR := by
+    unfold KR
+    linarith only [le_max_right (1 : ℝ) (2*(Fref-1+3*m))]
+  have hFref := populationResourceEnergy_real_ge_one _ rref (populationReference_energy_finite m hm)
+  have hRef : rref ∈ populationDomain populationGaussianLaw (-populationGaussianH) KR :=
+    populationReference_feasible m hm KR (by linarith only [hKR,hFref,hm])
+  obtain ⟨s,hs,hupper⟩ := populationReference_weakDisorder_upper m hm
+  refine ⟨KR,by linarith,min s (1/6),lt_min hs (by norm_num),?_⟩
+  intro σ hσ hσlt
+  have hs' : σ < s := hσlt.trans_le (min_le_left _ _)
+  have hsmall : σ < 1/6 := hσlt.trans_le (min_le_right _ _)
+  let KN := max 3 (2*(Fref-1)/(σ*d))+1
+  have hKN3 : 3 ≤ KN := by
+    unfold KN
+    linarith only [le_max_left (3 : ℝ) (2*(Fref-1)/(σ*d))]
+  have hKN : 2*(Fref-1)/(σ*d) < KN := by
+    unfold KN
+    linarith only [le_max_right (3 : ℝ) (2*(Fref-1)/(σ*d))]
+  obtain ⟨r,hr,n,hn,hf,hmax,hmin⟩ :=
+    gaussianPopulation_exists_saddle m σ KR KN hσ.le hKR1 (by linarith)
+  let V := populationRealPayoff populationGaussianLaw populationGaussianOne populationGaussianG
+    populationGaussianH m σ r n
+  let FR := (populationResourceEnergy populationGaussianLaw r).toReal
+  have hF := populationResourceEnergy_real_ge_one _ r hf
+  have hFR : FR ≤ V := by
+    have h := hmax 0 (populationDomain_zero _ _ KN (by linarith))
+    rw [populationPayoff_coe_real _ _ _ _ _ _ _ _ hf,
+      populationPayoff_coe_real _ _ _ _ _ _ _ _ hf,EReal.coe_le_coe_iff] at h
+    change _ ≤ V at h
+    simpa [populationRealPayoff,FR] using h
+  have hVupper : V ≤ Fref-σ*d*‖n‖/2 := by
+    have h := (hmin rref hRef).trans (hupper σ hσ hs' n hn.1)
+    rw [populationPayoff_coe_real _ _ _ _ _ _ _ _ hf,EReal.coe_le_coe_iff] at h
+    change V ≤ Fref-(m/4)*⟪populationGaussianOne,n⟫_ℝ-σ*d*‖n‖/2 at h
+    have hnon := mul_nonneg (show 0 ≤ m/4 by positivity) (populationGaussian_mean_nonneg n hn.1)
+    linarith only [h,hnon]
+  obtain ⟨nt,hnt,ht⟩ := populationGaussian_resource_test m σ KN hm.le hσ.le hKN3 r hr.1 hf
+  have hVlower : FR+(1-3*σ)*‖r‖-3*m ≤ V := by
+    have h := ht.trans (hmax nt hnt)
+    rw [populationPayoff_coe_real _ _ _ _ _ _ _ _ hf,EReal.coe_le_coe_iff] at h
+    exact h
+  have hnorm := population_saddle_norm_bounds V Fref FR ‖r‖ ‖n‖ σ d m KR KN
+    hσ hsmall (populationReferenceD_pos m hm) (norm_nonneg r) (norm_nonneg n)
+    hF hFR hVupper hVlower hKR hKN
+  exact ⟨KN,by linarith,r,hr,n,hn,hf,hnorm.1,hnorm.2,hmax,hmin⟩
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -5034,5 +5218,11 @@ theorem populationGaussian_resource_test (m σ KN : ℝ)
 #print axioms populationGaussian_mean_le_norm
 #print axioms populationResourceEnergy_nonzero
 #print axioms populationGaussian_resource_test
+
+#print axioms populationReferenceD_pos
+#print axioms populationReference_linear_bound
+#print axioms populationReference_weakDisorder_upper
+#print axioms populationPayoff_coe_real
+#print axioms gaussianPopulation_exists_normInterior_saddle
 
 end PC830Aux
