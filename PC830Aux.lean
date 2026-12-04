@@ -10968,7 +10968,8 @@ theorem finitePrimaryPayoff_convex (M : ℕ) (hM : 0<M) (KR KS : ℝ)
     a*finitePrimaryPayoff C x.1 x.2 n m+b*finitePrimaryPayoff C y.1 y.2 n m
   rw [finitePrimaryPayoff_eq KR _ _ _ _ _ hab'.1,
     finitePrimaryPayoff_eq KR _ _ _ _ _ hx.1,finitePrimaryPayoff_eq KR _ _ _ _ _ hy.1]
-  simp only [Prod.add_fst,Prod.add_snd,Prod.smul_fst,Prod.smul_snd,smul_eq_mul]
+  change slackLagrangian C m (a • x.1+b • y.1) (a • x.2+b • y.2) n/(M:ℝ) ≤
+    a*(slackLagrangian C m x.1 x.2 n/(M:ℝ))+b*(slackLagrangian C m y.1 y.2 n/(M:ℝ))
   have hp (i : Fin M) : 0<x.1 i := (Real.exp_pos _).trans_le (hx.1.2 i)
   have hq (i : Fin M) : 0<y.1 i := (Real.exp_pos _).trans_le (hy.1.2 i)
   have hres : resourceObjective (a • x.1+b • y.1)≤
@@ -11025,6 +11026,7 @@ theorem finitePrimaryPayoff_concave (M : ℕ) (hM : 0<M) (KN : ℝ)
       (a*(∑ i,x i*((∑ j,C i j*r j)+s i-m))+
        b*(∑ i,y i*((∑ j,C i j*r j)+s i-m)))/(M:ℝ) := by ring
     _ = _ := by rw [hab,one_mul]
+    _ ≤ _ := le_rfl
 
 /-- The primary finite compact saddle exists for every real preference
 matrix. Sion is applied to the original convex-concave objective, not
@@ -11050,12 +11052,12 @@ theorem finitePrimary_saddle_exists (M : ℕ) (hM : 0<M)
   have hl : ∀ n ∈ Y, LowerSemicontinuousOn (fun x => f x n) X := by
     intro n hn
     have hh : Continuous (fun x => f x n) :=
-      continuous_coe_real_ereal.comp (hc.comp (continuous_id.prodMk (continuous_const (b:=n))))
+      continuous_coe_real_ereal.comp (hc.comp (continuous_id.prodMk (continuous_const (y:=n))))
     exact hh.lowerSemicontinuous.lowerSemicontinuousOn X
   have hu : ∀ x ∈ X, UpperSemicontinuousOn (fun n => f x n) Y := by
     intro x hx
     have hh : Continuous (fun n => f x n) :=
-      continuous_coe_real_ereal.comp (hc.comp ((continuous_const (b:=x)).prodMk continuous_id))
+      continuous_coe_real_ereal.comp (hc.comp ((continuous_const (y:=x)).prodMk continuous_id))
     exact hh.upperSemicontinuous.upperSemicontinuousOn Y
   have hv : ∀ n ∈ Y, QuasiconvexOn ℝ X (fun x => f x n) := by
     intro n hn
