@@ -12224,6 +12224,236 @@ theorem normalizedField_reverse_event_measurable {X Y : Type*} {M : ℕ}
       ((hr.comp continuous_snd).prodMk (hn.comp continuous_fst))).neg
   · exact (hS.comp (continuous_snd.prodMk continuous_fst)).neg
 
+
+/-- The forward empirical gap is chosen before the Gaussian sample.
+The quantifier order is essential for a deterministic probability threshold. -/
+theorem GaussianPopulationSolution.forward_empirical_gap
+    {m σ : ℝ} (p : GaussianPopulationSolution m σ) (hσ : 0 < σ)
+    (KR KN : ℝ) (hKR : 0 ≤ KR) (hKN : 0 < KN) (hnK : ‖p.n‖ ≤ KN)
+    (ε : ℝ) (hε : 0 < ε) :
+    ∃ d > 0, ∀ {z : ℕ → ℝ × ℝ} (w : GaussianPopulationSampleApprox p z),
+    ∀ᶠ j : ℕ in atTop, ∀ r s : Fin (j+1) → ℝ,
+      (∀ i, 0 < r i) → (∀ i, 0 ≤ s i) → empiricalNorm r ≤ KR →
+      (ε ≤ ‖(w.partition j).step r-p.r‖ ∨ ε ≤ ‖(w.partition j).step s-p.s‖) →
+      populationSignedSlackPayoff p.r p.s p.n m σ+d ≤
+        empiricalForwardValue r s (fun i => (z i.val).1) (fun i => (z i.val).2) m σ KN := by
+  obtain ⟨d,hd,hgap⟩ := p.forward_deterministic_gap hσ KR KN hKN hnK ε hε
+  refine ⟨d/2,by positivity,?_⟩
+  intro z w
+  let E := fun j =>
+    ‖(w.partition j).step (fun i => (z i.val).1)-populationGaussianG‖+
+    ‖(w.partition j).step (fun i => (z i.val).2)-populationGaussianH‖
+  have hE : Tendsto E atTop (𝓝 0) := w.field_error_tendsto
+  have hU : Tendsto (fun j => σ*KR*KN*E j) atTop (𝓝 0) := by
+    simpa only [mul_zero] using (tendsto_const_nhds :
+      Tendsto (fun _ : ℕ => σ*KR*KN) atTop (𝓝 (σ*KR*KN))).mul hE
+  filter_upwards [hU.eventually (eventually_lt_nhds (show 0<d/2 by positivity))] with j hj
+  intro r s hr hs hB hb
+  have hp := hgap ((w.partition j).step r) ((w.partition j).step s)
+    (by rw [(w.partition j).norm_step]; exact hB)
+    ((w.partition j).energy_step r hr).1 ((w.partition j).step_positive s hs) hb
+  have he := (w.partition j).forward_value_error r s
+    (fun i => (z i.val).1) (fun i => (z i.val).2) m σ KN hσ.le hKN.le hr
+  change |empiricalForwardValue r s (fun i => (z i.val).1)
+    (fun i => (z i.val).2) m σ KN-
+      populationForwardValue ((w.partition j).step r) ((w.partition j).step s) m σ KN|
+      ≤σ*empiricalNorm r*KN*E j at he
+  have hh := mul_le_mul_of_nonneg_right
+    (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hB hσ.le) hKN.le)
+    (show 0≤E j from add_nonneg (norm_nonneg _) (norm_nonneg _))
+  have hbound := (abs_le.mp (he.trans hh)).1
+  linarith only [hp,hbound,hj]
+
+/-- The auxiliary payoff extended continuously off the positive resource
+domain. On every feasible resource array it is the original payoff. -/
+noncomputable def finiteAuxiliaryExtendedPayoff {M : ℕ} (σ : ℝ)
+    (z : Fin M ⊕ Fin M → ℝ) (r s n : Fin M → ℝ) (m : ℝ) : ℝ :=
+  normalizedFieldNoise σ z r n+finitePrimaryPayoff (finiteMeanPreference M) r s n m
+
+theorem finiteAuxiliaryExtendedPayoff_prefix {M : ℕ} (KR σ : ℝ)
+    (z : ℕ → ℝ × ℝ) (r s n : Fin M → ℝ) (m : ℝ)
+    (hr : r ∈ empiricalResourceSet M KR) :
+    finiteAuxiliaryExtendedPayoff σ (gaussianPairPrefix M z) r s n m =
+      empiricalAuxiliaryPayoff r s n (fun i => (z i.val).1) (fun i => (z i.val).2) m σ :=
+  (empiricalAuxiliaryPayoff_noise_eq KR σ (gaussianPairPrefix M z) r s n m hr).symm
+
+theorem finiteMeanShift_continuous (M : ℕ) (m : ℝ) :
+    Continuous (fun xy : ((Fin M → ℝ) × (Fin M → ℝ)) × (Fin M → ℝ) =>
+      finitePrimaryPayoff (finiteMeanPreference M) xy.1.1 xy.1.2 xy.2 m) :=
+  (finitePrimaryPayoff_continuous M m).comp (continuous_const.prodMk continuous_id)
+
+def finitePrimaryForwardEvent (M : ℕ)
+    (D : Set ((Fin M → ℝ) × (Fin M → ℝ))) (KN σ m c : ℝ) :
+    Set (Fin M × Fin M → ℝ) :=
+  strictRowEvent D (empiricalBall M KN)
+    (fun Z x n => finitePrimaryPayoff (finitePreference σ Z) x.1 x.2 n m) c
+
+def finitePrimaryReverseEvent (M : ℕ)
+    (D : Set (Fin M → ℝ)) (KR KS σ m c : ℝ) :
+    Set (Fin M × Fin M → ℝ) :=
+  strictRowEvent D (empiricalPrimalSet M KR KS)
+    (fun Z n x => -finitePrimaryPayoff (finitePreference σ Z) x.1 x.2 n m) c
+
+/-- Almost sure eventual auxiliary row witnesses imply that the
+corresponding restricted primary forward lower-tail probability vanishes. -/
+theorem finiteForwardEvent_tendsto_zero
+    (D : (j : ℕ) → Set ((Fin (j+1) → ℝ) × (Fin (j+1) → ℝ)))
+    (hD : ∀ j, IsCompact (D j)) (KN σ m c : ℝ)
+    (hKN : 0 ≤ KN) (hσ : 0 ≤ σ)
+    (hgood : ∀ᵐ z ∂gaussianSampleLaw, ∀ᶠ j : ℕ in atTop,
+      ∀ x ∈ D j, ∃ n ∈ empiricalBall (j+1) KN,
+        c < finiteAuxiliaryExtendedPayoff σ (gaussianPairPrefix (j+1) z) x.1 x.2 n m) :
+    Tendsto (fun j => gaussianProduct (Fin (j+1) × Fin (j+1))
+      (finitePrimaryForwardEvent (j+1) (D j) KN σ m c)) atTop (𝓝 0) := by
+  let A : (j : ℕ) → Set (Fin (j+1) ⊕ Fin (j+1) → ℝ) := fun j =>
+    closedRowEvent (D j) (empiricalBall (j+1) KN)
+      (fun z x n => finiteAuxiliaryExtendedPayoff σ z x.1 x.2 n m) c
+  have hA (j : ℕ) : MeasurableSet (A j) := by
+    have hj : 0 < j+1 := by omega
+    unfold A finiteAuxiliaryExtendedPayoff
+    exact normalizedField_forward_event_measurable σ (D j) (empiricalBall (j+1) KN)
+      (hD j) (empiricalBall_compact (j+1) hj KN hKN)
+      (empiricalBall_nonempty (j+1) KN hKN)
+      Prod.fst id continuous_fst continuous_id
+      (fun x n => finitePrimaryPayoff (finiteMeanPreference (j+1)) x.1 x.2 n m)
+      (finiteMeanShift_continuous (j+1) m) c
+  have ha : Tendsto (fun j => gaussianProduct (Fin (j+1) ⊕ Fin (j+1)) (A j))
+      atTop (𝓝 0) := by
+    apply gaussianPrefix_event_tendsto_zero A hA
+    filter_upwards [hgood] with z hz
+    filter_upwards [hz] with j hj
+    intro h
+    obtain ⟨x,hx,hrow⟩ := h
+    obtain ⟨n,hn,hlt⟩ := hj x hx
+    exact (not_lt_of_ge (hrow n hn)) hlt
+  have hcmp (j : ℕ) :
+      gaussianProduct (Fin (j+1) × Fin (j+1))
+        (finitePrimaryForwardEvent (j+1) (D j) KN σ m c) ≤
+      2*gaussianProduct (Fin (j+1) ⊕ Fin (j+1)) (A j) := by
+    have hj : 0 < j+1 := by omega
+    have h := normalizedGordon_forward_rows hj σ hσ (D j) (empiricalBall (j+1) KN)
+      (hD j) (empiricalBall_compact (j+1) hj KN hKN)
+      (empiricalBall_nonempty (j+1) KN hKN) Prod.fst id continuous_fst continuous_id
+      (fun x n => finitePrimaryPayoff (finiteMeanPreference (j+1)) x.1 x.2 n m)
+      (finiteMeanShift_continuous (j+1) m) c
+    simpa only [finitePrimaryForwardEvent,finitePrimaryPayoff_noise_eq,A,
+      finiteAuxiliaryExtendedPayoff,id_eq] using h
+  have hlim : Tendsto (fun j => 2*gaussianProduct (Fin (j+1) ⊕ Fin (j+1)) (A j))
+      atTop (𝓝 0) := by simpa only [two_mul,add_zero] using ha.add ha
+  exact tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds hlim
+    (fun _ => zero_le) hcmp
+
+/-- The same probability transfer for the reversed optimization. -/
+theorem finiteReverseEvent_tendsto_zero
+    (D : (j : ℕ) → Set (Fin (j+1) → ℝ)) (hD : ∀ j, IsCompact (D j))
+    (KR KS σ m c : ℝ) (hKR : 1 ≤ KR) (hKS : 0 ≤ KS) (hσ : 0 ≤ σ)
+    (hgood : ∀ᵐ z ∂gaussianSampleLaw, ∀ᶠ j : ℕ in atTop,
+      ∀ n ∈ D j, ∃ x ∈ empiricalPrimalSet (j+1) KR KS,
+        c < -finiteAuxiliaryExtendedPayoff σ (gaussianPairPrefix (j+1) z) x.1 x.2 n m) :
+    Tendsto (fun j => gaussianProduct (Fin (j+1) × Fin (j+1))
+      (finitePrimaryReverseEvent (j+1) (D j) KR KS σ m c)) atTop (𝓝 0) := by
+  let A : (j : ℕ) → Set (Fin (j+1) ⊕ Fin (j+1) → ℝ) := fun j =>
+    closedRowEvent (D j) (empiricalPrimalSet (j+1) KR KS)
+      (fun z n x => -finiteAuxiliaryExtendedPayoff σ z x.1 x.2 n m) c
+  have hKR0 : 0 ≤ KR := by linarith
+  have hA (j : ℕ) : MeasurableSet (A j) := by
+    have hj : 0 < j+1 := by omega
+    unfold A finiteAuxiliaryExtendedPayoff
+    exact normalizedField_reverse_event_measurable σ (empiricalPrimalSet (j+1) KR KS)
+      (D j) (empiricalPrimalSet_compact (j+1) hj KR KS hKR0 hKS)
+      (empiricalPrimalSet_nonempty (j+1) hj KR KS hKR hKS) (hD j)
+      Prod.fst id continuous_fst continuous_id
+      (fun x n => finitePrimaryPayoff (finiteMeanPreference (j+1)) x.1 x.2 n m)
+      (finiteMeanShift_continuous (j+1) m) c
+  have ha : Tendsto (fun j => gaussianProduct (Fin (j+1) ⊕ Fin (j+1)) (A j))
+      atTop (𝓝 0) := by
+    apply gaussianPrefix_event_tendsto_zero A hA
+    filter_upwards [hgood] with z hz
+    filter_upwards [hz] with j hj
+    intro h
+    obtain ⟨n,hn,hrow⟩ := h
+    obtain ⟨x,hx,hlt⟩ := hj n hn
+    exact (not_lt_of_ge (hrow x hx)) hlt
+  have hcmp (j : ℕ) :
+      gaussianProduct (Fin (j+1) × Fin (j+1))
+        (finitePrimaryReverseEvent (j+1) (D j) KR KS σ m c) ≤
+      2*gaussianProduct (Fin (j+1) ⊕ Fin (j+1)) (A j) := by
+    have hj : 0 < j+1 := by omega
+    have h := normalizedGordon_reverse_rows hj σ hσ
+      (empiricalPrimalSet (j+1) KR KS) (D j)
+      (empiricalPrimalSet_compact (j+1) hj KR KS hKR0 hKS)
+      (empiricalPrimalSet_nonempty (j+1) hj KR KS hKR hKS) (hD j)
+      Prod.fst id continuous_fst continuous_id
+      (fun x n => finitePrimaryPayoff (finiteMeanPreference (j+1)) x.1 x.2 n m)
+      (finiteMeanShift_continuous (j+1) m) c
+    simpa only [finitePrimaryReverseEvent,finitePrimaryPayoff_noise_eq,A,
+      finiteAuxiliaryExtendedPayoff,id_eq] using h
+  have hlim : Tendsto (fun j => 2*gaussianProduct (Fin (j+1) ⊕ Fin (j+1)) (A j))
+      atTop (𝓝 0) := by simpa only [two_mul,add_zero] using ha.add ha
+  exact tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds hlim
+    (fun _ => zero_le) hcmp
+
+/-- Full primary forward lower-tail convergence, with fixed population
+saddle value. -/
+theorem GaussianPopulationSolution.forward_global_lower_tail
+    {m σ : ℝ} (p : GaussianPopulationSolution m σ) (hσ : 0 < σ)
+    (KR KS KN : ℝ) (hKR : 0 ≤ KR) (hKS : 0 ≤ KS) (hKN : ‖p.n‖ ≤ KN)
+    (ε : ℝ) (hε : 0 < ε) :
+    Tendsto (fun j => gaussianProduct (Fin (j+1) × Fin (j+1))
+      (finitePrimaryForwardEvent (j+1) (empiricalPrimalSet (j+1) KR KS)
+        KN σ m (populationSignedSlackPayoff p.r p.s p.n m σ-ε))) atTop (𝓝 0) := by
+  have hKN0 : 0 ≤ KN := (norm_nonneg _).trans hKN
+  apply finiteForwardEvent_tendsto_zero (fun j => empiricalPrimalSet (j+1) KR KS)
+    (fun j => empiricalPrimalSet_compact (j+1) (by omega) KR KS hKR hKS)
+    KN σ m _ hKN0 hσ.le
+  filter_upwards [p.sample_approximation] with z hz
+  obtain ⟨w⟩ := hz
+  filter_upwards [w.forward_uniform_lower hσ.le KR KN hKR hKN (ε/2) (by positivity)] with j hj
+  intro x hx
+  have hr : x.1 ∈ empiricalResourceSet (j+1) KR := hx.1
+  have hs : x.2 ∈ empiricalSlackSet (j+1) KS := hx.2
+  have h := hj x.1 x.2 (fun i => (Real.exp_pos _).trans_le (hr.2 i)) hs.2 hr.1
+  obtain ⟨n,hn,he⟩ := (empiricalAuxiliaryPayoff_ball (show 0<j+1 by omega)
+    x.1 x.2 (fun i => (z i.val).1) (fun i => (z i.val).2) m σ KN hKN0).2
+  refine ⟨n,hn,?_⟩
+  rw [finiteAuxiliaryExtendedPayoff_prefix KR σ z x.1 x.2 n m hr]
+  change empiricalAuxiliaryPayoff x.1 x.2 n (fun i => (z i.val).1)
+    (fun i => (z i.val).2) m σ =
+      empiricalForwardValue x.1 x.2 (fun i => (z i.val).1)
+        (fun i => (z i.val).2) m σ KN at he
+  linarith only [h,he,hε]
+
+/-- Full primary reverse lower-tail convergence, using the population
+base resource and slack test on the same Gaussian sample. -/
+theorem GaussianPopulationSolution.reverse_global_lower_tail
+    {m σ : ℝ} (p : GaussianPopulationSolution m σ) (hσ : 0 < σ)
+    (KR KS KN : ℝ) (hKR1 : 1 ≤ KR) (hKR : ‖p.r‖ < KR)
+    (hKS : ‖p.s‖ < KS) (hKN : 0 ≤ KN) (ε : ℝ) (hε : 0 < ε) :
+    Tendsto (fun j => gaussianProduct (Fin (j+1) × Fin (j+1))
+      (finitePrimaryReverseEvent (j+1) (empiricalBall (j+1) KN) KR KS σ m
+        (-populationSignedSlackPayoff p.r p.s p.n m σ-ε))) atTop (𝓝 0) := by
+  have hKS0 : 0 ≤ KS := (norm_nonneg _).trans hKS.le
+  apply finiteReverseEvent_tendsto_zero (fun j => empiricalBall (j+1) KN)
+    (fun j => empiricalBall_compact (j+1) (by omega) KN hKN)
+    KR KS σ m _ hKR1 hKS0 hσ.le
+  filter_upwards [p.sample_approximation] with z hz
+  obtain ⟨w⟩ := hz
+  filter_upwards [w.reverse_uniform_lower hσ.le KN hKN (ε/2) (by positivity),
+    w.scaled_resource_feasible KR 0 (by norm_num) (by simpa using hKR),
+    w.slack_feasible KS hKS] with j hj hr hs
+  intro n hn
+  have hr' : (fun i : Fin (j+1) => p.r (z i.val)) ∈ empiricalResourceSet (j+1) KR := by
+    refine ⟨?_,?_⟩
+    · simpa using hr.2.le
+    · intro i
+      simpa using (hr.1 i).le
+  have hs' : (fun i : Fin (j+1) => p.s (z i.val)) ∈ empiricalSlackSet (j+1) KS :=
+    ⟨hs.le,fun i => w.slack_pos i.val⟩
+  refine ⟨((fun i => p.r (z i.val)),(fun i => p.s (z i.val))),⟨hr',hs'⟩,?_⟩
+  rw [finiteAuxiliaryExtendedPayoff_prefix KR σ z _ _ n m hr']
+  have hh := hj n hn
+  linarith only [hh,hε]
+
 #print axioms total_balance
 #print axioms total_abundance_bound
 #print axioms zero_disorder_equilibrium
@@ -12798,6 +13028,15 @@ theorem normalizedField_reverse_event_measurable {X Y : Type*} {M : ℕ}
 #print axioms normalizedFieldCoeff_continuous
 #print axioms normalizedField_forward_event_measurable
 #print axioms normalizedField_reverse_event_measurable
+
+
+#print axioms GaussianPopulationSolution.forward_empirical_gap
+#print axioms finiteAuxiliaryExtendedPayoff_prefix
+#print axioms finiteMeanShift_continuous
+#print axioms finiteForwardEvent_tendsto_zero
+#print axioms finiteReverseEvent_tendsto_zero
+#print axioms GaussianPopulationSolution.forward_global_lower_tail
+#print axioms GaussianPopulationSolution.reverse_global_lower_tail
 
 
 end PC830Aux
