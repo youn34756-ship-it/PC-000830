@@ -7521,8 +7521,9 @@ theorem GaussianPopulationSolution.reverse_localization_sequence {m σ : ℝ}
     simpa [dist_eq_norm] using hj
   by_contra hbad
   rw [Metric.tendsto_nhds] at hbad
-  obtain ⟨ε,hε,hbad⟩ : ∃ ε > 0, ¬ (∀ᶠ j in atTop, dist (y j) p.n < ε) := by
-    simpa only [not_forall,not_imp] using hbad
+  obtain ⟨ε,hε'⟩ := not_forall.mp hbad
+  have hε : 0 < ε := (not_imp.mp hε').1
+  have hbad : ¬ (∀ᶠ j in atTop, dist (y j) p.n < ε) := (not_imp.mp hε').2
   have hf : ∃ᶠ j in atTop, ε ≤ dist (y j) n := by
     change ¬ (∀ᶠ j in atTop, ¬ ε ≤ dist (y j) n)
     simpa only [not_le] using hbad
